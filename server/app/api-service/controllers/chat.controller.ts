@@ -92,12 +92,52 @@ export async function chat(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const context = top
-      .map(
+    const topSymbolNames = [...new Set(top.map((s) => s.symbolName).filter(Boolean))];
+    const topCallees = [...new Set(top.flatMap((s) => s.calledBy).filter(Boolean))].slice(0, 20);
+    const repoIds = repos.map((r) => r.id);
+
+    const [incomingCallers, outgoingDefs] = await Promise.all([
+      topSymbolNames.length > 0
+        ? prisma.codeChunk.findMany({
+            where: { repositoryId: { in: repoIds }, calledBy: { hasSome: topSymbolNames } },
+            select: { symbolName: true, filePath: true, calledBy: true },
+            take: 15,
+          })
+        : [],
+      topCallees.length > 0
+        ? prisma.codeChunk.findMany({
+            where: { repositoryId: { in: repoIds }, symbolName: { in: topCallees } },
+            select: { symbolName: true, filePath: true, nodeType: true, startLine: true, endLine: true },
+            take: 15,
+          })
+        : [],
+    ]);
+
+    const graphNotes: string[] = [];
+    if (incomingCallers.length > 0) {
+      graphNotes.push(
+        'Incoming callers (1-hop graph expansion):\n' +
+          incomingCallers
+            .map((c) => `- ${c.symbolName} (${c.filePath}) calls: ${c.calledBy.filter((n) => topSymbolNames.includes(n)).join(', ')}`)
+            .join('\n'),
+      );
+    }
+    if (outgoingDefs.length > 0) {
+      graphNotes.push(
+        'Referenced callee definitions (1-hop graph expansion):\n' +
+          outgoingDefs
+            .map((d) => `- ${d.symbolName} (${d.nodeType}) at ${d.filePath}:${d.startLine}-${d.endLine}`)
+            .join('\n'),
+      );
+    }
+
+    const context = [
+      ...top.map(
         (snippet) =>
           `File: ${snippet.filePath}\nSymbol: ${snippet.symbolName} (${snippet.nodeType}), lines ${snippet.startLine}-${snippet.endLine}\n${snippet.content}`,
-      )
-      .join('\n\n---\n\n');
+      ),
+      ...graphNotes,
+    ].join('\n\n---\n\n');
 
     const answer = await runChat(buildChatPrompt(question, context));
     const dependencies = collectDependencies(topHit);

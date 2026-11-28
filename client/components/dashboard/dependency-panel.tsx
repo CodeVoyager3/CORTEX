@@ -23,6 +23,7 @@ import { CopyButton } from '@/components/motion/copy-button';
 interface DepNode {
   entity: string;
   dependencies: string[];
+  callers?: string[];
   matches?: DependencyMatch[];
   found: boolean;
 }
@@ -93,6 +94,7 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
       setResult({
         entity: data.target_entity ?? target,
         dependencies: data.found ? data.dependencies ?? [] : [],
+        callers: data.found ? data.callers ?? [] : [],
         matches: data.matches ?? [],
         found: data.found ?? false,
       });
@@ -324,6 +326,29 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                     </div>
                   </div>
                 </div>
+
+                {/* Incoming Callers ("Who calls X") */}
+                {result.callers && result.callers.length > 0 && (
+                  <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-200 dark:border-neutral-800 space-y-2">
+                    <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                      Incoming Callers ({result.callers.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.callers.map((caller) => {
+                        const sym = caller.split(' ')[0] ?? caller;
+                        return (
+                          <button
+                            key={caller}
+                            onClick={() => handleSearch(sym)}
+                            className="px-2.5 py-1 rounded-md bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 hover:border-orange-500/40 text-xs font-mono text-neutral-700 dark:text-neutral-300 transition-colors"
+                          >
+                            {caller}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Empty / Not Found States */}
                 {!result.found ? (
