@@ -34,6 +34,12 @@ export function normalizePath(p: string): string {
  */
 export function resolveImportSpecifier(spec: string, importerFilePath: string): string | null {
   const s = spec.trim();
+
+  // Support common TypeScript / Next.js root path aliases (`@/...`, `~/...`)
+  if (s.startsWith('@/') || s.startsWith('~/')) {
+    return normalizePath(s.slice(2));
+  }
+
   if (!s.startsWith('.')) return null;
 
   const segments = importerFilePath.replace(/\\/g, '/').split('/').slice(0, -1);

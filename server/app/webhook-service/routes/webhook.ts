@@ -30,7 +30,9 @@ webhookRouter.post('/webhook', verifyGitHubSignature, async (req: Request, res: 
       case 'push': {
         const job = normalizePush(body);
         if (job && job.kind === 'push') {
-          await ragQueue.add('index-repo', job);
+          await ragQueue.add('index-repo', job, {
+            jobId: `rag:${job.owner}:${job.repo}:${job.headSha.slice(0, 12)}`,
+          });
           console.log(`[Webhook] Queued push for ${job.owner}/${job.repo} @ ${job.headSha.slice(0, 7)}`);
         } else {
           console.log('[Webhook] Ignored malformed push payload');

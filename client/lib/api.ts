@@ -118,6 +118,7 @@ export interface DependenciesResponse {
   target_entity: string;
   matches: DependencyMatch[];
   dependencies: string[];
+  callers?: string[];
 }
 
 // ---------------------------------------------------------------------------

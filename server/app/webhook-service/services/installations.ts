@@ -17,11 +17,14 @@ export async function recordInstallation(
   const { action, installationId, owner, repositories } = event;
 
   if (action === 'deleted') {
-    await prisma.installation
-      .delete({ where: { githubInstallationId: BigInt(installationId) } })
-      .catch(() => {
-        // Already gone (duplicate delivery) — nothing to clean up.
-      });
+    const inst = await prisma.installation.findUnique({
+      where: { githubInstallationId: BigInt(installationId) },
+      select: { id: true },
+    });
+    if (inst) {
+      await prisma.repository.deleteMany({ where: { installationId: inst.id } }).catch(() => undefined);
+      await prisma.installation.delete({ where: { id: inst.id } }).catch(() => undefined);
+    }
     return [];
   }
 

@@ -43,6 +43,7 @@ export class ASTParser {
         language = JavaScript;
         queryString = `
           (function_declaration name: (identifier) @name) @function
+          (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
           (method_definition name: (property_identifier) @name) @method
           (class_declaration name: (identifier) @name) @class
         `;
@@ -51,6 +52,7 @@ export class ASTParser {
         language = TypeScript.typescript;
         queryString = `
           (function_declaration name: (identifier) @name) @function
+          (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
           (method_definition name: (property_identifier) @name) @method
           (class_declaration name: (type_identifier) @name) @class
         `;
@@ -59,6 +61,7 @@ export class ASTParser {
         language = TypeScript.tsx;
         queryString = `
           (function_declaration name: (identifier) @name) @function
+          (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
           (method_definition name: (property_identifier) @name) @method
           (class_declaration name: (type_identifier) @name) @class
         `;

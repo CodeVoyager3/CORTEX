@@ -112,6 +112,28 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     });
     const repoLabels = new Map(repositories.map((r) => [r.id, `${r.owner}/${r.name}`]));
 
+    // Incoming callers ("who calls X") from the same repositories
+    const matchedSymbolNames = [...new Set(matches.map((m) => m.symbolName))];
+    const callerChunks = await prisma.codeChunk.findMany({
+      where: {
+        repositoryId: { in: repoIds },
+        calledBy: { hasSome: matchedSymbolNames },
+      },
+      select: {
+        symbolName: true,
+        filePath: true,
+        nodeType: true,
+      },
+      take: MAX_DEPENDENCIES,
+    });
+    const callers = [
+      ...new Set(
+        callerChunks
+          .filter((c) => !matchedSymbolNames.includes(c.symbolName))
+          .map((c) => `${c.symbolName} (${c.filePath})`),
+      ),
+    ];
+
     res.json({
       found: true,
       target_entity: symbol,
@@ -122,6 +144,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         nodeType: m.nodeType,
       })),
       dependencies: [...dependencies].slice(0, MAX_DEPENDENCIES),
+      callers,
     });
   } catch (error) {
     console.error('[api] Error in /api/dependencies:', error);

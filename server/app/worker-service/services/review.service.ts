@@ -23,18 +23,31 @@ function extractChangedFilePaths(diffText: string): string[] {
 }
 
 function extractChangedSymbolNames(diffText: string): string[] {
+  // Only inspect added/removed lines (`+` / `-`), skipping `+++` / `---` file headers and context lines.
+  const changedLines = diffText
+    .split('\n')
+    .filter(
+      (line) =>
+        (line.startsWith('+') || line.startsWith('-')) &&
+        !line.startsWith('+++') &&
+        !line.startsWith('---'),
+    )
+    .map((line) => line.slice(1))
+    .join('\n');
+
   const symbolPatterns = [
-    /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)/g,
-    /(?:export\s+)?(?:const|let|var)\s+([A-Za-z0-9_]+)\s*=/g,
+    /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z0-9_]+)/g,
+    /(?:export\s+)?(?:const|let|var)\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z0-9_]+)\s*=>/g,
     /(?:export\s+)?(?:class|interface|type)\s+([A-Za-z0-9_]+)/g,
-    /\b([A-Za-z0-9_]+)\s*:\s*(?:string|number|boolean|unknown|any|Record<|Promise<|Array<)/g,
+    /^\s*(?:async\s+)?def\s+([A-Za-z0-9_]+)\s*\(/gm,
+    /^\s*class\s+([A-Za-z0-9_]+)/gm,
   ];
 
   const symbols = new Set<string>();
 
   for (const pattern of symbolPatterns) {
     let match: RegExpExecArray | null;
-    while ((match = pattern.exec(diffText)) !== null) {
+    while ((match = pattern.exec(changedLines)) !== null) {
       const symbolName = match[1]?.trim();
       if (symbolName && !symbolName.startsWith('0')) {
         symbols.add(symbolName);
