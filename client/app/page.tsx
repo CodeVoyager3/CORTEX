@@ -1,8 +1,8 @@
 "use client";
 
-import { CheckCircle2, GitBranch, GitPullRequest, Terminal } from "lucide-react";
+import { GitBranch } from "lucide-react";
 import { SiteHeader } from "@/components/arc/blocks/site-header/site-header";
-import { HeroSection } from "@/components/arc/blocks/hero-section/hero-section";
+import HeroSection from "@/components/ui/hero-13";
 import { StatsBand, type Stat } from "@/components/arc/blocks/stats-band/stats-band";
 import FeaturesSection from "@/components/ui/feature-2";
 import { CtaSection } from "@/components/arc/blocks/cta-section/cta-section";
@@ -83,79 +83,6 @@ const cortexFaqs: FaqItem[] = [
   },
 ];
 
-function HeroAstPreview() {
-  return (
-    <div className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/90 overflow-hidden shadow-lg">
-      <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950/70 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs font-mono text-neutral-500 dark:text-neutral-400">
-          <Terminal className="w-3.5 h-3.5 text-orange-500" />
-          <span>cortex-graph · dependency-trace</span>
-        </div>
-        <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
-          AST Indexed
-        </span>
-      </div>
-
-      <div className="p-5 space-y-4">
-        <div className="flex items-center justify-between p-3.5 rounded-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/25">
-                function
-              </span>
-              <code className="text-sm font-mono font-semibold text-neutral-950 dark:text-white">
-                getProjects()
-              </code>
-            </div>
-            <p className="text-xs font-mono text-neutral-500 mt-1 truncate">
-              app/(admin)/admin/github/page.tsx
-            </p>
-          </div>
-          <span className="text-xs font-mono text-neutral-500 dark:text-neutral-400 shrink-0">
-            5 edges
-          </span>
-        </div>
-
-        <div className="pl-4 border-l border-neutral-200 dark:border-neutral-800 space-y-2">
-          {[
-            { name: "dbConnect()", file: "lib/mongodb.ts" },
-            { name: "Project.find()", file: "models/Project.ts" },
-            { name: "sort() -> lean() -> map()", file: "query pipeline" },
-          ].map((edge) => (
-            <div
-              key={edge.name}
-              className="flex items-center justify-between px-3 py-2 rounded-md bg-white dark:bg-neutral-950/70 border border-neutral-200 dark:border-neutral-800/80 text-xs font-mono"
-            >
-              <div className="flex items-center gap-2 text-neutral-800 dark:text-neutral-200">
-                <span className="text-orange-500">→</span>
-                <span>{edge.name}</span>
-              </div>
-              <span className="text-neutral-500 text-[11px]">{edge.file}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="p-3.5 rounded-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-medium text-neutral-800 dark:text-neutral-200">
-              <GitPullRequest className="w-3.5 h-3.5 text-orange-500" />
-              <span>PR #42 · Blast Radius Check</span>
-            </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="w-3 h-3" />2 callers verified
-            </span>
-          </div>
-          <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-            Modifying <code className="font-mono text-neutral-900 dark:text-neutral-200">getProjects</code>{" "}
-            impacts <code className="font-mono text-neutral-900 dark:text-neutral-200">GitHubProjectsPage</code>{" "}
-            and <code className="font-mono text-neutral-900 dark:text-neutral-200">GET /api/projects</code>.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function LandingPage() {
   return (
     <div className="min-h-screen w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100">
@@ -168,16 +95,7 @@ export default function LandingPage() {
       />
 
       <main className="w-full">
-        <HeroSection
-          variant="split"
-          announcement={{ label: "Tree-sitter AST · Hybrid GraphRAG · GitHub App", href: "#features" }}
-          title="Codebase intelligence built on your AST call graph."
-          description="CORTEX parses functions, imports, and call edges into a queryable dependency graph and vector index—powering grounded codebase Q&A and automated blast-radius PR reviews."
-          primaryAction={{ label: "Index a repository", href: "/login" }}
-          secondaryAction={{ label: "Architecture", href: "#features" }}
-          meta={["Tree-sitter", "PostgreSQL + Prisma", "Pinecone", "BullMQ"]}
-          media={<HeroAstPreview />}
-        />
+        <HeroSection />
 
         <div id="stats">
           <StatsBand
