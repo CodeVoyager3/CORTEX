@@ -133,11 +133,19 @@ function safeJson(text: string): unknown {
   }
 }
 
+let getAuthToken: (() => Promise<string | null>) | null = null;
+
+export function registerAuthTokenGetter(getter: () => Promise<string | null>): void {
+  getAuthToken = getter;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken ? await getAuthToken().catch(() => null) : null;
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
     cache: 'no-store',

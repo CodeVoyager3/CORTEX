@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { UserButton } from '@clerk/nextjs';
+import { UserButton, useAuth } from '@clerk/nextjs';
 import { useTheme } from 'next-themes';
 import {
   GitBranchDuotone,
@@ -20,7 +20,7 @@ import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DependencyPanel } from '@/components/dashboard/dependency-panel';
 import { RepoPanel } from '@/components/dashboard/repo-panel';
 import { type ActivityItem } from '@/components/dashboard/activity-feed';
-import { getHealth, type HealthInfo } from '@/lib/api';
+import { getHealth, registerAuthTokenGetter, type HealthInfo } from '@/lib/api';
 import { ThemeToggle } from '@/components/motion/theme-toggle';
 import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { CommandPalette, type CommandItem } from '@/components/motion/command-palette';
@@ -43,6 +43,11 @@ export default function DashboardPage() {
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
+  const { getToken } = useAuth();
+
+  useEffect(() => {
+    registerAuthTokenGetter(() => getToken());
+  }, [getToken]);
 
   useEffect(() => {
     const check = async () => {

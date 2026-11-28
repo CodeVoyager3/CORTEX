@@ -12,6 +12,7 @@ import type { ChangedFileRef, RagJobData, ReviewJobData } from '../../package/qu
 interface GitHubRepoRef {
   name?: string;
   full_name?: string;
+  default_branch?: string;
   owner?: { login?: string };
 }
 
@@ -59,6 +60,11 @@ export function resolveRepo(repo: GitHubRepoRef | undefined): { owner: string; r
 export function normalizePush(payload: GitHubPushPayload): RagJobData | null {
   const resolved = resolveRepo(payload.repository);
   if (!resolved) return null;
+
+  const defaultBranch = payload.repository?.default_branch;
+  if (payload.ref && defaultBranch && payload.ref !== `refs/heads/${defaultBranch}`) {
+    return null;
+  }
 
   const headSha = payload.after;
   if (!headSha) return null;

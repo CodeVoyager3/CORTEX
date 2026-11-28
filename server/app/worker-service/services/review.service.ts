@@ -45,7 +45,11 @@ function extractChangedSymbolNames(diffText: string): string[] {
   return [...symbols];
 }
 
-function formatCommentBody(issues: ReviewIssue[], blastRadius: ImpactedChunk[]): string {
+function formatCommentBody(
+  issues: ReviewIssue[],
+  blastRadius: ImpactedChunk[],
+  prNumber: number,
+): string {
   const severityOrder: Record<string, number> = {
     critical: 0,
     high: 1,
@@ -80,6 +84,7 @@ function formatCommentBody(issues: ReviewIssue[], blastRadius: ImpactedChunk[]):
   const uniqueFiles = new Set(blastRadius.map((b) => b.filePath)).size;
 
   return [
+    `<!-- cortex-review:pr-${prNumber} -->`,
     '## CORTEX Review',
     '',
     '### Issues',
@@ -150,7 +155,7 @@ export class ReviewService {
         data: { status: 'completed' },
       });
 
-      const commentBody = formatCommentBody(issues, blastRadius);
+      const commentBody = formatCommentBody(issues, blastRadius, prNumber);
       console.log(`[Review] PR #${prNumber} completed successfully.`);
 
       return {
@@ -166,14 +171,7 @@ export class ReviewService {
         where: { id: review.id },
         data: { status: 'failed' },
       });
-
-      return {
-        reviewId: review.id,
-        status: 'failed',
-        issues: [],
-        blastRadius: [],
-        commentBody: '',
-      };
+      throw error;
     }
   }
 }

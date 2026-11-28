@@ -37,16 +37,15 @@ const cortexStats: Stat[] = [
     visual: { kind: "trend", values: [12, 18, 26, 35, 42, 50] },
   },
   {
-    value: 6,
+    value: 4,
     label: "Supported AST languages",
-    context: "TypeScript, JavaScript, Python, Go, Java, Rust",
+    context: "TypeScript, JavaScript, Python, C++",
     visual: { kind: "map", points: [[-122.4, 37.7], [-74.0, 40.7], [0.1, 51.5], [77.6, 12.9], [139.7, 35.7]] },
   },
   {
-    value: 100,
-    suffix: "%",
-    label: "AST-grounded edges",
-    context: "Zero hallucinated callers in Dependency Explorer",
+    value: 96,
+    label: "Vector + AST retrieval",
+    context: "Symbol-level chunking with call & import edges",
     visual: { kind: "uptime", days: Array.from({ length: 30 }, () => 100) },
   },
 ];
@@ -158,8 +157,8 @@ export default function LandingPage() {
                 primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
                 secondaryAction={{ label: "Sign in", href: "/login" }}
                 points={[
-                  "Tree-sitter AST chunking across 6 languages",
-                  "Deterministic PostgreSQL call-edge traversal",
+                  "Tree-sitter AST chunking across 4 languages",
+                  "PostgreSQL call-edge & import resolution",
                   "Automated PR blast-radius reviews via webhooks",
                 ]}
               />

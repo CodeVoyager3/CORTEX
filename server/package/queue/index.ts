@@ -16,6 +16,16 @@ export const QUEUE_NAMES = {
   review: 'review-queue',
 } as const;
 
+export const DEFAULT_QUEUE_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: {
+    type: 'exponential' as const,
+    delay: 2000,
+  },
+  removeOnComplete: { count: 100 },
+  removeOnFail: { count: 200 },
+};
+
 /**
  * Creates a Redis connection for BullMQ.
  * Workers MUST use `maxRetriesPerRequest: null` (BullMQ blocking connections);

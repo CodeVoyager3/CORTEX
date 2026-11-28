@@ -357,10 +357,9 @@ const STACK = [
   'Pinecone',
   'BullMQ',
   'TypeScript',
+  'JavaScript',
   'Python',
-  'Go',
-  'Java',
-  'Rust',
+  'C++',
 ];
 
 export default function HeroSection() {
@@ -482,9 +481,9 @@ export default function HeroSection() {
             className="grid grid-cols-3 gap-4 pt-6 border-t border-neutral-200 dark:border-white/10 max-w-md"
           >
             {[
-              { k: '6', v: 'AST languages' },
+              { k: '4', v: 'AST languages' },
               { k: '1,883', v: 'edges indexed' },
-              { k: '0', v: 'hallucinated callers' },
+              { k: '2', v: 'datastores, one graph' },
             ].map((s) => (
               <div key={s.v}>
                 <dt className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-white tabular-nums">

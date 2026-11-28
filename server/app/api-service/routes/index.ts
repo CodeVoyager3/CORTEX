@@ -7,27 +7,32 @@ import { getHealth } from '../controllers/health.controller';
 import { getJob } from '../controllers/jobs.controller';
 import { chat } from '../controllers/chat.controller';
 import { getDependencies, listSymbols } from '../controllers/dependencies.controller';
+import { apiRateLimiter, requireApiAuth } from '../middleware/auth';
 
 export const apiRouter = Router();
 
-// System
+apiRouter.use(apiRateLimiter);
+
+// Public system health & install URL
 apiRouter.get('/health', getHealth);
-apiRouter.get('/stats', getStats);
 apiRouter.get('/install-url', getInstall);
 
+// Protected API endpoints
+apiRouter.get('/stats', requireApiAuth, getStats);
+
 // Repositories: list / dashboard-triggered indexing / detail / delete
-apiRouter.get('/repos', listRepos);
-apiRouter.post('/repos/index', indexRepo);
-apiRouter.get('/repos/:id', getRepo);
-apiRouter.delete('/repos/:id', deleteRepo);
+apiRouter.get('/repos', requireApiAuth, listRepos);
+apiRouter.post('/repos/index', requireApiAuth, indexRepo);
+apiRouter.get('/repos/:id', requireApiAuth, getRepo);
+apiRouter.delete('/repos/:id', requireApiAuth, deleteRepo);
 
 // PR reviews: history / detail / dashboard-triggered review
-apiRouter.get('/reviews', listReviews);
-apiRouter.post('/reviews', createReview);
-apiRouter.get('/reviews/:id', getReview);
+apiRouter.get('/reviews', requireApiAuth, listReviews);
+apiRouter.post('/reviews', requireApiAuth, createReview);
+apiRouter.get('/reviews/:id', requireApiAuth, getReview);
 
 // Background job status (rag | review), codebase chat, dependency lookup
-apiRouter.get('/jobs/:queue/:id', getJob);
-apiRouter.post('/chat', chat);
-apiRouter.get('/dependencies/symbols', listSymbols);
-apiRouter.get('/dependencies', getDependencies);
+apiRouter.get('/jobs/:queue/:id', requireApiAuth, getJob);
+apiRouter.post('/chat', requireApiAuth, chat);
+apiRouter.get('/dependencies/symbols', requireApiAuth, listSymbols);
+apiRouter.get('/dependencies', requireApiAuth, getDependencies);

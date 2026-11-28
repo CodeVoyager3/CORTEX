@@ -42,14 +42,32 @@ export const reviewWorker = new Worker<ReviewJobData>(
       return;
     }
 
-    await octokit.rest.issues.createComment({
+    const marker = `<!-- cortex-review:pr-${prNumber} -->`;
+    const { data: comments } = await octokit.rest.issues.listComments({
       owner,
       repo: repoName,
       issue_number: prNumber,
-      body: result.commentBody,
+      per_page: 100,
     });
+    const existing = comments.find((c) => c.body?.includes(marker));
 
-    console.log(`[Review Worker] Posted CORTEX comment on PR #${prNumber}`);
+    if (existing) {
+      await octokit.rest.issues.updateComment({
+        owner,
+        repo: repoName,
+        comment_id: existing.id,
+        body: result.commentBody,
+      });
+      console.log(`[Review Worker] Updated CORTEX comment #${existing.id} on PR #${prNumber}`);
+    } else {
+      await octokit.rest.issues.createComment({
+        owner,
+        repo: repoName,
+        issue_number: prNumber,
+        body: result.commentBody,
+      });
+      console.log(`[Review Worker] Posted CORTEX comment on PR #${prNumber}`);
+    }
   },
   { connection },
 );

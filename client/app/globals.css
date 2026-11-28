@@ -119,35 +119,78 @@ body {
 }
 
 /* ─── Scrollbar hide ─── */
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 
 /* ─── Keyframe Animations ─── */
 @keyframes accordion-down {
-  from { height: 0; }
-  to   { height: var(--radix-accordion-content-height); }
+  from {
+    height: 0;
+  }
+
+  to {
+    height: var(--radix-accordion-content-height);
+  }
 }
+
 @keyframes accordion-up {
-  from { height: var(--radix-accordion-content-height); }
-  to   { height: 0; }
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+
+  to {
+    height: 0;
+  }
 }
+
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(5px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
+
 @keyframes slide-in-left {
-  from { opacity: 0; transform: translateX(-10px); }
-  to   { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
+
 @keyframes cortex-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(249,115,22,0.3); }
-  50%       { box-shadow: 0 0 0 5px rgba(249,115,22,0); }
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.3);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px rgba(249, 115, 22, 0);
+  }
 }
+
 @keyframes spotlight {
   0% {
     opacity: 0;
     transform: translate(-72%, -62%) scale(0.5);
   }
+
   100% {
     opacity: 1;
     transform: translate(-50%, -40%) scale(1);
@@ -155,12 +198,94 @@ body {
 }
 
 /* ─── Animation utilities ─── */
-.animate-accordion-down { animation: accordion-down 0.2s ease-out; }
-.animate-accordion-up   { animation: accordion-up 0.2s ease-out; }
-.animate-fade-in        { animation: fade-in 0.25s ease-out both; }
-.animate-slide-in-left  { animation: slide-in-left 0.25s ease-out both; }
-.animate-cortex-pulse   { animation: cortex-pulse 2s ease-in-out infinite; }
-.animate-spotlight      { animation: spotlight 1.8s ease 0.4s 1 forwards; }
+.animate-accordion-down {
+  animation: accordion-down 0.2s ease-out;
+}
+
+.animate-accordion-up {
+  animation: accordion-up 0.2s ease-out;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.25s ease-out both;
+}
+
+.animate-slide-in-left {
+  animation: slide-in-left 0.25s ease-out both;
+}
+
+.animate-cortex-pulse {
+  animation: cortex-pulse 2s ease-in-out infinite;
+}
+
+.animate-spotlight {
+  animation: spotlight 1.8s ease 0.4s 1 forwards;
+}
 
 /* ─── Smooth scroll ─── */
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+}
+
+/* ─── Hero redesign animations ─── */
+@keyframes cortex-aurora {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(-30px, 24px, 0) scale(1.12);
+  }
+}
+
+@keyframes cortex-shine {
+  to {
+    background-position: 200% center;
+  }
+}
+
+@keyframes cortex-float {
+
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  50% {
+    translate: 0 -8px;
+  }
+}
+
+@keyframes cortex-marquee {
+  to {
+    transform: translateX(calc(-50% - 1.25rem));
+  }
+}
+
+.animate-cortex-aurora {
+  animation: cortex-aurora 14s ease-in-out infinite;
+}
+
+.animate-cortex-shine {
+  animation: cortex-shine 6s linear infinite;
+}
+
+.animate-cortex-float {
+  animation: cortex-float 6s ease-in-out infinite;
+}
+
+.animate-cortex-marquee {
+  animation: cortex-marquee 38s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .animate-cortex-aurora,
+  .animate-cortex-shine,
+  .animate-cortex-float,
+  .animate-cortex-marquee {
+    animation: none;
+  }
+}

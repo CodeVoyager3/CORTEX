@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { env } from './package/config/env';
 import { apiRouter } from './app/api-service/routes';
+import { optionalClerkMiddleware } from './app/api-service/middleware/auth';
 import { webhookRouter } from './app/webhook-service/routes/webhook';
 
 // Boot background BullMQ workers in the same process
@@ -10,7 +11,18 @@ import './app/worker-service/workers/review.worker';
 
 const app = express();
 
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || env.allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
+    credentials: true,
+  }),
+);
 
 // Capture raw bytes for GitHub HMAC verification (limit 25mb for large diffs)
 app.use(
@@ -32,7 +44,7 @@ app.get('/', (_req, res) => {
 });
 
 // REST API routes: /api/...
-app.use('/api', apiRouter);
+app.use('/api', optionalClerkMiddleware, apiRouter);
 
 // GitHub Webhook route: /webhook
 app.use(webhookRouter);

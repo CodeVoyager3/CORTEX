@@ -11,9 +11,9 @@ export interface ActivityItem {
 }
 
 const typeConfig = {
-  chat:       { icon: MessageSquareTextDuotone, iconCls: 'text-orange-500 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-500/10',  label: 'Copilot' },
-  ingest:     { icon: CodeXmlDuotone,           iconCls: 'text-blue-500 dark:text-blue-400',     bg: 'bg-blue-50 dark:bg-blue-500/10',      label: 'Ingested' },
-  dependency: { icon: CodeXmlDuotone,           iconCls: 'text-indigo-500 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10',  label: 'Graph' },
+  chat: { icon: MessageSquareTextDuotone, iconCls: 'text-orange-500 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-500/10', label: 'Copilot' },
+  ingest: { icon: CodeXmlDuotone, iconCls: 'text-blue-500 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-500/10', label: 'Ingested' },
+  dependency: { icon: CodeXmlDuotone, iconCls: 'text-indigo-500 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10', label: 'Graph' },
 };
 
 interface ActivityFeedProps {

@@ -75,9 +75,9 @@ webhookRouter.post('/webhook', verifyGitHubSignature, async (req: Request, res: 
         console.log(`[Webhook] Ignored event: ${String(event ?? 'unknown')}`);
     }
   } catch (err) {
-    // Log but still 200 — we do not want GitHub to redeliver on a transient
-    // DB/Redis hiccup for an event we have already accepted.
     console.error(`[Webhook] Error handling '${String(event)}':`, err);
+    res.status(500).json({ error: 'Webhook processing failed' });
+    return;
   }
 
   res.status(200).send('Webhook received and queued');

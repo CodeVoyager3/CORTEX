@@ -11,20 +11,20 @@ import { ragService, type ChangedFile, type RepoFile } from '../services/rag.ser
 const connection = createRedisConnection(true);
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.cpp', '.cc', '.cxx']);
-const SKIP_PATH_FRAGMENTS = [
-  'node_modules/',
-  'dist/',
-  'build/',
-  '.git/',
-  'vendor/',
-  'coverage/',
-  '.next/',
-  'out/',
-  '.turbo/',
-  '.output/',
-  'public/',
-  'assets/',
-];
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  '.git',
+  'vendor',
+  'coverage',
+  '.next',
+  'out',
+  '.turbo',
+  '.output',
+  'public',
+  'assets',
+]);
 
 function getExtension(filePath: string): string {
   const idx = filePath.lastIndexOf('.');
@@ -32,8 +32,11 @@ function getExtension(filePath: string): string {
 }
 
 function shouldSkipPath(relativePath: string): boolean {
-  const normalized = relativePath.replace(/\\/g, '/');
-  if (normalized.startsWith('.')) return true;
+  const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const segments = normalized.split('/');
+  if (segments.some((seg) => seg.startsWith('.') || SKIP_DIRS.has(seg))) {
+    return true;
+  }
   if (
     normalized.endsWith('.d.ts') ||
     normalized.endsWith('.min.js') ||
@@ -42,7 +45,7 @@ function shouldSkipPath(relativePath: string): boolean {
   ) {
     return true;
   }
-  return SKIP_PATH_FRAGMENTS.some((frag) => normalized.includes(frag));
+  return false;
 }
 
 /** Downloads the repo zipball at `ref` and returns supported source files. */
@@ -174,10 +177,34 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
     return;
   }
 
-  // Incremental: fetch fresh content for added/modified files.
-  const files: ChangedFile[] = changedFiles.map((f) => ({ path: f.path, status: f.status }));
+  // Incremental: prefer GitHub Compare API from lastIndexedSha..headSha so >20 commit pushes don't drop files.
+  let rawChanged = changedFiles;
+  try {
+    const compare = await octokit.rest.repos.compareCommitsWithBasehead({
+      owner,
+      repo: repoName,
+      basehead: `${repo.lastIndexedSha}...${headSha}`,
+    });
+    if (Array.isArray(compare.data.files) && compare.data.files.length > 0) {
+      rawChanged = compare.data.files.map((f) => ({
+        path: f.filename,
+        status:
+          f.status === 'removed'
+            ? 'removed'
+            : f.status === 'added'
+              ? 'added'
+              : 'modified',
+      }));
+    }
+  } catch (err) {
+    console.warn(`[RAG Worker] Compare API failed, falling back to webhook commit list: ${(err as Error).message}`);
+  }
+
+  const files: ChangedFile[] = rawChanged
+    .filter((f) => !shouldSkipPath(f.path) && SUPPORTED_EXTENSIONS.has(getExtension(f.path)))
+    .map((f) => ({ path: f.path, status: f.status }));
   if (files.length === 0) {
-    console.log('[RAG Worker] No changed files detected in push. Skipping.');
+    console.log('[RAG Worker] No supported changed files detected in push. Skipping.');
     return;
   }
 

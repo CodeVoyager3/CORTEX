@@ -26,6 +26,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.99",
     "@octokit/auth-app": "^8.3.1",
     "@octokit/rest": "^22.0.1",
     "@pinecone-database/pinecone": "^8.2.0",
@@ -37,6 +38,7 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
     "groq-sdk": "^1.5.0",
     "ioredis": "^6.0.0",
     "pg": "^8.23.0",

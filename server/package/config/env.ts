@@ -57,6 +57,13 @@ export const env = {
   githubAppId: str('GITHUB_APP_ID'),
   githubAppPrivateKey: pem('GITHUB_APP_PRIVATE_KEY'),
   githubAppSlug: str('GITHUB_APP_SLUG'),
+
+  clerkSecretKey: str('CLERK_SECRET_KEY'),
+  clerkPublishableKey: str('CLERK_PUBLISHABLE_KEY'),
+  allowedOrigins: (str('ALLOWED_ORIGINS') ?? 'http://localhost:3000,https://cortex-ten-umber.vercel.app')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
 } as const;
 
 /** Throws a clear error if a required value is absent. */
