@@ -116,13 +116,9 @@ export default function LandingPage() {
         primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
       />
 
-      {/* Full-bleed horizontal dividers + inset vertical margin rails */}
+      {/* Full-bleed Hero (backdrop spans 100% width; rails overlay inside HeroSection) */}
       <main className="w-full">
-        <div className="px-4 sm:px-8 lg:px-14">
-          <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80">
-            <HeroSection />
-          </div>
-        </div>
+        <HeroSection />
 
         <SectionDivider />
 
