@@ -3,12 +3,12 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowRight,
-  CheckCircle2,
-  GitBranch,
-  GitPullRequest,
-  Terminal,
-} from 'lucide-react';
+  ArrowRightDuotone,
+  CircleCheckDuotone,
+  GitBranchDuotone,
+  GitCommitHorizontalDuotone,
+  TerminalDuotone,
+} from '@/components/ui/rune-icons';
 import { motion } from 'motion/react';
 import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { ExpandingArrowButton } from '@/components/motion/expanding-arrow-button';
@@ -95,7 +95,7 @@ export default function HeroSection() {
               className="inline-flex items-center justify-center gap-2 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 text-sm font-medium px-5 h-12 rounded-full transition-colors"
             >
               See How It Works
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRightDuotone className="w-4 h-4" />
             </a>
           </div>
 
@@ -125,7 +125,7 @@ export default function HeroSection() {
             {/* Window Header + beUI Segment Tabs */}
             <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950/80 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-mono text-neutral-600 dark:text-neutral-400">
-                <Terminal className="w-3.5 h-3.5 text-orange-500" />
+                <TerminalDuotone className="w-3.5 h-3.5 text-orange-500" />
                 <span>CodeVoyager3/portfolio</span>
               </div>
 
@@ -183,7 +183,7 @@ export default function HeroSection() {
                         className="flex items-center justify-between px-3 py-2 rounded-md bg-white dark:bg-neutral-950/80 border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
                       >
                         <div className="flex items-center gap-2 text-neutral-800 dark:text-neutral-200">
-                          <GitBranch className="w-3 h-3 text-orange-500 shrink-0" />
+                          <GitBranchDuotone className="w-3.5 h-3.5 text-orange-500 shrink-0" />
                           <span>{edge.name}</span>
                         </div>
                         <span className="text-neutral-500 text-[11px]">{edge.file}</span>
@@ -198,11 +198,11 @@ export default function HeroSection() {
                   <div className="p-4 rounded-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                        <GitPullRequest className="w-4 h-4 text-orange-500" />
+                        <GitCommitHorizontalDuotone className="w-4 h-4 text-orange-500" />
                         <span>PR #42 · Automated Blast Radius</span>
                       </div>
                       <span className="inline-flex items-center gap-1 text-xs font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
-                        <CheckCircle2 className="w-3 h-3" />
+                        <CircleCheckDuotone className="w-3.5 h-3.5" />
                         2 callers checked
                       </span>
                     </div>

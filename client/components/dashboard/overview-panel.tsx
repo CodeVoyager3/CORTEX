@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Database, GitBranch,
-  ArrowRight, RefreshCw, Cpu, MessageSquare, Terminal, TrendingUp,
-} from 'lucide-react';
+  FoldersDuotone, GitBranchDuotone,
+  ArrowRightDuotone, RefreshCwDuotone, ServerCogDuotone, MessageSquareTextDuotone, TerminalDuotone, ActivityDuotone,
+} from '@/components/ui/rune-icons';
 import { MetricCard } from '@/components/arc/metric-card/metric-card';
 import { OnboardingChecklist, type OnboardingStep } from '@/components/arc/onboarding-checklist/onboarding-checklist';
 import { ActivityFeed, type ActivityItem } from './activity-feed';
@@ -68,19 +68,19 @@ export function OverviewPanel({
       label: 'GraphRAG Engine',
       status: health ? (health.ok ? 'Operational' : 'Degraded') : 'Offline',
       ok: Boolean(health?.ok),
-      icon: Terminal,
+      icon: TerminalDuotone,
     },
     {
       label: 'Embedding Pipeline',
       status: health ? (health.pineconeConfigured ? 'Operational' : 'Not Configured') : 'Offline',
       ok: Boolean(health?.pineconeConfigured),
-      icon: Cpu,
+      icon: ServerCogDuotone,
     },
     {
       label: 'Ingestion Queue',
       status: !health?.redis ? 'Offline' : queueBusy > 0 ? `Processing (${queueBusy})` : 'Idle',
       ok: Boolean(health?.redis),
-      icon: TrendingUp,
+      icon: ActivityDuotone,
     },
   ];
 
@@ -104,7 +104,7 @@ export function OverviewPanel({
           onClick={() => void loadStats()}
           className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors text-xs border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 rounded-md bg-white dark:bg-neutral-900"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          <RefreshCwDuotone className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
         </button>
       </div>
@@ -186,9 +186,9 @@ export function OverviewPanel({
                   onClick={() => onSelectQuery(q)}
                   className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-neutral-900/60 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-800 hover:border-orange-500/40 rounded-lg text-left text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white text-xs sm:text-sm transition-colors group"
                 >
-                  <MessageSquare className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />
+                  <MessageSquareTextDuotone className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />
                   <span className="truncate">{q}</span>
-                  <ArrowRight className="w-3.5 h-3.5 ml-auto opacity-0 group-hover:opacity-100 text-orange-500 transition-opacity flex-shrink-0" />
+                  <ArrowRightDuotone className="w-3.5 h-3.5 ml-auto opacity-0 group-hover:opacity-100 text-orange-500 transition-opacity flex-shrink-0" />
                 </button>
               ))}
             </div>
@@ -197,19 +197,19 @@ export function OverviewPanel({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               {[
                 {
-                  icon: MessageSquare,
+                  icon: MessageSquareTextDuotone,
                   label: 'Copilot Chat',
                   desc: 'Query indexed codebases',
                   view: 'copilot' as NavView,
                 },
                 {
-                  icon: GitBranch,
+                  icon: GitBranchDuotone,
                   label: 'Dependency Explorer',
                   desc: 'Inspect AST call graphs',
                   view: 'dependencies' as NavView,
                 },
                 {
-                  icon: Database,
+                  icon: FoldersDuotone,
                   label: 'Repositories',
                   desc: 'Index & trigger PR reviews',
                   view: 'repositories' as NavView,

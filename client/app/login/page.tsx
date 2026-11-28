@@ -1,5 +1,5 @@
 import { SignIn } from "@clerk/nextjs";
-import { ArrowLeft, GitBranch } from "lucide-react";
+import { ArrowLeftDuotone, GitBranchDuotone } from "@/components/ui/rune-icons";
 import Link from "next/link";
 
 export default function LoginPage() {
@@ -19,14 +19,14 @@ export default function LoginPage() {
         href="/"
         className="absolute top-6 left-6 z-10 flex items-center gap-2 text-neutral-400 hover:text-white transition-colors text-sm"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeftDuotone className="h-4 w-4" />
         Back
       </Link>
 
       {/* Logo */}
       <div className="relative z-10 mb-8 flex flex-col items-center">
         <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center mb-3">
-          <GitBranch className="h-5 w-5 text-white" />
+          <GitBranchDuotone className="h-5 w-5 text-white" />
         </div>
         <span className="text-white text-xl font-bold tracking-tight font-mono">CORTEX</span>
         <span className="text-neutral-400 text-xs mt-1">Sign in to your workspace</span>

@@ -1,12 +1,12 @@
 'use client';
 
 import {
-  LayoutDashboard,
-  MessageSquare,
-  GitBranch,
-  Database,
-  ExternalLink,
-} from 'lucide-react';
+  LayoutGridDuotone,
+  MessageSquareTextDuotone,
+  GitBranchDuotone,
+  FoldersDuotone,
+  SquareArrowOutUpRightDuotone,
+} from '@/components/ui/rune-icons';
 import { type HealthInfo } from '@/lib/api';
 
 export type NavView = 'overview' | 'copilot' | 'dependencies' | 'repositories';
@@ -18,10 +18,10 @@ interface SidebarProps {
 }
 
 const mainNav = [
-  { id: 'overview' as NavView, label: 'Overview', icon: LayoutDashboard },
-  { id: 'copilot' as NavView, label: 'Copilot Chat', icon: MessageSquare },
-  { id: 'dependencies' as NavView, label: 'Dependency Explorer', icon: GitBranch },
-  { id: 'repositories' as NavView, label: 'Repositories', icon: Database },
+  { id: 'overview' as NavView, label: 'Overview', icon: LayoutGridDuotone },
+  { id: 'copilot' as NavView, label: 'Copilot Chat', icon: MessageSquareTextDuotone },
+  { id: 'dependencies' as NavView, label: 'Dependency Explorer', icon: GitBranchDuotone },
+  { id: 'repositories' as NavView, label: 'Repositories', icon: FoldersDuotone },
 ];
 
 export function Sidebar({ currentView, onNavigate, health }: SidebarProps) {
@@ -101,7 +101,7 @@ export function Sidebar({ currentView, onNavigate, health }: SidebarProps) {
           className="flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/50 transition-colors"
         >
           <span className="font-mono">CodeVoyager3/CORTEX</span>
-          <ExternalLink className="w-3.5 h-3.5" />
+          <SquareArrowOutUpRightDuotone className="w-3.5 h-3.5" />
         </a>
       </div>
     </aside>

@@ -8,7 +8,12 @@ import {
 } from "@/components/ui/accordion";
 import { CodeBlock } from "@/components/ui/code-block";
 import { TracingBeam } from "@/components/ui/tracing-beam";
-import { ArrowRight, Code2, Cpu, GitBranch } from "lucide-react";
+import {
+  ArrowRightDuotone,
+  CodeXmlDuotone,
+  GitBranchDuotone,
+  ServerCogDuotone,
+} from "@/components/ui/rune-icons";
 
 const astSampleCode = `// Persisted in PostgreSQL via Prisma
 model CodeChunk {
@@ -87,7 +92,7 @@ export default function FeaturesSection() {
               className="inline-flex items-center gap-2 bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:bg-neutral-800 dark:hover:bg-neutral-200 text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
             >
               Open Workspace
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRightDuotone className="w-4 h-4" />
             </a>
           </div>
 
@@ -110,7 +115,7 @@ export default function FeaturesSection() {
               {[
                 {
                   step: "01",
-                  icon: Code2,
+                  icon: CodeXmlDuotone,
                   title: "Tree-sitter AST Extraction",
                   detail:
                     "Splits source files by function, method, and class boundaries with exact startLine..endLine ranges, skipping lockfiles and compiled bundles.",
@@ -118,7 +123,7 @@ export default function FeaturesSection() {
                 },
                 {
                   step: "02",
-                  icon: GitBranch,
+                  icon: GitBranchDuotone,
                   title: "Call & Import Edge Resolution",
                   detail:
                     "Resolves relative import specifiers to indexed repository file paths and records outgoing function calls in PostgreSQL.",
@@ -126,7 +131,7 @@ export default function FeaturesSection() {
                 },
                 {
                   step: "03",
-                  icon: Cpu,
+                  icon: ServerCogDuotone,
                   title: "Global Batched Vector Embedding",
                   detail:
                     "Batches enriched AST chunks (96 per request) into Pinecone so hybrid retrieval combines semantic similarity with structural edges.",

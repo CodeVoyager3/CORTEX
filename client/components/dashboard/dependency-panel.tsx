@@ -1,10 +1,20 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
-  GitBranch, Search, Network, ChevronRight, ChevronDown,
-  Loader2, AlertCircle, Info, Code2, ArrowRight, LayoutGrid, ListTree, RefreshCw
-} from 'lucide-react';
+  GitBranchDuotone as GitBranch,
+  SearchDuotone as Search,
+  ActivityDuotone as Network,
+  ChevronRightDuotone as ChevronRight,
+  ChevronDownDuotone as ChevronDown,
+  CircleAlertDuotone as AlertCircle,
+  InfoDuotone as Info,
+  CodeDuotone as Code2,
+  ArrowRightDuotone as ArrowRight,
+  LayoutGridDuotone as LayoutGrid,
+  Layers2Duotone as ListTree,
+} from '@/components/ui/rune-icons';
 import { type ActivityItem } from './activity-feed';
 import { getDependencies, getDependencySymbols, type DependencyMatch } from '@/lib/api';
 import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';

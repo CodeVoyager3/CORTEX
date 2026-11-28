@@ -1,6 +1,6 @@
 'use client';
 
-import { MessageSquare, Brain, Clock } from 'lucide-react';
+import { MessageSquareTextDuotone, CodeXmlDuotone, ClockDuotone } from '@/components/ui/rune-icons';
 
 export interface ActivityItem {
   id: string;
@@ -11,9 +11,9 @@ export interface ActivityItem {
 }
 
 const typeConfig = {
-  chat:       { icon: MessageSquare, iconCls: 'text-orange-500 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-500/10',  label: 'Copilot' },
-  ingest:     { icon: Brain,         iconCls: 'text-blue-500 dark:text-blue-400',     bg: 'bg-blue-50 dark:bg-blue-500/10',      label: 'Ingested' },
-  dependency: { icon: Brain,         iconCls: 'text-indigo-500 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10',  label: 'Graph' },
+  chat:       { icon: MessageSquareTextDuotone, iconCls: 'text-orange-500 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-500/10',  label: 'Copilot' },
+  ingest:     { icon: CodeXmlDuotone,           iconCls: 'text-blue-500 dark:text-blue-400',     bg: 'bg-blue-50 dark:bg-blue-500/10',      label: 'Ingested' },
+  dependency: { icon: CodeXmlDuotone,           iconCls: 'text-indigo-500 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10',  label: 'Graph' },
 };
 
 interface ActivityFeedProps {
@@ -24,7 +24,7 @@ export function ActivityFeed({ items }: ActivityFeedProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-10 gap-2">
-        <Clock className="w-8 h-8 text-neutral-200 dark:text-neutral-700" />
+        <ClockDuotone className="w-8 h-8 text-neutral-200 dark:text-neutral-700" />
         <p className="text-neutral-400 dark:text-neutral-500 text-sm">No recent activity</p>
       </div>
     );
@@ -55,7 +55,7 @@ export function ActivityFeed({ items }: ActivityFeedProps) {
               )}
             </div>
             <div className="flex-shrink-0 flex items-center gap-1 text-neutral-300 dark:text-neutral-600">
-              <Clock className="w-3 h-3" />
+              <ClockDuotone className="w-3 h-3" />
               <span className="text-[11px]">{item.time}</span>
             </div>
           </div>

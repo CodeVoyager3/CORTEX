@@ -1,11 +1,23 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
-  Database, GitBranch, Zap, Plus, CheckCircle2, AlertCircle,
-  Loader2, Clock, Trash2, ExternalLink, Info, Globe,
-  ChevronDown, ChevronRight, GitPullRequest,
-} from 'lucide-react';
+  FoldersDuotone as Database,
+  GitBranchDuotone as GitBranch,
+  ZapDuotone as Zap,
+  PlusDuotone as Plus,
+  CircleCheckDuotone as CheckCircle2,
+  CircleAlertDuotone as AlertCircle,
+  ClockDuotone as Clock,
+  Trash2Duotone as Trash2,
+  SquareArrowOutUpRightDuotone as ExternalLink,
+  InfoDuotone as Info,
+  GlobeDuotone as Globe,
+  ChevronDownDuotone as ChevronDown,
+  ChevronRightDuotone as ChevronRight,
+  GitCommitHorizontalDuotone as GitPullRequest,
+} from '@/components/ui/rune-icons';
 import { FaGithub } from 'react-icons/fa';
 import { ConfirmMorph } from '@/components/arc/confirm-morph/confirm-morph';
 import { type ActivityItem } from './activity-feed';

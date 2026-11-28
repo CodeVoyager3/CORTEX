@@ -3,8 +3,9 @@
 
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { Search, type LucideIcon } from "lucide-react";
+import { Search } from "lucide-react";
 import {
+  type ComponentType,
   type ReactNode,
   useCallback,
   useEffect,
@@ -36,8 +37,8 @@ export type CommandItem = {
   hint?: string;
   /** Extra search terms, such as aliases, that match this command. */
   keywords?: string[];
-  /** Lucide icon shown before the label. */
-  icon?: LucideIcon;
+  /** Icon component shown before the label. */
+  icon?: ComponentType<{ className?: string }>;
   /** Content shown after the label, such as a status tag. */
   badge?: ReactNode;
   /** Called when the command is chosen, before the palette closes. */

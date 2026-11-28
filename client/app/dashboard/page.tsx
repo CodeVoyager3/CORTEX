@@ -4,15 +4,15 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { UserButton } from '@clerk/nextjs';
 import { useTheme } from 'next-themes';
 import {
-  GitBranch,
-  ChevronRight,
-  Search,
-  LayoutDashboard,
-  MessageSquare,
-  Database,
-  Sun,
-  ExternalLink,
-} from 'lucide-react';
+  GitBranchDuotone,
+  ChevronRightDuotone,
+  SearchDuotone,
+  LayoutGridDuotone,
+  MessageSquareTextDuotone,
+  FoldersDuotone,
+  SunDuotone,
+  SquareArrowOutUpRightDuotone,
+} from '@/components/ui/rune-icons';
 import Link from 'next/link';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { OverviewPanel } from '@/components/dashboard/overview-panel';
@@ -75,7 +75,7 @@ export default function DashboardPage() {
         id: 'nav-overview',
         label: 'Go to Overview',
         group: 'Navigation',
-        icon: LayoutDashboard,
+        icon: LayoutGridDuotone,
         hint: '1',
         onSelect: () => setCurrentView('overview'),
       },
@@ -83,7 +83,7 @@ export default function DashboardPage() {
         id: 'nav-copilot',
         label: 'Open Copilot Chat',
         group: 'Navigation',
-        icon: MessageSquare,
+        icon: MessageSquareTextDuotone,
         hint: '2',
         onSelect: () => setCurrentView('copilot'),
       },
@@ -91,7 +91,7 @@ export default function DashboardPage() {
         id: 'nav-dependencies',
         label: 'Open Dependency Explorer',
         group: 'Navigation',
-        icon: GitBranch,
+        icon: GitBranchDuotone,
         hint: '3',
         onSelect: () => setCurrentView('dependencies'),
       },
@@ -99,7 +99,7 @@ export default function DashboardPage() {
         id: 'nav-repositories',
         label: 'Manage Repositories',
         group: 'Navigation',
-        icon: Database,
+        icon: FoldersDuotone,
         hint: '4',
         onSelect: () => setCurrentView('repositories'),
       },
@@ -107,14 +107,14 @@ export default function DashboardPage() {
         id: 'action-theme',
         label: resolvedTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
         group: 'Preferences',
-        icon: Sun,
+        icon: SunDuotone,
         onSelect: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'),
       },
       {
         id: 'action-github',
         label: 'Open CORTEX on GitHub',
         group: 'Links',
-        icon: ExternalLink,
+        icon: SquareArrowOutUpRightDuotone,
         onSelect: () => window.open('https://github.com/CodeVoyager3/CORTEX', '_blank', 'noopener,noreferrer'),
       },
     ],
@@ -139,7 +139,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2 group">
             <div className="w-7 h-7 rounded-md bg-orange-500 flex items-center justify-center">
-              <GitBranch className="w-4 h-4 text-white" />
+              <GitBranchDuotone className="w-4 h-4 text-white" />
             </div>
             <span className="text-neutral-900 dark:text-neutral-100 font-bold text-sm tracking-tight font-mono hidden sm:block">
               CORTEX
@@ -149,7 +149,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-1 ml-2">
             {breadcrumbs.map((crumb, i) => (
               <div key={crumb} className="flex items-center gap-1">
-                {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600" />}
+                {i > 0 && <ChevronRightDuotone className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600" />}
                 <button
                   onClick={() => setCurrentView(crumb)}
                   className={`text-xs px-2 py-1 rounded-md transition-colors ${
@@ -171,7 +171,7 @@ export default function DashboardPage() {
             className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs text-neutral-500 dark:text-neutral-400 transition-colors"
             title="Open Command Palette (⌘K)"
           >
-            <Search className="w-3.5 h-3.5" />
+            <SearchDuotone className="w-3.5 h-3.5" />
             <span>Commands</span>
             <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-neutral-400">
               ⌘K

@@ -2,8 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import {
-  Brain, GitBranch, Trash2,
-} from 'lucide-react';
+  SparklesDuotone, GitBranchDuotone, Trash2Duotone,
+} from '@/components/ui/rune-icons';
 import { type ActivityItem } from './activity-feed';
 import { chat as chatApi } from '@/lib/api';
 import { CopyButton } from '@/components/motion/copy-button';
@@ -98,7 +98,7 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
       {/* Header */}
       <div className="px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex items-center gap-3 shrink-0 bg-white dark:bg-neutral-950">
         <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center">
-          <Brain className="w-4 h-4 text-orange-500 dark:text-orange-400" />
+          <SparklesDuotone className="w-4 h-4 text-orange-500 dark:text-orange-400" />
         </div>
         <div>
           <h1 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">Copilot Chat</h1>
@@ -111,12 +111,12 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
               onClick={() => setMessages([])}
               className="flex items-center gap-1.5 text-neutral-400 dark:text-neutral-500 hover:text-red-500 dark:hover:text-red-400 transition-colors text-xs border border-neutral-200 dark:border-neutral-700 hover:border-red-200 dark:hover:border-red-500/30 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2Duotone className="w-3.5 h-3.5" />
               Clear
             </button>
           )}
           <div className="flex items-center gap-1.5 text-xs text-neutral-400 dark:text-neutral-500 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900">
-            <GitBranch className="w-3 h-3" />
+            <GitBranchDuotone className="w-3.5 h-3.5" />
             GraphRAG
           </div>
         </div>
@@ -127,7 +127,7 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center gap-6 text-center pb-20">
             <div className="w-16 h-16 rounded-2xl bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center">
-              <Brain className="w-8 h-8 text-orange-400 dark:text-orange-400/60" />
+              <SparklesDuotone className="w-8 h-8 text-orange-400 dark:text-orange-400/60" />
             </div>
             <div>
               <p className="text-neutral-600 dark:text-neutral-400 text-base font-semibold">Start exploring your codebase</p>
@@ -155,7 +155,7 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
             >
               {msg.role === 'bot' && (
                 <div className="w-7 h-7 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Brain className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400" />
+                  <SparklesDuotone className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400" />
                 </div>
               )}
 
@@ -180,7 +180,7 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
                   {msg.dependencies && msg.dependencies.length > 0 && (
                     <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700/50">
                       <div className="flex items-center gap-1.5 mb-2">
-                        <GitBranch className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400" />
+                        <GitBranchDuotone className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400" />
                         <p className="text-xs text-orange-600 dark:text-orange-400 font-semibold">
                           Related code for{' '}
                           <code className="font-mono bg-orange-50 dark:bg-orange-500/10 px-1 py-0.5 rounded">
@@ -220,7 +220,7 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
         {isTyping && (
           <div className="flex gap-3 items-start animate-fade-in">
             <div className="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <Brain className="w-3.5 h-3.5 text-orange-500" />
+              <SparklesDuotone className="w-3.5 h-3.5 text-orange-500" />
             </div>
             <div className="bg-white dark:bg-neutral-900/80 border border-neutral-200 dark:border-neutral-800 rounded-xl px-4 py-3">
               <ReasoningText

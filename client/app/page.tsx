@@ -1,6 +1,6 @@
 "use client";
 
-import { GitBranch } from "lucide-react";
+import { GitBranchDuotone } from "@/components/ui/rune-icons";
 import { SiteHeader } from "@/components/arc/blocks/site-header/site-header";
 import HeroSection from "@/components/ui/hero-13";
 import { StatsBand, type Stat } from "@/components/arc/blocks/stats-band/stats-band";
@@ -11,7 +11,7 @@ import { SiteFooter } from "@/components/arc/blocks/site-footer/site-footer";
 
 const cortexBrandMark = (
   <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-orange-500 text-white">
-    <GitBranch className="h-4 w-4" />
+    <GitBranchDuotone className="h-4 w-4" />
   </span>
 );
 
