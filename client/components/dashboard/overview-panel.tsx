@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Files, GitBranch, Network, Database,
+  Database, GitBranch,
   ArrowRight, RefreshCw, Cpu, MessageSquare, Terminal, TrendingUp,
 } from 'lucide-react';
-import { StatCard } from './stat-card';
+import { MetricCard } from '@/components/arc/metric-card/metric-card';
+import { OnboardingChecklist, type OnboardingStep } from '@/components/arc/onboarding-checklist/onboarding-checklist';
 import { ActivityFeed, type ActivityItem } from './activity-feed';
 import { getStats, type HealthInfo, type StatsInfo } from '@/lib/api';
 
@@ -115,12 +116,60 @@ export function OverviewPanel({
           <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-3">
             Index Summary
           </h2>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-            <StatCard icon={Files} label="Files Indexed" value={fmt(stats?.filesIndexed)} />
-            <StatCard icon={Terminal} label="AST Symbols" value={fmt(stats?.chunks)} />
-            <StatCard icon={Network} label="Call Edges" value={fmt(stats?.relationships)} />
-            <StatCard icon={Database} label="Repositories" value={fmt(stats?.totalRepos)} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <MetricCard
+              label="Files Indexed"
+              value={stats?.filesIndexed ?? 0}
+              context="Source files parsed by Tree-sitter"
+            />
+            <MetricCard
+              label="AST Symbols"
+              value={stats?.chunks ?? 0}
+              context="Functions, methods, and classes"
+            />
+            <MetricCard
+              label="Call Edges"
+              value={stats?.relationships ?? 0}
+              context="Resolved calls and imports"
+            />
+            <MetricCard
+              label="Repositories"
+              value={stats?.totalRepos ?? 0}
+              context="Active indexed codebases"
+            />
           </div>
+        </section>
+
+        {/* Workspace Onboarding Checklist */}
+        <section>
+          <OnboardingChecklist
+            title="Workspace Setup"
+            doneTitle="Workspace Ready"
+            defaultCompleted={(stats?.totalRepos ?? 0) > 0 ? ['index-repo'] : []}
+            steps={[
+              {
+                id: 'index-repo',
+                title: 'Index a GitHub repository',
+                description: 'Paste any GitHub URL or owner/name to extract AST chunks and call edges.',
+                actionLabel: 'Go to Repositories',
+                onAction: () => onNavigate('repositories'),
+              },
+              {
+                id: 'explore-graph',
+                title: 'Inspect a symbol in Dependency Explorer',
+                description: 'Visualize outgoing function calls and resolved imports without hallucinations.',
+                actionLabel: 'Open Explorer',
+                onAction: () => onNavigate('dependencies'),
+              },
+              {
+                id: 'ask-copilot',
+                title: 'Ask Copilot Chat about your architecture',
+                description: 'Run hybrid Pinecone + PostgreSQL queries grounded in your indexed code.',
+                actionLabel: 'Open Copilot',
+                onAction: () => onNavigate('copilot'),
+              },
+            ] satisfies OnboardingStep[]}
+          />
         </section>
 
         {/* Main 2-col layout */}

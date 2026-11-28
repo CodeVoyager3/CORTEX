@@ -7,6 +7,7 @@ import {
   ChevronDown, ChevronRight, GitPullRequest,
 } from 'lucide-react';
 import { FaGithub } from 'react-icons/fa';
+import { ConfirmMorph } from '@/components/arc/confirm-morph/confirm-morph';
 import { type ActivityItem } from './activity-feed';
 import {
   type ApiRepo,
@@ -550,12 +551,17 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); void removeRepo(repo); }}
-                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-neutral-300 dark:text-neutral-600 hover:text-red-500 dark:hover:text-red-400 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <ConfirmMorph
+                              label="Delete"
+                              icon={<Trash2 className="w-3.5 h-3.5" />}
+                              prompt={`Delete ${repo.name}?`}
+                              confirmLabel="Confirm"
+                              pendingLabel="Deleting…"
+                              doneLabel="Deleted"
+                              onConfirm={() => removeRepo(repo)}
+                            />
+                          </div>
                         </div>
                       </div>
 
