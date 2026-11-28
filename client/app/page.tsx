@@ -83,6 +83,25 @@ const cortexFaqs: FaqItem[] = [
   },
 ];
 
+function SectionDivider() {
+  return (
+    <div className="relative w-full h-px bg-neutral-200 dark:bg-neutral-800/80">
+      <span
+        aria-hidden="true"
+        className="hidden sm:flex items-center justify-center absolute -left-2 -top-2 w-4 h-4 text-[11px] font-mono text-neutral-400 dark:text-neutral-600 select-none bg-white dark:bg-neutral-950"
+      >
+        +
+      </span>
+      <span
+        aria-hidden="true"
+        className="hidden sm:flex items-center justify-center absolute -right-2 -top-2 w-4 h-4 text-[11px] font-mono text-neutral-400 dark:text-neutral-600 select-none bg-white dark:bg-neutral-950"
+      >
+        +
+      </span>
+    </div>
+  );
+}
+
 export default function LandingPage() {
   return (
     <div className="min-h-screen w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100">
@@ -94,10 +113,13 @@ export default function LandingPage() {
         primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
       />
 
-      <main className="w-full">
+      {/* Continuous architectural margin rails */}
+      <main className="w-full max-w-7xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80">
         <HeroSection />
 
-        <div id="stats">
+        <SectionDivider />
+
+        <div id="stats" className="min-h-screen flex flex-col justify-center">
           <StatsBand
             layout="divided"
             title="Built for real repositories, not toy snippets."
@@ -106,22 +128,30 @@ export default function LandingPage() {
           />
         </div>
 
+        <SectionDivider />
+
         <FeaturesSection />
 
-        <CtaSection
-          variant="split"
-          title="Index a repository in minutes."
-          description="Connect the CORTEX GitHub App or paste any public repository URL to build an AST dependency graph and start querying immediately."
-          primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
-          secondaryAction={{ label: "Sign in", href: "/login" }}
-          points={[
-            "Tree-sitter AST chunking across 6 languages",
-            "Deterministic PostgreSQL call-edge traversal",
-            "Automated PR blast-radius reviews via webhooks",
-          ]}
-        />
+        <SectionDivider />
 
-        <div id="faq">
+        <div className="min-h-screen flex flex-col justify-center">
+          <CtaSection
+            variant="split"
+            title="Index a repository in minutes."
+            description="Connect the CORTEX GitHub App or paste any public repository URL to build an AST dependency graph and start querying immediately."
+            primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
+            secondaryAction={{ label: "Sign in", href: "/login" }}
+            points={[
+              "Tree-sitter AST chunking across 6 languages",
+              "Deterministic PostgreSQL call-edge traversal",
+              "Automated PR blast-radius reviews via webhooks",
+            ]}
+          />
+        </div>
+
+        <SectionDivider />
+
+        <div id="faq" className="min-h-screen flex flex-col justify-center">
           <FaqSection
             variant="search"
             title="Frequently asked questions"
@@ -130,6 +160,8 @@ export default function LandingPage() {
             contact={null}
           />
         </div>
+
+        <SectionDivider />
       </main>
 
       <SiteFooter

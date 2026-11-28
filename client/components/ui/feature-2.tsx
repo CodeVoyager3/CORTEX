@@ -37,7 +37,7 @@ export default function FeaturesSection() {
   return (
     <section
       id="features"
-      className="bg-white dark:bg-neutral-950 w-full py-24 border-b border-neutral-200 dark:border-neutral-800/80"
+      className="bg-white dark:bg-neutral-950 w-full min-h-screen flex items-center py-20 lg:py-24"
     >
       <div className="mx-auto grid max-w-7xl items-start gap-12 px-6 md:px-10 lg:grid-cols-12">
         <div className="lg:col-span-6 space-y-6">

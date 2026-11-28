@@ -34,7 +34,7 @@ export default function HeroSection() {
   return (
     <section
       id="hero"
-      className="relative w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100 overflow-hidden border-b border-neutral-200 dark:border-neutral-800/80 transition-colors"
+      className="relative w-full min-h-[calc(100svh-4rem)] flex flex-col justify-center bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100 overflow-hidden transition-colors"
     >
       {/* Subtle developer dot-grid background */}
       <div
