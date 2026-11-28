@@ -8,6 +8,7 @@ import FeaturesSection from "@/components/ui/feature-2";
 import { CtaSection } from "@/components/arc/blocks/cta-section/cta-section";
 import { FaqSection, type FaqItem } from "@/components/arc/blocks/faq-section/faq-section";
 import { SiteFooter } from "@/components/arc/blocks/site-footer/site-footer";
+import { SectionReveal } from "@/components/ui/section-reveal";
 
 const cortexBrandMark = (
   <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-orange-500 text-white">
@@ -86,25 +87,27 @@ const cortexFaqs: FaqItem[] = [
 function SectionDivider() {
   return (
     <div className="relative w-full h-px bg-neutral-200 dark:bg-neutral-800/80">
-      <span
-        aria-hidden="true"
-        className="hidden sm:flex items-center justify-center absolute -left-2 -top-2 w-4 h-4 text-[11px] font-mono text-neutral-400 dark:text-neutral-600 select-none bg-white dark:bg-neutral-950"
-      >
-        +
-      </span>
-      <span
-        aria-hidden="true"
-        className="hidden sm:flex items-center justify-center absolute -right-2 -top-2 w-4 h-4 text-[11px] font-mono text-neutral-400 dark:text-neutral-600 select-none bg-white dark:bg-neutral-950"
-      >
-        +
-      </span>
+      <div className="relative mx-auto max-w-6xl h-full">
+        <span
+          aria-hidden="true"
+          className="hidden sm:flex items-center justify-center absolute -left-2 -top-2 w-4 h-4 text-[11px] font-mono text-neutral-400 dark:text-neutral-600 select-none bg-white dark:bg-neutral-950"
+        >
+          +
+        </span>
+        <span
+          aria-hidden="true"
+          className="hidden sm:flex items-center justify-center absolute -right-2 -top-2 w-4 h-4 text-[11px] font-mono text-neutral-400 dark:text-neutral-600 select-none bg-white dark:bg-neutral-950"
+        >
+          +
+        </span>
+      </div>
     </div>
   );
 }
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100">
+    <div className="min-h-screen w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100 overflow-x-clip">
       <SiteHeader
         variant="simple"
         brand={{ name: "CORTEX", href: "/", mark: cortexBrandMark }}
@@ -113,52 +116,78 @@ export default function LandingPage() {
         primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
       />
 
-      {/* Continuous architectural margin rails */}
-      <main className="w-full max-w-7xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80">
-        <HeroSection />
-
-        <SectionDivider />
-
-        <div id="stats" className="min-h-screen flex flex-col justify-center">
-          <StatsBand
-            layout="divided"
-            title="Built for real repositories, not toy snippets."
-            description="Every component in CORTEX—from background BullMQ ingestion queues to Tree-sitter edge resolution—is engineered for production codebases."
-            stats={cortexStats}
-          />
+      {/* Full-bleed horizontal dividers + inset vertical margin rails */}
+      <main className="w-full">
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80">
+            <HeroSection />
+          </div>
         </div>
 
         <SectionDivider />
 
-        <FeaturesSection />
-
-        <SectionDivider />
-
-        <div className="min-h-screen flex flex-col justify-center">
-          <CtaSection
-            variant="split"
-            title="Index a repository in minutes."
-            description="Connect the CORTEX GitHub App or paste any public repository URL to build an AST dependency graph and start querying immediately."
-            primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
-            secondaryAction={{ label: "Sign in", href: "/login" }}
-            points={[
-              "Tree-sitter AST chunking across 6 languages",
-              "Deterministic PostgreSQL call-edge traversal",
-              "Automated PR blast-radius reviews via webhooks",
-            ]}
-          />
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div
+            id="stats"
+            className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80 min-h-screen flex flex-col justify-center"
+          >
+            <SectionReveal>
+              <StatsBand
+                layout="divided"
+                title="Built for real repositories, not toy snippets."
+                description="Every component in CORTEX—from background BullMQ ingestion queues to Tree-sitter edge resolution—is engineered for production codebases."
+                stats={cortexStats}
+              />
+            </SectionReveal>
+          </div>
         </div>
 
         <SectionDivider />
 
-        <div id="faq" className="min-h-screen flex flex-col justify-center">
-          <FaqSection
-            variant="search"
-            title="Frequently asked questions"
-            description="How indexing, AST graph traversal, and automated PR reviews work under the hood."
-            items={cortexFaqs}
-            contact={null}
-          />
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80">
+            <FeaturesSection />
+          </div>
+        </div>
+
+        <SectionDivider />
+
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80 min-h-screen flex flex-col justify-center">
+            <SectionReveal>
+              <CtaSection
+                variant="split"
+                title="Index a repository in minutes."
+                description="Connect the CORTEX GitHub App or paste any public repository URL to build an AST dependency graph and start querying immediately."
+                primaryAction={{ label: "Open Dashboard", href: "/dashboard" }}
+                secondaryAction={{ label: "Sign in", href: "/login" }}
+                points={[
+                  "Tree-sitter AST chunking across 6 languages",
+                  "Deterministic PostgreSQL call-edge traversal",
+                  "Automated PR blast-radius reviews via webhooks",
+                ]}
+              />
+            </SectionReveal>
+          </div>
+        </div>
+
+        <SectionDivider />
+
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div
+            id="faq"
+            className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80 min-h-screen flex flex-col justify-center"
+          >
+            <SectionReveal>
+              <FaqSection
+                variant="search"
+                title="Frequently asked questions"
+                description="How indexing, AST graph traversal, and automated PR reviews work under the hood."
+                items={cortexFaqs}
+                contact={null}
+              />
+            </SectionReveal>
+          </div>
         </div>
 
         <SectionDivider />

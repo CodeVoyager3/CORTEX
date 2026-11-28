@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import {
   Accordion,
   AccordionContent,
@@ -137,11 +138,19 @@ export default function FeaturesSection() {
                     "Batches enriched AST chunks (96 per request) into Pinecone so hybrid retrieval combines semantic similarity with structural edges.",
                   meta: "Pinecone Index · Hybrid Retrieval",
                 },
-              ].map((item) => {
+              ].map((item, idx) => {
                 const Icon = item.icon;
                 return (
-                  <div
+                  <motion.div
                     key={item.step}
+                    initial={{ opacity: 0, y: 14 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: idx * 0.08,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
                     className="p-5 rounded-xl bg-neutral-50 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 flex items-start gap-3.5"
                   >
                     <div className="w-8 h-8 rounded-md bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0 mt-0.5">
@@ -163,7 +172,7 @@ export default function FeaturesSection() {
                         {item.meta}
                       </code>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
