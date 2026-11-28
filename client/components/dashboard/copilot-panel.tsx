@@ -17,19 +17,19 @@ type Message = {
 };
 
 const suggestedQueries = [
-  'What does the auth module do?',
-  'Show dependencies of the payment service',
-  'What will break if I change UserModel?',
-  'List all API endpoints',
-  'Find all imports of DatabaseService',
-  'Explain the main entry point',
+  'List the API routes and what each endpoint does',
+  'How are database models and connections structured?',
+  'Trace the dependencies of getProjects',
+  'Explain the main application entry points',
 ];
 
 interface CopilotPanelProps {
   onActivity: (item: ActivityItem) => void;
+  initialQuery?: string | null;
+  onClearInitialQuery?: () => void;
 }
 
-export function CopilotPanel({ onActivity }: CopilotPanelProps) {
+export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: CopilotPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -40,6 +40,14 @@ export function CopilotPanel({ onActivity }: CopilotPanelProps) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping]);
+
+  useEffect(() => {
+    if (initialQuery && !isTyping) {
+      void handleSubmit(undefined, initialQuery);
+      onClearInitialQuery?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
 
   const handleSubmit = async (e?: React.FormEvent, prefill?: string) => {
     e?.preventDefault();
@@ -73,7 +81,7 @@ export function CopilotPanel({ onActivity }: CopilotPanelProps) {
         id: crypto.randomUUID(),
         role: 'bot',
         content: isNetworkError
-          ? 'Could not reach the backend (port 3001). Is the API service running?'
+          ? 'Could not reach the API server. Please check backend status.'
           : `Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
         timestamp: new Date(),
       }]);

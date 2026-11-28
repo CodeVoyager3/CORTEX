@@ -1,350 +1,228 @@
-'use client'
+'use client';
 
 import React from 'react';
-import { Play, ChevronDown, Brain } from 'lucide-react';
-import { motion, useMotionValue, useMotionTemplate } from 'motion/react';
+import { ArrowRight, GitBranch, GitPullRequest, Terminal, CheckCircle2 } from 'lucide-react';
+import { motion } from 'motion/react';
 
 interface NavLink {
-    label: string;
-    href: string;
-    hasDropdown?: boolean;
+  label: string;
+  href: string;
 }
 
 interface HeroProps {
-    brandName?: string;
-    navLinks?: NavLink[];
-    loginLabel?: string;
-    loginHref?: string;
-    badgeText?: string;
-    headingLine1?: string;
-    headingLine2?: string;
-    description?: string;
-    primaryCtaLabel?: string;
-    primaryCtaHref?: string;
-    secondaryCtaLabel?: string;
-    secondaryCtaHref?: string;
-    achievementText?: string;
-    backgroundImage?: string;
+  navLinks?: NavLink[];
+  loginLabel?: string;
+  loginHref?: string;
 }
 
 export default function HeroSection({
-    brandName = 'CORTEX',
-    navLinks = [
-        { label: 'Features', href: '#features' },
-        { label: 'Stats', href: '#stats' },
-        { label: 'FAQ', href: '#faq' },
-        { label: 'Docs', href: '#' },
-    ],
-    loginLabel = 'Launch Dashboard',
-    loginHref = '/dashboard',
-    badgeText = '✦  AI-Powered Engineering Intelligence',
-    headingLine1 = 'Understand Your',
-    headingLine2 = 'Codebase Deeply.',
-    description = 'CORTEX uses Multimodal GraphRAG to give your engineering team superpowers — query, explore, and understand any codebase with natural language.',
-    primaryCtaLabel = 'Get Started',
-    primaryCtaHref = '/login',
-    secondaryCtaLabel = 'Watch Demo',
-    secondaryCtaHref = '#features',
-    achievementText = 'Trusted by engineering teams worldwide',
-    backgroundImage = 'https://assets.watermelon.sh/hero-5.avif',
+  navLinks = [
+    { label: 'Architecture', href: '#features' },
+    { label: 'Capabilities', href: '#stats' },
+    { label: 'FAQ', href: '#faq' },
+    { label: 'GitHub', href: 'https://github.com/CodeVoyager3/CORTEX' },
+  ],
+  loginLabel = 'Open Dashboard',
+  loginHref = '/dashboard',
 }: HeroProps) {
+  return (
+    <section
+      id="hero"
+      className="relative w-full min-h-screen bg-neutral-950 text-neutral-100 flex flex-col overflow-hidden border-b border-neutral-800/80"
+    >
+      {/* Subtle architectural dot grid */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.18]"
+        style={{
+          backgroundImage: 'radial-gradient(#52525b 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
+        }}
+      />
+      {/* Top hairline warmth */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-orange-500/40 to-transparent" />
 
-    const line1Words = headingLine1.split(' ');
-    const line2Words = headingLine2.split(' ');
+      {/* ─── Navbar ─── */}
+      <nav className="relative z-10 w-full max-w-7xl mx-auto px-6 md:px-10 h-20 flex items-center justify-between">
+        <a href="/" className="flex items-center gap-2.5 shrink-0 group">
+          <div className="w-7 h-7 rounded-md bg-orange-500 flex items-center justify-center">
+            <GitBranch className="w-4 h-4 text-white" />
+          </div>
+          <span className="text-white text-base font-bold tracking-tight font-mono">
+            CORTEX
+          </span>
+        </a>
 
-    const mouseX = useMotionValue(0);
-    const mouseY = useMotionValue(0);
+        <div className="hidden md:flex items-center gap-8">
+          {navLinks.map((link) => {
+            const isExternal = link.href.startsWith('http');
+            return (
+              <a
+                key={link.label}
+                href={link.href}
+                target={isExternal ? '_blank' : undefined}
+                rel={isExternal ? 'noopener noreferrer' : undefined}
+                className="text-neutral-400 hover:text-white text-sm font-medium transition-colors"
+              >
+                {link.label}
+              </a>
+            );
+          })}
+        </div>
 
-    function handleMouseMove({ currentTarget, clientX, clientY }: React.MouseEvent) {
-        const { left, top } = currentTarget.getBoundingClientRect();
-        mouseX.set(clientX - left);
-        mouseY.set(clientY - top);
-    }
+        <div className="flex items-center gap-3">
+          <a
+            href="/login"
+            className="hidden sm:inline-flex text-neutral-400 hover:text-white text-sm font-medium px-3 py-1.5 transition-colors"
+          >
+            Sign in
+          </a>
+          <a
+            href={loginHref}
+            className="inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-100 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            {loginLabel}
+          </a>
+        </div>
+      </nav>
 
-    return (
-        <section
-            id="hero"
-            className="relative w-full h-screen min-h-[700px] overflow-hidden bg-[#0a0612] group"
-            onMouseMove={handleMouseMove}
+      {/* ─── Hero Split Content ─── */}
+      <div className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-6 md:px-10 py-14 md:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+        {/* Left: Copy & Actions */}
+        <motion.div
+          className="lg:col-span-6 space-y-7"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: 'easeOut' }}
         >
-            {/* Background Image — cinematic zoom in */}
-            <motion.div
-                className="absolute inset-0"
-                initial={{ scale: 1.12, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 2.6, ease: [0.25, 0.1, 0.25, 1] }}
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-neutral-900 border border-neutral-800 text-xs font-mono text-neutral-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+            Tree-sitter AST · Hybrid GraphRAG · GitHub App
+          </div>
+
+          <h1 className="text-white text-4xl sm:text-5xl lg:text-[56px] font-semibold leading-[1.08] tracking-tight">
+            Codebase intelligence built on your{' '}
+            <span className="text-orange-500">AST call graph.</span>
+          </h1>
+
+          <p className="text-neutral-400 text-base sm:text-lg leading-relaxed max-w-xl">
+            CORTEX parses functions, imports, and call edges into a queryable dependency graph
+            and vector index—powering grounded codebase Q&amp;A and automated blast-radius PR
+            reviews.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <a
+              href="/login"
+              className="inline-flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold px-6 py-3 rounded-lg transition-colors"
             >
-                <img
-                    src={backgroundImage}
-                    alt="Hero background"
-                    className="absolute inset-0 h-full w-full object-cover object-center"
-                />
-            </motion.div>
+              Index a Repository
+              <ArrowRight className="w-4 h-4" />
+            </a>
+            <a
+              href="#features"
+              className="inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-sm font-medium px-5 py-3 rounded-lg transition-colors"
+            >
+              How it works
+            </a>
+          </div>
 
-            {/* Layered gradient overlays — deep purple/blue for CORTEX */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0612]/95 via-[#0a0612]/40 to-[#0a0612]/50" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#0a0612]/70 via-transparent to-transparent" />
-            {/* Subtle purple tint overlay */}
-            <div className="absolute inset-0 bg-gradient-to-br from-purple-900/20 via-transparent to-cyan-900/10" />
+          {/* Grounded technical stack bar */}
+          <div className="pt-4 border-t border-neutral-800/80 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-mono text-neutral-500">
+            <span>Tree-sitter</span>
+            <span>·</span>
+            <span>PostgreSQL + Prisma</span>
+            <span>·</span>
+            <span>Pinecone</span>
+            <span>·</span>
+            <span>BullMQ + Redis</span>
+          </div>
+        </motion.div>
 
-            {/* Noise texture */}
-            <div
-                className="absolute inset-0 opacity-[0.04] mix-blend-overlay pointer-events-none"
-                style={{
-                    backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-                    backgroundRepeat: 'repeat',
-                    backgroundSize: '128px 128px',
-                }}
-            />
-
-            {/* Mouse-tracking spotlight */}
-            <motion.div
-                className="pointer-events-none absolute inset-0 z-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
-                style={{
-                    background: useMotionTemplate`
-                        radial-gradient(
-                            600px circle at ${mouseX}px ${mouseY}px,
-                            rgba(139, 92, 246, 0.08),
-                            transparent 80%
-                        )
-                    `,
-                }}
-            />
-
-            {/* Content Layer */}
-            <div className="relative z-10 flex flex-col h-full w-full">
-
-                {/* ─── Navbar ─── */}
-                <motion.nav
-                    className="w-full px-6 md:px-10 lg:px-16 py-5 md:py-7 flex items-center justify-between"
-                    initial={{ opacity: 0, y: -24 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.9, delay: 0.15, ease: 'easeOut' }}
-                >
-                    {/* Logo */}
-                    <a href="/" className="flex items-center gap-2.5 shrink-0 group/logo">
-                        <div className="relative">
-                            <Brain className="size-8 text-purple-400" />
-                            <div className="absolute inset-0 bg-purple-500/20 blur-md rounded-full" />
-                        </div>
-                        <span className="text-white text-lg font-bold tracking-tight transition-all duration-300">
-                            CORTEX
-                        </span>
-                    </a>
-
-                    {/* Center Nav Links */}
-                    <div className="hidden lg:flex items-center gap-7 xl:gap-9">
-                        {navLinks.map((link, idx) => (
-                            <motion.a
-                                key={idx}
-                                href={link.href}
-                                className="flex items-center gap-1 text-white/70 hover:text-white text-[14px] font-medium transition-colors duration-200 relative group/nav"
-                                initial={{ opacity: 0, y: -12 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.5, delay: 0.25 + idx * 0.07 }}
-                            >
-                                {link.label}
-                                {link.hasDropdown && (
-                                    <ChevronDown size={14} strokeWidth={2} className="text-white/50 group-hover/nav:text-white/80 transition-colors" />
-                                )}
-                                <span className="absolute -bottom-1 left-0 w-0 h-px bg-purple-400/60 group-hover/nav:w-full transition-all duration-300" />
-                            </motion.a>
-                        ))}
-                    </div>
-
-                    {/* Right Side — Launch Dashboard */}
-                    <div className="flex items-center gap-5">
-                        <motion.a
-                            href={loginHref}
-                            className="flex items-center gap-2.5 text-white/85 hover:text-white transition-colors text-[14px] font-medium group"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ duration: 0.6, delay: 0.6 }}
-                        >
-                            {/* Cyan status dot */}
-                            <span className="relative flex h-2.5 w-2.5">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-60" />
-                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500" />
-                            </span>
-                            {loginLabel}
-                        </motion.a>
-
-                        {/* Mobile Menu Button */}
-                        <button className="lg:hidden text-white p-1">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                                <line x1="3" y1="7" x2="21" y2="7" />
-                                <line x1="3" y1="12" x2="16" y2="12" />
-                                <line x1="3" y1="17" x2="21" y2="17" />
-                            </svg>
-                        </button>
-                    </div>
-                </motion.nav>
-
-                {/* ─── Hero Content ─── */}
-                <div className="flex-1 flex flex-col justify-end px-6 md:px-10 lg:px-16 pb-20 md:pb-28">
-                    <div className="max-w-3xl">
-
-                        {/* Badge pill */}
-                        <motion.div
-                            className="inline-flex items-center mb-8 md:mb-10"
-                            initial={{ opacity: 0, y: 15 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.7, delay: 0.5 }}
-                        >
-                            <span className="relative inline-flex items-center px-4 py-1.5 rounded-full text-[12px] md:text-[13px] font-medium text-white/85 border border-purple-400/20 bg-purple-500/5 backdrop-blur-sm overflow-hidden">
-                                <span className="absolute inset-0 -translate-x-full animate-[shimmer_3.5s_infinite] bg-gradient-to-r from-transparent via-white/[0.07] to-transparent" />
-                                <span className="relative">{badgeText}</span>
-                            </span>
-                        </motion.div>
-
-                        {/* Heading — word-by-word stagger */}
-                        <h1 className="text-white text-[42px] sm:text-[54px] md:text-[64px] lg:text-[76px] font-light leading-[1.05] tracking-tight mb-6 md:mb-8">
-                            <span className="block overflow-hidden">
-                                {line1Words.map((word, i) => (
-                                    <motion.span
-                                        key={i}
-                                        className="inline-block mr-[0.3em]"
-                                        initial={{ y: '120%', opacity: 0 }}
-                                        animate={{ y: 0, opacity: 1 }}
-                                        transition={{
-                                            duration: 0.85,
-                                            delay: 0.65 + i * 0.1,
-                                            ease: [0.33, 1, 0.68, 1],
-                                        }}
-                                    >
-                                        {word}
-                                    </motion.span>
-                                ))}
-                            </span>
-                            <span className="block overflow-hidden">
-                                {line2Words.map((word, i) => (
-                                    <motion.span
-                                        key={i}
-                                        className={`inline-block mr-[0.3em] ${i === line2Words.length - 1 ? 'text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400' : ''}`}
-                                        initial={{ y: '120%', opacity: 0 }}
-                                        animate={{ y: 0, opacity: 1 }}
-                                        transition={{
-                                            duration: 0.85,
-                                            delay: 0.95 + i * 0.1,
-                                            ease: [0.33, 1, 0.68, 1],
-                                        }}
-                                    >
-                                        {word}
-                                    </motion.span>
-                                ))}
-                            </span>
-                        </h1>
-
-                        {/* Animated horizontal rule */}
-                        <motion.div
-                            className="h-px bg-gradient-to-r from-purple-400/40 via-white/15 to-transparent mb-6 md:mb-7 max-w-sm"
-                            initial={{ scaleX: 0, originX: 0 }}
-                            animate={{ scaleX: 1 }}
-                            transition={{ duration: 1.2, delay: 1.25, ease: [0.33, 1, 0.68, 1] }}
-                        />
-
-                        {/* Description */}
-                        <motion.p
-                            className="text-white/55 text-sm md:text-[15px] leading-relaxed max-w-lg mb-10 md:mb-12"
-                            initial={{ opacity: 0, y: 25 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.9, delay: 1.35, ease: 'easeOut' }}
-                        >
-                            {description}
-                        </motion.p>
-
-                        {/* CTA Buttons */}
-                        <div className="flex items-center gap-4 md:gap-5">
-                            {/* Primary — white filled pill */}
-                            <motion.a
-                                href={primaryCtaHref}
-                                className="relative bg-white text-[#0a0612] rounded-full px-7 py-3 text-[14px] font-semibold overflow-hidden group/btn"
-                                initial={{ opacity: 0, y: 20 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.7, delay: 1.55 }}
-                                whileHover={{ scale: 1.04 }}
-                                whileTap={{ scale: 0.96 }}
-                            >
-                                <span className="absolute inset-0 bg-[#0a0612] translate-y-full group-hover/btn:translate-y-0 transition-transform duration-300 ease-out rounded-full" />
-                                <span className="relative z-10 group-hover/btn:text-white transition-colors duration-300">
-                                    {primaryCtaLabel}
-                                </span>
-                            </motion.a>
-
-                            {/* Secondary — ghost pill with play icon */}
-                            <motion.a
-                                href={secondaryCtaHref}
-                                className="flex items-center gap-2.5 bg-white/8 hover:bg-white/[0.14] backdrop-blur-sm border border-white/10 text-white rounded-full px-6 py-3 text-[14px] font-medium transition-all duration-300 group"
-                                initial={{ opacity: 0, y: 20 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.7, delay: 1.7 }}
-                                whileHover={{ scale: 1.03 }}
-                                whileTap={{ scale: 0.97 }}
-                            >
-                                {secondaryCtaLabel}
-                                <span className="flex items-center justify-center w-5 h-5 rounded-full bg-white/15 group-hover:bg-white/25 transition-colors">
-                                    <Play size={10} fill="white" strokeWidth={0} className="ml-px" />
-                                </span>
-                            </motion.a>
-                        </div>
-                    </div>
-                </div>
-
-                {/* ─── Bottom Bar ─── */}
-                <div className="w-full px-6 md:px-10 lg:px-16 pb-8 md:pb-10 flex items-end justify-between">
-                    <div />
-                    <motion.div
-                        className="flex items-center gap-3 md:gap-4"
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 1, delay: 2 }}
-                    >
-                        <div className="flex -space-x-2">
-                            {["wm_alex.png", "wm_olivia.png", "wm_mia.png"].map((i) => (
-                                <div key={i} className="w-7 h-7 md:w-8 md:h-8 rounded-full border-2 border-[#0a0612] bg-white/5 backdrop-blur-md overflow-hidden relative">
-                                    <img
-                                        src={`https://assets.watermelon.sh/${i}`}
-                                        alt="User avatar"
-                                        className="absolute inset-0 h-full w-full object-cover opacity-80"
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                        <p className="text-white/45 text-[13px] md:text-[14px] font-medium tracking-wide">
-                            {achievementText}
-                        </p>
-                    </motion.div>
-                </div>
-
+        {/* Right: Product Preview (AST Graph + PR Blast Radius) */}
+        <motion.div
+          className="lg:col-span-6"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1, ease: 'easeOut' }}
+        >
+          <div className="rounded-xl border border-neutral-800 bg-neutral-900/90 overflow-hidden shadow-2xl">
+            {/* Window Chrome */}
+            <div className="px-4 py-3 border-b border-neutral-800 bg-neutral-950/60 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
+                <Terminal className="w-3.5 h-3.5 text-orange-500" />
+                <span>cortex-graph · dependency-trace</span>
+              </div>
+              <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+                AST Indexed
+              </span>
             </div>
 
-            {/* ─── Decorative Corner Frame Lines ─── */}
-            <motion.div
-                className="absolute top-6 right-6 md:top-8 md:right-10 lg:right-16 w-12 h-12 pointer-events-none hidden md:block"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 1, delay: 2.4 }}
-            >
-                <span className="absolute top-0 right-0 w-full h-px bg-gradient-to-l from-purple-400/30 to-transparent" />
-                <span className="absolute top-0 right-0 w-px h-full bg-gradient-to-b from-purple-400/30 to-transparent" />
-            </motion.div>
+            {/* Interactive-looking Product Artifact */}
+            <div className="p-5 space-y-5">
+              {/* Target symbol */}
+              <div className="flex items-center justify-between p-3.5 rounded-lg bg-neutral-950 border border-neutral-800">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-400 border border-orange-500/30">
+                      function
+                    </span>
+                    <code className="text-sm font-mono font-semibold text-white">
+                      getProjects()
+                    </code>
+                  </div>
+                  <p className="text-xs font-mono text-neutral-500 mt-1 truncate">
+                    app/(admin)/admin/github/page.tsx
+                  </p>
+                </div>
+                <span className="text-xs font-mono text-neutral-400 shrink-0">
+                  5 outgoing edges
+                </span>
+              </div>
 
-            <motion.div
-                className="absolute bottom-6 left-6 md:bottom-8 md:left-10 lg:left-16 w-12 h-12 pointer-events-none hidden md:block"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 1, delay: 2.4 }}
-            >
-                <span className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-cyan-400/30 to-transparent" />
-                <span className="absolute bottom-0 left-0 w-px h-full bg-gradient-to-t from-cyan-400/30 to-transparent" />
-            </motion.div>
+              {/* Call edges */}
+              <div className="pl-4 border-l border-neutral-800 space-y-2">
+                {[
+                  { name: 'dbConnect()', kind: 'call', file: 'lib/mongodb.ts' },
+                  { name: 'Project.find()', kind: 'call', file: 'models/Project.ts' },
+                  { name: 'sort() -> lean() -> map()', kind: 'chain', file: 'query pipeline' },
+                ].map((edge) => (
+                  <div
+                    key={edge.name}
+                    className="flex items-center justify-between px-3 py-2 rounded-md bg-neutral-950/70 border border-neutral-800/80 text-xs font-mono"
+                  >
+                    <div className="flex items-center gap-2 text-neutral-200">
+                      <span className="text-orange-500">→</span>
+                      <span>{edge.name}</span>
+                    </div>
+                    <span className="text-neutral-500 text-[11px]">{edge.file}</span>
+                  </div>
+                ))}
+              </div>
 
-            {/* CSS keyframes */}
-            <style>{`
-                @keyframes shimmer {
-                    to { transform: translateX(200%); }
-                }
-            `}</style>
-        </section>
-    );
+              {/* Automated PR Review Output */}
+              <div className="p-3.5 rounded-lg bg-neutral-950 border border-neutral-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-medium text-neutral-200">
+                    <GitPullRequest className="w-3.5 h-3.5 text-orange-500" />
+                    <span>PR #42 · Blast Radius Check</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
+                    <CheckCircle2 className="w-3 h-3" />
+                    2 callers verified
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-400 leading-relaxed">
+                  Modifying <code className="text-neutral-200 font-mono">getProjects</code> impacts{' '}
+                  <code className="text-neutral-200 font-mono">GitHubProjectsPage</code> and{' '}
+                  <code className="text-neutral-200 font-mono">GET /api/projects</code>. No
+                  breaking signature mismatches detected.
+                </p>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+    </section>
+  );
 }

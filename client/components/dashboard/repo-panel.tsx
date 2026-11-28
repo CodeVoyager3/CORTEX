@@ -114,7 +114,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
       setRepos(data);
     } catch (err) {
       setListError(err instanceof TypeError
-        ? 'Could not reach the backend (port 3001). Is the API service running?'
+        ? 'Could not reach the API server. Please check backend status.'
         : err instanceof Error ? err.message : 'Failed to load repositories');
     } finally {
       setLoadingRepos(false);
@@ -164,7 +164,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
     } catch (err) {
       setIndexState('error');
       setIndexMessage(err instanceof TypeError
-        ? 'Could not reach the backend (port 3001). Is the API service running?'
+        ? 'Could not reach the API server. Please check backend status.'
         : err instanceof Error ? err.message : 'Ingestion failed.');
     }
   };
@@ -263,7 +263,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
     } catch (err) {
       setReviewState('error');
       setReviewMessage(err instanceof TypeError
-        ? 'Could not reach the backend (port 3001). Is the API service running?'
+        ? 'Could not reach the API server. Please check backend status.'
         : err instanceof Error ? err.message : 'Failed to queue review.');
     }
   };

@@ -1,163 +1,142 @@
 "use client";
 
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { ArrowRight, Code2, Cpu, GitBranch } from "lucide-react";
 
 export default function FeaturesSection() {
   return (
-    <section id="features" className="bg-background w-full py-20">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          <div className="text-muted-foreground bg-muted/50 inline-flex w-fit items-center gap-2 rounded-lg px-3 py-1 text-sm">
-            <span className="bg-primary h-2 w-2 rounded-full" />
-            GraphRAG Intelligence
+    <section
+      id="features"
+      className="bg-white dark:bg-neutral-950 w-full py-24 border-b border-neutral-200 dark:border-neutral-800/80"
+    >
+      <div className="mx-auto grid max-w-7xl items-center gap-12 px-6 md:px-10 lg:grid-cols-12">
+        <div className="lg:col-span-6 space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-3 py-1 text-xs font-mono text-neutral-600 dark:text-neutral-300">
+            <span className="bg-orange-500 h-1.5 w-1.5 rounded-full" />
+            Hybrid GraphRAG Architecture
           </div>
 
-          <h2 className="text-5xl leading-tight font-semibold tracking-tight">
-            Query your codebase with natural language
+          <h2 className="text-3xl sm:text-4xl lg:text-[42px] leading-[1.12] font-semibold tracking-tight text-neutral-950 dark:text-white">
+            Structure-first retrieval, not blind text chunks.
           </h2>
 
-          <p className="text-muted-foreground max-w-lg">
-            CORTEX builds a rich knowledge graph from your repository — understanding dependencies,
-            call chains, and architecture — so you can ask complex questions and get precise,
-            context-aware answers instantly.
+          <p className="text-neutral-600 dark:text-neutral-400 text-base leading-relaxed max-w-lg">
+            Standard RAG splits files by arbitrary token counts and loses module boundaries.
+            CORTEX parses your AST with Tree-sitter, preserves symbol scopes, and links every
+            call edge and relative import.
           </p>
 
-          <div className="flex gap-2 flex-col sm:flex-row">
-            <Accordion type="single" collapsible className="flex flex-col gap-2 w-full">
-              <AccordionItem
-                value="item-1"
-                className="bg-muted/50 rounded-lg border-none! px-4"
-              >
-                <AccordionTrigger className="text-sm hover:no-underline">
-                  What can I ask CORTEX?
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground pb-3 text-sm">
-                  Ask anything about your codebase — "What modules depend on the auth service?",
-                  "Show me all places where this function is called", "What will break if I change
-                  this class?" CORTEX understands structure and semantics.
-                </AccordionContent>
-              </AccordionItem>
+          <Accordion type="single" collapsible className="flex flex-col gap-2 w-full">
+            <AccordionItem
+              value="item-1"
+              className="bg-neutral-50 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 rounded-lg px-4"
+            >
+              <AccordionTrigger className="text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:no-underline">
+                What happens when you index a repository?
+              </AccordionTrigger>
+              <AccordionContent className="text-neutral-600 dark:text-neutral-400 pb-3 text-sm leading-relaxed">
+                BullMQ workers fetch the repository tree, skip generated artifacts and build
+                directories, extract functions/classes via Tree-sitter, batch-embed chunks into
+                Pinecone, and persist call edges in PostgreSQL.
+              </AccordionContent>
+            </AccordionItem>
 
-              <AccordionItem
-                value="item-2"
-                className="bg-muted/50 border-b-none flex-1 rounded-lg px-4"
-              >
-                <AccordionTrigger className="text-sm hover:no-underline">
-                  How does multimodal ingestion work?
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground pb-3 text-sm">
-                  CORTEX processes code files, README docs, diagrams, and comments together.
-                  It builds a unified graph embedding that captures both the code structure
-                  and the developer intent documented alongside it.
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
+            <AccordionItem
+              value="item-2"
+              className="bg-neutral-50 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 rounded-lg px-4"
+            >
+              <AccordionTrigger className="text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:no-underline">
+                How does Dependency Explorer trace callers?
+              </AccordionTrigger>
+              <AccordionContent className="text-neutral-600 dark:text-neutral-400 pb-3 text-sm leading-relaxed">
+                Every indexed <code className="font-mono text-xs text-orange-600 dark:text-orange-400">CodeChunk</code> stores
+                outgoing <code className="font-mono text-xs text-orange-600 dark:text-orange-400">calledBy</code> symbols and
+                resolved file imports—allowing deterministic graph traversal without LLM guessing.
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+
+          <div className="pt-1">
+            <a
+              href="/dashboard"
+              className="inline-flex items-center gap-2 bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:bg-neutral-800 dark:hover:bg-neutral-200 text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
+            >
+              Open Workspace
+              <ArrowRight className="w-4 h-4" />
+            </a>
           </div>
-
-          <Button
-            className="rounded-sm px-6 shadow-[inset_0_0px_2px_0px_rgba(0,0,0,0.1),inset_0_0px_4px_0px_rgba(0,0,0,0.1)]"
-            asChild
-          >
-            <a href="/login">Start exploring</a>
-          </Button>
         </div>
 
-        <div className="bg-muted dark:bg-card/50 relative flex justify-center rounded-xl p-8 shadow-[inset_0_0px_4px_0px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_0px_4px_0px_rgba(0,0,0,1)]">
-          <div className="relative h-[380px] w-full max-w-md">
-            <Card className="bg-background/80 dark:bg-card/80 ring-border/50 absolute top-0 left-0 w-[260px] rounded-lg p-0 shadow-md backdrop-blur-md">
-              <CardContent className="space-y-2 p-4">
-                <div className="text-muted-foreground text-xs">
-                  Graph Analysis
-                </div>
+        {/* Right: Structured AST Pipeline Artifact */}
+        <div className="lg:col-span-6">
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
+              <span className="text-xs font-mono text-neutral-500 dark:text-neutral-400">
+                ingestion-pipeline.ts
+              </span>
+              <span className="text-[11px] font-mono text-orange-600 dark:text-orange-400">
+                3-stage pipeline
+              </span>
+            </div>
 
-                <div className="text-2xl font-semibold">
-                  847<span className="text-muted-foreground text-sm"> nodes</span>
-                </div>
-
-                <div className="flex gap-2 text-[10px]">
-                  <span className="rounded-md bg-purple-200 px-2 py-0.5 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300">
-                    Functions
-                  </span>
-                  <span className="rounded-md bg-cyan-200 px-2 py-0.5 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300">
-                    Classes
-                  </span>
-                </div>
-
-                <div className="text-muted-foreground space-y-1 text-xs">
-                  <div>Dependencies mapped: 1,204</div>
-                  <div>Call chains traced: 388</div>
-                  <div>Coverage: 98.7%</div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-background/90 dark:bg-card/80 ring-border/50 absolute top-28 right-0 z-50 w-[240px] rounded-lg p-0 shadow-lg backdrop-blur-md">
-              <CardContent className="space-y-3 p-4">
-                <div className="text-muted-foreground text-xs">
-                  Query Response
-                </div>
-
-                <div className="text-muted-foreground text-sm">
-                  <span className="text-foreground font-medium">
-                    &lt; 1.2s response
-                  </span>{" "}
-                  time
-                </div>
-
-                <div className="flex h-2 w-full gap-1">
-                  <div className="w-[50%] rounded-full bg-purple-400" />
-                  <div className="w-[30%] rounded-full bg-cyan-400" />
-                  <div className="w-[20%] rounded-full bg-emerald-400" />
-                </div>
-
-                <div className="text-muted-foreground flex gap-3 text-[10px]">
-                  <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-purple-400" />
-                    Graph Traversal
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-cyan-400" />
-                    Embeddings
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    LLM
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-background/90 dark:bg-card/80 ring-border/50 absolute bottom-8 left-10 w-[260px] rounded-lg p-0 shadow-lg backdrop-blur-md">
-              <CardContent className="space-y-3 p-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">Copilot Answer</span>
-                  <span className="text-muted-foreground text-xs">Live</span>
-                </div>
-
-                <div className="text-muted-foreground text-sm">
-                  <span className="text-foreground font-medium">
-                    3 modules affected
-                  </span>{" "}
-                  by this change
-                </div>
-
-                <div className="flex gap-2 text-[10px]">
-                  <span className="rounded-md bg-amber-200 px-2 py-0.5 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
-                    Impact Analysis
-                  </span>
-                  <span className="rounded-md bg-green-200 px-2 py-0.5 text-green-700 dark:bg-green-900/50 dark:text-green-300">
-                    Safe to Refactor
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+            <div className="space-y-3">
+              {[
+                {
+                  step: "01",
+                  icon: Code2,
+                  title: "Tree-sitter AST Extraction",
+                  detail: "Splits files by function, method, and class boundaries with exact line ranges.",
+                  meta: "symbolName · nodeType · startLine..endLine",
+                },
+                {
+                  step: "02",
+                  icon: GitBranch,
+                  title: "Call & Import Edge Resolution",
+                  detail: "Resolves relative imports to indexed file paths and records outgoing function calls.",
+                  meta: "imports[] · calledBy[] -> PostgreSQL",
+                },
+                {
+                  step: "03",
+                  icon: Cpu,
+                  title: "Batched Vector Embedding",
+                  detail: "Global batching (96 chunks/request) upserts enriched context into Pinecone.",
+                  meta: "Pinecone Index · Hybrid Retrieval",
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.step}
+                    className="p-4 rounded-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 flex items-start gap-3.5"
+                  >
+                    <div className="w-8 h-8 rounded-md bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0 mt-0.5">
+                      <Icon className="w-4 h-4 text-orange-500" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                          {item.title}
+                        </h3>
+                        <span className="text-[11px] font-mono text-neutral-400">
+                          {item.step}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1 leading-relaxed">
+                        {item.detail}
+                      </p>
+                      <code className="inline-block mt-2 text-[11px] font-mono text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-900 px-2 py-0.5 rounded">
+                        {item.meta}
+                      </code>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

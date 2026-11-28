@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
 
 export interface FAQItem {
   question: string;
@@ -12,139 +11,113 @@ const defaultFaqs: FAQItem[] = [
   {
     question: "What is CORTEX and how does it work?",
     answer:
-      "CORTEX is a Multimodal GraphRAG-powered engineering intelligence platform. It ingests your codebase — GitHub repos or local paths — builds a rich knowledge graph of all code relationships, then lets you query that graph using natural language. It combines graph traversal with semantic embeddings and LLM reasoning to give precise, context-aware answers.",
+      "CORTEX is a codebase intelligence platform combining Tree-sitter AST parsing, a PostgreSQL dependency graph, and Pinecone vector embeddings. It indexes your repositories asynchronously via BullMQ so you can query architecture in Copilot Chat, trace symbol dependencies visually, and run automated PR blast-radius reviews.",
   },
   {
-    question: "What languages and frameworks does CORTEX support?",
+    question: "How do I index a GitHub repository?",
     answer:
-      "CORTEX supports all major programming languages including Python, JavaScript/TypeScript, Java, Go, Rust, C/C++, and more. It understands framework-specific patterns for React, Django, Spring Boot, and others. The knowledge graph captures imports, function calls, class hierarchies, and module dependencies regardless of language.",
+      "Open the Repositories tab in the dashboard and paste any GitHub repository URL or owner/name (for example, CodeVoyager3/portfolio). For private repositories or automated PR reviews on every pull request, install the CORTEX GitHub App directly from the onboarding banner.",
   },
   {
-    question: "How do I ingest my repository?",
+    question: "How does Dependency Explorer avoid LLM hallucinations?",
     answer:
-      "Simply paste your GitHub repository URL or a local file path into the dashboard's ingestion panel and click 'Index Repository'. CORTEX will crawl your codebase, parse all source files, build the dependency graph, and generate embeddings — typically completing in 1-5 minutes depending on repository size.",
+      "Dependency Explorer does not ask an LLM to guess relationships. It queries the AST-populated CodeChunk table in PostgreSQL directly—resolving outgoing function calls (calledBy) and relative imports against files that exist in the indexed repository.",
   },
   {
-    question: "Is my code safe and private?",
+    question: "What happens when a Pull Request is opened?",
     answer:
-      "Yes. CORTEX processes your code locally by default. When using the self-hosted version, your source code never leaves your infrastructure. The embeddings and graph data are stored in your own database. For cloud deployments, all data is encrypted at rest and in transit, with strict access controls.",
+      "When the CORTEX GitHub App is installed, pull request webhooks enqueue a review job. The worker inspects changed files, computes downstream blast radius across the dependency graph, and posts structured findings with severity levels directly to the PR.",
   },
   {
-    question: "Can CORTEX analyze very large codebases?",
+    question: "How are build artifacts and large generated files handled?",
     answer:
-      "Absolutely. CORTEX is built for production scale — it has been tested on monorepos with 10M+ lines of code. The graph database scales horizontally, and query responses remain under 2 seconds even for complex multi-hop traversals across large dependency trees.",
-  },
-  {
-    question: "What kinds of questions can I ask?",
-    answer:
-      "You can ask anything about your codebase structure and logic: 'What services depend on the payment module?', 'Show me all callers of this function', 'What will break if I rename this class?', 'Where is user authentication handled?', 'Explain how data flows from the API to the database'. CORTEX understands both structural and semantic questions.",
+      "During ingestion, CORTEX automatically excludes lockfiles, minified bundles, source maps, type declarations (.d.ts), and build directories (.next, dist, out, node_modules), and batches embeddings globally to keep indexing fast.",
   },
 ];
 
 export default function FAQSection({
-  badge = "Frequently asked questions",
-  heading = "Everything you need to know",
-  subheading = "Questions about CORTEX? We've got answers. If you don't find what you're looking for, reach out to our team.",
+  heading = "Frequently asked questions",
+  subheading = "How indexing, AST graph traversal, and automated PR reviews work under the hood.",
   items = defaultFaqs,
 }: {
-  badge?: string;
   heading?: string;
   subheading?: string;
   items?: FAQItem[];
 }) {
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
     <section
       id="faq"
-      className="bg-background flex min-h-screen w-full flex-col items-center justify-center px-4 py-20 sm:py-28"
+      className="bg-white dark:bg-neutral-950 w-full py-24 px-6 md:px-10 border-b border-neutral-200 dark:border-neutral-800/80"
     >
-      {/* ── Header ── */}
-      <div className="mb-12 flex w-full max-w-xl flex-col items-center text-center sm:mb-16">
-        {badge && (
-          <Badge
-            variant="outline"
-            className="border-border bg-background text-muted-foreground mb-5 gap-1.5 rounded-full px-3 py-1 text-xs font-medium tracking-wide"
-          >
-            <span className="bg-primary inline-block h-2 w-2 rounded-full" />
-            {badge}
-          </Badge>
-        )}
+      <div className="mx-auto max-w-3xl">
+        <div className="mb-12 text-center space-y-3">
+          <div className="inline-flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-3 py-1 text-xs font-mono text-neutral-600 dark:text-neutral-300">
+            <span className="bg-orange-500 h-1.5 w-1.5 rounded-full" />
+            FAQ
+          </div>
+          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+            {heading}
+          </h2>
+          <p className="text-neutral-600 dark:text-neutral-400 text-sm sm:text-base max-w-lg mx-auto">
+            {subheading}
+          </p>
+        </div>
 
-        <h2 className="text-foreground mb-4 text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
-          {heading}
-        </h2>
-
-        <p className="text-muted-foreground max-w-sm text-sm leading-relaxed sm:text-base">
-          {subheading}
-        </p>
-      </div>
-
-      <div className="w-full max-w-2xl">
-        <div className="flex w-full flex-col">
+        <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-neutral-900/40">
           {items.map((item, i) => {
             const num = String(i + 1).padStart(2, "0");
             const isOpen = openIndex === i;
             return (
               <div
                 key={i}
-                className={`group border-border overflow-hidden border transition-all duration-300 ${
+                className={`transition-colors ${
                   isOpen
-                    ? "bg-gradient-to-r from-primary/70 to-primary/50 border-border/80 shadow-sm"
-                    : "bg-muted/30 hover:border-border/80 hover:bg-muted/50"
+                    ? "bg-neutral-50 dark:bg-neutral-900/80 border-l-2 border-l-orange-500"
+                    : "hover:bg-neutral-50/60 dark:hover:bg-neutral-900/40"
                 }`}
               >
                 <button
-                  className="flex w-full items-center gap-4 px-5 py-5 hover:no-underline sm:px-7 sm:py-3 text-left"
+                  className="flex w-full items-center gap-4 px-5 py-4 sm:px-6 sm:py-5 text-left"
                   onClick={() => setOpenIndex(isOpen ? null : i)}
                 >
                   <span
-                    className={`w-8 shrink-0 text-center text-xs font-semibold tracking-widest tabular-nums transition-colors duration-200 ${
-                      isOpen ? "text-muted" : "text-muted-foreground/50 group-hover:text-muted-foreground"
+                    className={`w-7 shrink-0 text-xs font-mono tabular-nums ${
+                      isOpen
+                        ? "text-orange-500 font-semibold"
+                        : "text-neutral-400 dark:text-neutral-500"
                     }`}
                   >
                     {num}
                   </span>
 
-                  <span
-                    className={`flex-1 text-left text-sm leading-snug font-medium transition-colors duration-200 sm:text-base ${
-                      isOpen ? "text-muted" : "text-muted-foreground group-hover:text-foreground"
-                    }`}
-                  >
+                  <span className="flex-1 text-sm sm:text-base font-medium text-neutral-900 dark:text-neutral-100">
                     {item.question}
                   </span>
 
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center transition-all duration-300 ${
-                      isOpen ? "text-muted" : "group-hover:text-foreground"
-                    }`}
-                  >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center text-neutral-400 dark:text-neutral-500">
                     <svg
-                      className={`h-3 w-3 transition-transform duration-300 ${isOpen ? "rotate-45" : ""}`}
+                      className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                        isOpen ? "rotate-45 text-orange-500" : ""
+                      }`}
                       fill="none"
                       viewBox="0 0 12 12"
                       stroke="currentColor"
                       strokeWidth={2}
                     >
-                      <path
-                        strokeLinecap="round"
-                        d="M6 1v10M1 6h10"
-                      />
+                      <path strokeLinecap="round" d="M6 1v10M1 6h10" />
                     </svg>
                   </span>
                 </button>
 
-                <div
-                  className={`overflow-hidden transition-all duration-300 ease-in-out ${
-                    isOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
-                  }`}
-                >
-                  <div className="px-5 pt-0 pb-5 pl-[4.25rem] sm:px-7 sm:pb-6">
-                    <p className={`text-sm leading-relaxed sm:text-base ${isOpen ? "text-foreground" : "text-foreground"}`}>
+                {isOpen && (
+                  <div className="px-5 pb-5 pl-16 sm:px-6 sm:pb-6 sm:pl-[4.25rem]">
+                    <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
                       {item.answer}
                     </p>
                   </div>
-                </div>
+                )}
               </div>
             );
           })}

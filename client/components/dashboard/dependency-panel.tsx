@@ -366,7 +366,7 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                   </div>
                 ) : viewMode === 'graph' ? (
                   /* VISUAL GRAPH CANVAS */
-                  <div className="flex-1 min-h-[380px] rounded-2xl bg-neutral-950 border border-neutral-800 relative overflow-x-auto overflow-y-hidden shadow-inner flex flex-col">
+                  <div className="flex-1 min-h-[380px] rounded-xl bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 relative overflow-x-auto overflow-y-hidden flex flex-col">
                     {/* Graph Canvas Grid & SVG Lines */}
                     <div
                       className="relative w-full min-w-[620px]"
@@ -380,18 +380,17 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                         <defs>
                           <linearGradient id="edgeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                             <stop offset="0%" stopColor="#f97316" stopOpacity="0.85" />
-                            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.85" />
+                            <stop offset="100%" stopColor="#737373" stopOpacity="0.65" />
                           </linearGradient>
                           <linearGradient id="edgeGradHover" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stopColor="#ffedd5" stopOpacity="1" />
-                            <stop offset="100%" stopColor="#a5b4fc" stopOpacity="1" />
+                            <stop offset="0%" stopColor="#f97316" stopOpacity="1" />
+                            <stop offset="100%" stopColor="#fb923c" stopOpacity="1" />
                           </linearGradient>
                         </defs>
 
                         {result.dependencies.map((dep, i) => {
                           const depY = 60 + i * rowHeight;
                           const isHovered = hoveredDep === dep;
-                          // Cubic bezier connecting root node right to target node left
                           const pathData = `M ${rootX + 100} ${rootY} C ${rootX + 190} ${rootY}, ${
                             targetX - 90
                           } ${depY}, ${targetX} ${depY}`;
@@ -402,16 +401,15 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                                 d={pathData}
                                 fill="none"
                                 stroke={isHovered ? 'url(#edgeGradHover)' : 'url(#edgeGrad)'}
-                                strokeWidth={isHovered ? '2.5' : '1.5'}
+                                strokeWidth={isHovered ? '2.25' : '1.5'}
                                 strokeDasharray={isHovered ? 'none' : '4 3'}
-                                className="transition-all duration-200"
+                                className="transition-all duration-150"
                               />
                               <circle
                                 cx={targetX}
                                 cy={depY}
-                                r="4"
-                                fill="#6366f1"
-                                className="animate-pulse"
+                                r="3.5"
+                                fill={isHovered ? '#f97316' : '#737373'}
                               />
                             </g>
                           );
@@ -420,22 +418,22 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
 
                       {/* Root Central Node */}
                       <div
-                        className="absolute -translate-y-1/2 w-52 p-3.5 rounded-xl bg-neutral-900 border-2 border-orange-500/80 shadow-lg shadow-orange-500/10 z-10 transition-transform hover:scale-[1.02]"
+                        className="absolute -translate-y-1/2 w-52 p-3.5 rounded-xl bg-white dark:bg-neutral-900 border-2 border-orange-500 shadow-sm z-10"
                         style={{ left: `${rootX - 100}px`, top: `${rootY}px` }}
                       >
                         <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded">
-                            Target Entity
+                          <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-orange-600 dark:text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded">
+                            Target
                           </span>
                           <span className="text-[10px] text-neutral-400 font-mono">
                             {result.dependencies.length} calls
                           </span>
                         </div>
-                        <div className="font-mono text-sm font-bold text-white truncate">
+                        <div className="font-mono text-sm font-bold text-neutral-950 dark:text-white truncate">
                           {result.entity}
                         </div>
                         {result.matches && result.matches[0] && (
-                          <div className="text-[10px] text-neutral-400 truncate mt-1">
+                          <div className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate mt-1 font-mono">
                             {result.matches[0].filePath.split('/').pop()}
                           </div>
                         )}
@@ -453,27 +451,27 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                             onMouseLeave={() => setHoveredDep(null)}
                             className={`absolute -translate-y-1/2 w-64 p-3 rounded-xl border transition-all duration-150 z-10 flex items-center justify-between group ${
                               isHovered
-                                ? 'bg-neutral-800/90 border-indigo-400 shadow-md shadow-indigo-500/20 scale-[1.02]'
-                                : 'bg-neutral-900/80 border-neutral-800 hover:border-neutral-700'
+                                ? 'bg-white dark:bg-neutral-800 border-orange-500 shadow-sm'
+                                : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700'
                             }`}
                             style={{ left: `${targetX}px`, top: `${depY}px` }}
                           >
                             <div className="min-w-0 flex-1 pr-2">
                               <div className="flex items-center gap-1.5">
-                                <GitBranch className="w-3 h-3 text-indigo-400 shrink-0" />
-                                <span className="font-mono text-xs font-semibold text-neutral-200 truncate group-hover:text-white">
+                                <GitBranch className="w-3 h-3 text-orange-500 shrink-0" />
+                                <span className="font-mono text-xs font-semibold text-neutral-800 dark:text-neutral-200 truncate group-hover:text-neutral-950 dark:group-hover:text-white">
                                   {dep}
                                 </span>
                               </div>
-                              <span className="text-[10px] text-neutral-500 block truncate mt-0.5">
-                                Dependency {i + 1}
+                              <span className="text-[10px] text-neutral-400 dark:text-neutral-500 font-mono block truncate mt-0.5">
+                                Edge {i + 1}
                               </span>
                             </div>
 
                             <button
                               onClick={() => handleSearch(dep)}
                               title={`Explore dependencies of ${dep}`}
-                              className="px-2 py-1 rounded bg-neutral-800 group-hover:bg-orange-500 text-[10px] font-semibold text-neutral-300 group-hover:text-white transition-colors shrink-0 flex items-center gap-1"
+                              className="px-2 py-1 rounded bg-neutral-100 dark:bg-neutral-800 group-hover:bg-orange-500 text-[10px] font-semibold text-neutral-600 dark:text-neutral-300 group-hover:text-white transition-colors shrink-0 flex items-center gap-1"
                             >
                               Explore
                               <ArrowRight className="w-2.5 h-2.5" />
@@ -483,12 +481,12 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                       })}
                     </div>
 
-                    <div className="p-3 bg-neutral-900/60 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400 mt-auto">
-                      <span className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
-                        Root entity &rarr; Outgoing AST function calls and imports
+                    <div className="p-3 bg-neutral-100/80 dark:bg-neutral-900/60 border-t border-neutral-200 dark:border-neutral-800/80 flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mt-auto">
+                      <span className="flex items-center gap-2 font-mono">
+                        <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                        AST outgoing calls &amp; resolved imports
                       </span>
-                      <span>Click &ldquo;Explore&rdquo; to traverse deeper into any node</span>
+                      <span>Click &ldquo;Explore&rdquo; to traverse node</span>
                     </div>
                   </div>
                 ) : (

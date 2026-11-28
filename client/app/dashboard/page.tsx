@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { UserButton } from '@clerk/nextjs';
-import { Brain, Bell, ChevronRight, Sun, Moon } from 'lucide-react';
+import { GitBranch, ChevronRight, Sun, Moon } from 'lucide-react';
+import Link from 'next/link';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { OverviewPanel } from '@/components/dashboard/overview-panel';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
@@ -25,9 +26,9 @@ export default function DashboardPage() {
   const [backendOnline, setBackendOnline] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
-  const [isDark, setIsDark] = useState(true); // default dark like incident dashboard
+  const [isDark, setIsDark] = useState(true);
+  const [pendingQuery, setPendingQuery] = useState<string | null>(null);
 
-  // Backend health ping
   useEffect(() => {
     const check = async () => {
       try {
@@ -48,29 +49,30 @@ export default function DashboardPage() {
     setActivity((prev) => [item, ...prev].slice(0, 20));
   }, []);
 
+  const handleLaunchQuery = useCallback((query: string) => {
+    setPendingQuery(query);
+    setCurrentView('copilot');
+  }, []);
+
   const breadcrumbs: NavView[] =
     currentView !== 'overview' ? ['overview', currentView] : ['overview'];
 
   return (
-    /* Root wrapper carries the .dark class for Tailwind class-based dark mode */
     <div className={isDark ? 'dark' : ''}>
-      <div className="min-h-screen h-screen bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col overflow-hidden font-sans transition-colors duration-300">
-
-        {/* —— Top Nav —— */}
-        <header className="w-full bg-white dark:bg-neutral-950 border-b border-neutral-100 dark:border-neutral-800/60 px-5 h-[60px] flex items-center justify-between shrink-0 z-30">
-          {/* Left: logo + breadcrumbs */}
+      <div className="min-h-screen h-screen bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col overflow-hidden font-sans transition-colors duration-200">
+        {/* Top Nav */}
+        <header className="w-full bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800/80 px-5 h-14 flex items-center justify-between shrink-0 z-30">
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-orange-500 flex items-center justify-center shadow-sm animate-cortex-pulse">
-                <Brain className="w-4 h-4 text-white" />
+            <Link href="/" className="flex items-center gap-2 group">
+              <div className="w-7 h-7 rounded-md bg-orange-500 flex items-center justify-center">
+                <GitBranch className="w-4 h-4 text-white" />
               </div>
-              <span className="text-neutral-900 dark:text-neutral-100 font-bold text-sm tracking-tight hidden sm:block">
+              <span className="text-neutral-900 dark:text-neutral-100 font-bold text-sm tracking-tight font-mono hidden sm:block">
                 CORTEX
               </span>
-            </div>
+            </Link>
 
-            {/* Breadcrumb */}
-            <div className="flex items-center gap-1 ml-3">
+            <div className="flex items-center gap-1 ml-2">
               {breadcrumbs.map((crumb, i) => (
                 <div key={crumb} className="flex items-center gap-1">
                   {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600" />}
@@ -78,8 +80,8 @@ export default function DashboardPage() {
                     onClick={() => setCurrentView(crumb)}
                     className={`text-xs px-2 py-1 rounded-md transition-colors ${
                       i === breadcrumbs.length - 1
-                        ? 'text-neutral-700 dark:text-neutral-300 font-medium bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700'
-                        : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-400'
+                        ? 'text-neutral-800 dark:text-neutral-200 font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800'
+                        : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
                     }`}
                   >
                     {viewLabels[crumb]}
@@ -89,53 +91,33 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Right: status + theme toggle + bell + user */}
-          <div className="flex items-center gap-2">
-            {/* Backend status */}
+          <div className="flex items-center gap-2.5">
             <div
-              className={`hidden sm:flex items-center gap-1.5 text-xs border px-2.5 py-1.5 rounded-lg ${
+              className={`hidden sm:flex items-center gap-1.5 text-xs border px-2.5 py-1 rounded-md font-mono ${
                 backendOnline
                   ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20'
                   : 'text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20'
               }`}
             >
-              <span className="relative flex h-1.5 w-1.5">
-                {backendOnline && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
-                )}
-                <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${backendOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
-              </span>
-              {backendOnline ? 'Backend online' : 'Backend offline'}
+              <span className={`inline-flex rounded-full h-1.5 w-1.5 ${backendOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
+              {backendOnline ? 'API online' : 'API offline'}
             </div>
 
-            {/* Theme toggle — like watermelon dashboards */}
             <button
               onClick={() => setIsDark(!isDark)}
               title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="flex items-center justify-center w-8 h-8 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-all duration-200 shadow-[inset_2px_2px_5px_rgba(0,0,0,0.06),inset_-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.3),inset_-2px_-2px_5px_rgba(255,255,255,0.04)]"
+              className="flex items-center justify-center w-8 h-8 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
               aria-label="Toggle theme"
             >
-              {isDark
-                ? <Sun className="w-3.5 h-3.5" />
-                : <Moon className="w-3.5 h-3.5" />
-              }
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
 
-            {/* Notification bell */}
-            <button className="relative flex items-center justify-center w-8 h-8 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 transition-all duration-200 shadow-[inset_2px_2px_5px_rgba(0,0,0,0.06),inset_-2px_-2px_5px_rgba(255,255,255,0.8)] dark:shadow-[inset_2px_2px_5px_rgba(0,0,0,0.3),inset_-2px_-2px_5px_rgba(255,255,255,0.04)]">
-              <Bell className="w-3.5 h-3.5" />
-              {activity.length > 0 && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-orange-500 rounded-full" />
-              )}
-            </button>
-
-            {/* Clerk user button */}
             <UserButton
               appearance={{
                 elements: {
-                  avatarBox: 'h-7 w-7 rounded-full ring-2 ring-orange-500/30 ring-offset-1',
-                  userButtonPopoverCard: 'shadow-xl border border-neutral-200 dark:border-neutral-700',
-                  userButtonPopoverActionButton: 'hover:bg-neutral-100 dark:hover:bg-neutral-700',
+                  avatarBox: 'h-7 w-7 rounded-full ring-1 ring-neutral-200 dark:ring-neutral-800',
+                  userButtonPopoverCard: 'shadow-xl border border-neutral-200 dark:border-neutral-800',
+                  userButtonPopoverActionButton: 'hover:bg-neutral-100 dark:hover:bg-neutral-800',
                   userButtonPopoverFooter: 'hidden',
                 },
               }}
@@ -143,13 +125,13 @@ export default function DashboardPage() {
           </div>
         </header>
 
-        {/* —— Body —— */}
+        {/* Body */}
         <div className="flex flex-1 overflow-hidden">
-          <Sidebar currentView={currentView} onNavigate={setCurrentView} />
+          <Sidebar currentView={currentView} onNavigate={setCurrentView} health={health} />
 
           <main className="flex-1 flex flex-col overflow-hidden">
-            {/* Tab strip */}
-            <div className="border-b border-neutral-100 dark:border-neutral-800/60 px-4 overflow-x-auto scrollbar-hide shrink-0 bg-white dark:bg-neutral-950">
+            {/* Mobile-only tab strip */}
+            <div className="md:hidden border-b border-neutral-200 dark:border-neutral-800/80 px-4 overflow-x-auto scrollbar-hide shrink-0 bg-white dark:bg-neutral-950">
               <div className="flex gap-0 min-w-max">
                 {(Object.entries(viewLabels) as [NavView, string][]).map(([view, label]) => {
                   const active = currentView === view;
@@ -157,12 +139,11 @@ export default function DashboardPage() {
                     <button
                       key={view}
                       onClick={() => setCurrentView(view)}
-                      className={`
-                        relative flex items-center gap-2 px-4 py-3.5 text-[13px] font-medium transition-all duration-200 border-b-[1.5px]
-                        ${active
+                      className={`relative flex items-center gap-2 px-4 py-3 text-xs font-medium transition-colors border-b-2 ${
+                        active
                           ? 'text-neutral-900 dark:text-neutral-100 border-orange-500'
-                          : 'text-neutral-400 dark:text-neutral-500 border-transparent hover:text-neutral-600 dark:hover:text-neutral-300 hover:border-neutral-200 dark:hover:border-neutral-700'}
-                      `}
+                          : 'text-neutral-400 dark:text-neutral-500 border-transparent hover:text-neutral-600 dark:hover:text-neutral-300'
+                      }`}
                     >
                       {label}
                     </button>
@@ -174,10 +155,20 @@ export default function DashboardPage() {
             {/* Active panel */}
             <div className="flex-1 flex overflow-hidden bg-white dark:bg-neutral-950">
               {currentView === 'overview' && (
-                <OverviewPanel onNavigate={setCurrentView} activity={activity} backendOnline={backendOnline} health={health} />
+                <OverviewPanel
+                  onNavigate={setCurrentView}
+                  onSelectQuery={handleLaunchQuery}
+                  activity={activity}
+                  backendOnline={backendOnline}
+                  health={health}
+                />
               )}
               {currentView === 'copilot' && (
-                <CopilotPanel onActivity={addActivity} />
+                <CopilotPanel
+                  onActivity={addActivity}
+                  initialQuery={pendingQuery}
+                  onClearInitialQuery={() => setPendingQuery(null)}
+                />
               )}
               {currentView === 'dependencies' && (
                 <DependencyPanel onActivity={addActivity} />
