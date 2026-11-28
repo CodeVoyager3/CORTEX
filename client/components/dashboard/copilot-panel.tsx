@@ -2,12 +2,13 @@
 
 import { useState, useRef, useEffect } from 'react';
 import {
-  Brain, Send, GitBranch, CornerDownLeft, Trash2,
+  Brain, GitBranch, Trash2,
 } from 'lucide-react';
 import { type ActivityItem } from './activity-feed';
 import { chat as chatApi } from '@/lib/api';
 import { CopyButton } from '@/components/motion/copy-button';
 import { ReasoningText } from '@/components/agents/loading-states/reasoning-text';
+import { PlaceholdersAndVanishInput } from '@/components/ui/placeholders-and-vanish-input';
 
 type Message = {
   id: string;
@@ -36,7 +37,6 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -88,7 +88,6 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
       }]);
     } finally {
       setIsTyping(false);
-      inputRef.current?.focus();
     }
   };
 
@@ -241,38 +240,18 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
       </div>
 
       {/* Input bar */}
-      <div className="px-6 py-4 border-t border-neutral-100 dark:border-neutral-800/60 shrink-0 bg-white dark:bg-neutral-950">
-        <form onSubmit={handleSubmit} className="flex gap-3 items-center">
-          <div className="flex-1 relative">
-            <input
-              ref={inputRef}
-              id="chat-input"
-              type="text"
-              placeholder="Ask anything about the codebase…"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={isTyping}
-              className="w-full px-4 py-3 pr-10 bg-neutral-50 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-700 focus:border-orange-300 dark:focus:border-orange-500/50 focus:ring-2 focus:ring-orange-100 dark:focus:ring-orange-500/10 rounded-xl text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 text-sm outline-none transition-all disabled:opacity-50"
-            />
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-300 dark:text-neutral-600 pointer-events-none">
-              <CornerDownLeft className="w-4 h-4" />
-            </div>
-          </div>
-          <button
-            type="submit"
-            id="ask-btn"
-            disabled={isTyping || !input.trim()}
-            className="flex items-center gap-2 px-5 py-3 bg-orange-500 hover:bg-orange-600 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl text-sm font-semibold transition-colors duration-200 text-white shrink-0 shadow-sm"
-          >
-            {isTyping
-              ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              : <Send className="w-4 h-4" />
-            }
-            Ask
-          </button>
-        </form>
-        <p className="text-neutral-400 dark:text-neutral-500 text-[11px] mt-2 text-center">
-          Responses powered by GraphRAG · Multimodal codebase intelligence
+      <div className="px-6 py-4 border-t border-neutral-200 dark:border-neutral-800/80 shrink-0 bg-white dark:bg-neutral-950">
+        <div className="max-w-3xl mx-auto">
+          <PlaceholdersAndVanishInput
+            placeholders={suggestedQueries}
+            onChange={(e) => setInput(e.target.value)}
+            onSubmit={(e) => {
+              void handleSubmit(e);
+            }}
+          />
+        </div>
+        <p className="text-neutral-400 dark:text-neutral-500 text-[11px] mt-2 text-center font-mono">
+          Hybrid GraphRAG · Pinecone + PostgreSQL AST
         </p>
       </div>
     </div>

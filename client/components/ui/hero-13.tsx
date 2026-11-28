@@ -7,6 +7,7 @@ import { motion } from 'motion/react';
 import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { ExpandingArrowButton } from '@/components/motion/expanding-arrow-button';
 import { ThemeToggle } from '@/components/motion/theme-toggle';
+import { Spotlight } from '@/components/ui/spotlight';
 
 interface NavLink {
   label: string;
@@ -36,6 +37,11 @@ export default function HeroSection({
       id="hero"
       className="relative w-full min-h-screen bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-100 flex flex-col overflow-hidden border-b border-neutral-200 dark:border-neutral-800/80 transition-colors"
     >
+      {/* Subtle architectural Spotlight */}
+      <Spotlight
+        className="-top-40 left-0 md:-top-24 md:left-48"
+        fill="rgba(249, 115, 22, 0.15)"
+      />
       {/* Subtle architectural dot grid */}
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.35] dark:opacity-[0.18]"
