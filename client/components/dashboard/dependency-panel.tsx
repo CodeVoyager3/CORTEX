@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { type ActivityItem } from './activity-feed';
 import { getDependencies, getDependencySymbols, type DependencyMatch } from '@/lib/api';
+import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';
+import { CopyButton } from '@/components/motion/copy-button';
 
 interface DepNode {
   entity: string;
@@ -134,30 +136,18 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
 
         {/* View toggle when results exist */}
         {result && result.dependencies.length > 0 && (
-          <div className="flex items-center p-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
-            <button
-              onClick={() => setViewMode('graph')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                viewMode === 'graph'
-                  ? 'bg-white dark:bg-neutral-800 text-orange-500 dark:text-orange-400 shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Interactive Graph
-            </button>
-            <button
-              onClick={() => setViewMode('tree')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                viewMode === 'tree'
-                  ? 'bg-white dark:bg-neutral-800 text-orange-500 dark:text-orange-400 shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              <ListTree className="w-3.5 h-3.5" />
-              List View
-            </button>
-          </div>
+          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as 'graph' | 'tree')} variant="segment">
+            <TabsList className="bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+              <TabsTrigger value="graph" className="text-xs px-3 py-1">
+                <LayoutGrid className="w-3.5 h-3.5 mr-1.5" />
+                Graph
+              </TabsTrigger>
+              <TabsTrigger value="tree" className="text-xs px-3 py-1">
+                <ListTree className="w-3.5 h-3.5 mr-1.5" />
+                List
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         )}
       </div>
 
@@ -317,8 +307,11 @@ export function DependencyPanel({ onActivity }: DependencyPanelProps) {
                         : 'Not found in currently indexed repository'}
                     </p>
                   </div>
-                  <div className="ml-auto px-3 py-1 rounded-full bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-semibold shrink-0">
-                    {result.dependencies.length} deps
+                  <div className="ml-auto flex items-center gap-2 shrink-0">
+                    <CopyButton value={result.entity} className="h-7 px-2" />
+                    <div className="px-3 py-1 rounded-full bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-semibold">
+                      {result.dependencies.length} deps
+                    </div>
                   </div>
                 </div>
 

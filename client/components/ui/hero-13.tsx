@@ -1,8 +1,11 @@
 'use client';
 
 import React from 'react';
-import { ArrowRight, GitBranch, GitPullRequest, Terminal, CheckCircle2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { GitBranch, GitPullRequest, Terminal, CheckCircle2 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { AnimatedBadge } from '@/components/motion/animated-badge';
+import { ExpandingArrowButton } from '@/components/motion/expanding-arrow-button';
 
 interface NavLink {
   label: string;
@@ -25,6 +28,7 @@ export default function HeroSection({
   loginLabel = 'Open Dashboard',
   loginHref = '/dashboard',
 }: HeroProps) {
+  const router = useRouter();
   return (
     <section
       id="hero"
@@ -95,10 +99,13 @@ export default function HeroSection({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: 'easeOut' }}
         >
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-neutral-900 border border-neutral-800 text-xs font-mono text-neutral-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+          <AnimatedBadge
+            status="info"
+            size="sm"
+            className="bg-neutral-900 border-neutral-800 text-neutral-300 font-mono rounded-md"
+          >
             Tree-sitter AST · Hybrid GraphRAG · GitHub App
-          </div>
+          </AnimatedBadge>
 
           <h1 className="text-white text-4xl sm:text-5xl lg:text-[56px] font-semibold leading-[1.08] tracking-tight">
             Codebase intelligence built on your{' '}
@@ -112,16 +119,16 @@ export default function HeroSection({
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href="/login"
-              className="inline-flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold px-6 py-3 rounded-lg transition-colors"
+            <ExpandingArrowButton
+              onClick={() => router.push('/login')}
+              className="h-12 min-w-56 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-full"
+              accentClassName="bg-neutral-950/25 text-white"
             >
               Index a Repository
-              <ArrowRight className="w-4 h-4" />
-            </a>
+            </ExpandingArrowButton>
             <a
               href="#features"
-              className="inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-sm font-medium px-5 py-3 rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-sm font-medium px-5 h-12 rounded-full transition-colors"
             >
               How it works
             </a>

@@ -2,10 +2,12 @@
 
 import { useState, useRef, useEffect } from 'react';
 import {
-  Brain, Send, GitBranch, CornerDownLeft, Trash2, Copy, CheckCheck,
+  Brain, Send, GitBranch, CornerDownLeft, Trash2,
 } from 'lucide-react';
 import { type ActivityItem } from './activity-feed';
 import { chat as chatApi } from '@/lib/api';
+import { CopyButton } from '@/components/motion/copy-button';
+import { ReasoningText } from '@/components/agents/loading-states/reasoning-text';
 
 type Message = {
   id: string;
@@ -33,7 +35,6 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -89,12 +90,6 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
       setIsTyping(false);
       inputRef.current?.focus();
     }
-  };
-
-  const copyMessage = async (id: string, content: string) => {
-    await navigator.clipboard.writeText(content);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
   };
 
   const formatTime = (d: Date) => d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
@@ -208,15 +203,13 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
                   )}
 
                   {msg.role === 'bot' && (
-                    <button
-                      onClick={() => copyMessage(msg.id, msg.content)}
-                      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300"
-                    >
-                      {copiedId === msg.id
-                        ? <CheckCheck className="w-3 h-3 text-emerald-500" />
-                        : <Copy className="w-3 h-3" />
-                      }
-                    </button>
+                    <div className="mt-2 flex justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      <CopyButton
+                        value={msg.content}
+                        showLabel
+                        className="h-6 px-2 text-[11px]"
+                      />
+                    </div>
                   )}
                 </div>
               </div>
@@ -224,25 +217,23 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
           ))
         )}
 
-        {/* Typing indicator */}
+        {/* Reasoning indicator */}
         {isTyping && (
           <div className="flex gap-3 items-start animate-fade-in">
-            <div className="w-7 h-7 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <Brain className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400 animate-pulse" />
+            <div className="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+              <Brain className="w-3.5 h-3.5 text-orange-500" />
             </div>
-            <div className="bg-white dark:bg-neutral-900/80 border border-neutral-100 dark:border-neutral-800/60 rounded-2xl px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="text-neutral-400 dark:text-neutral-500 text-xs">CORTEX is traversing the graph</span>
-                <div className="flex gap-1">
-                  {[0, 1, 2].map((i) => (
-                    <span
-                      key={i}
-                      className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce"
-                      style={{ animationDelay: `${i * 0.15}s` }}
-                    />
-                  ))}
-                </div>
-              </div>
+            <div className="bg-white dark:bg-neutral-900/80 border border-neutral-200 dark:border-neutral-800 rounded-xl px-4 py-3">
+              <ReasoningText
+                variant="cascade"
+                className="text-xs font-mono"
+                phrases={[
+                  'Parsing query intent',
+                  'Searching Pinecone vectors',
+                  'Traversing AST call graph',
+                  'Synthesizing grounded answer',
+                ]}
+              />
             </div>
           </div>
         )}

@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/motion/collapsible";
 
 export interface FAQItem {
   question: string;
@@ -70,18 +75,17 @@ export default function FAQSection({
             const num = String(i + 1).padStart(2, "0");
             const isOpen = openIndex === i;
             return (
-              <div
+              <Collapsible
                 key={i}
+                open={isOpen}
+                onOpenChange={(next) => setOpenIndex(next ? i : null)}
                 className={`transition-colors ${
                   isOpen
                     ? "bg-neutral-50 dark:bg-neutral-900/80 border-l-2 border-l-orange-500"
                     : "hover:bg-neutral-50/60 dark:hover:bg-neutral-900/40"
                 }`}
               >
-                <button
-                  className="flex w-full items-center gap-4 px-5 py-4 sm:px-6 sm:py-5 text-left"
-                  onClick={() => setOpenIndex(isOpen ? null : i)}
-                >
+                <CollapsibleTrigger className="flex w-full items-center gap-4 px-5 py-4 sm:px-6 sm:py-5 text-left rounded-none hover:bg-transparent">
                   <span
                     className={`w-7 shrink-0 text-xs font-mono tabular-nums ${
                       isOpen
@@ -109,16 +113,16 @@ export default function FAQSection({
                       <path strokeLinecap="round" d="M6 1v10M1 6h10" />
                     </svg>
                   </span>
-                </button>
+                </CollapsibleTrigger>
 
-                {isOpen && (
+                <CollapsibleContent>
                   <div className="px-5 pb-5 pl-16 sm:px-6 sm:pb-6 sm:pl-[4.25rem]">
                     <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
                       {item.answer}
                     </p>
                   </div>
-                )}
-              </div>
+                </CollapsibleContent>
+              </Collapsible>
             );
           })}
         </div>
