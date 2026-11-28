@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* ─── Class-based dark mode (matches watermelon platform pattern) ─── */
-@custom-variant dark (&:is(.dark *));
+/* ─── Class & data-theme dark mode (works with both Tailwind and Arc) ─── */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 /* ─── CORTEX Design Tokens — Light Mode ─── */
 :root {
@@ -40,7 +40,8 @@
 }
 
 /* ─── CORTEX Design Tokens — Dark Mode ─── */
-.dark {
+.dark,
+[data-theme="dark"] {
   --background: oklch(0.09 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.145 0 0);
@@ -53,8 +54,8 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.2 0 0);
   --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.25 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --accent: #ffad5e;
+  --accent-foreground: #17130f;
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 8%);
   --border-strong: oklch(1 0 0 / 15%);
