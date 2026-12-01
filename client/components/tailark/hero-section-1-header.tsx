@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Logo } from '@/components/tailark/logo'
 import { X } from 'lucide-react'
 import { Button } from '@/components/tailark/ui/button'
+import { ThemeToggle } from '@/components/motion/theme-toggle'
 
 const menuItems = [
     { name: 'Features', href: '#features' },
@@ -97,7 +98,12 @@ export const HeroHeader = () => {
                                     ))}
                                 </ul>
                             </div>
-                            <div className="flex w-full flex-col space-y-3 sm:flex-row sm:gap-3 sm:space-y-0 md:w-fit">
+                            <div className="flex w-full flex-col items-center space-y-3 sm:flex-row sm:gap-2.5 sm:space-y-0 md:w-fit">
+                                <ThemeToggle
+                                    variant="circle"
+                                    className="size-8 rounded-full border border-border/70 bg-foreground/5 text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground"
+                                    iconClassName="size-4"
+                                />
                                 <Button
                                     asChild
                                     size="sm"
