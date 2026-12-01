@@ -248,5 +248,8 @@ export const getDependencySymbols = (repoId?: string) =>
     `/api/dependencies/symbols${repoId ? `?repoId=${encodeURIComponent(repoId)}` : ''}`,
   );
 
-export const getDependencies = (symbol: string) =>
-  request<DependenciesResponse>(`/api/dependencies?symbol=${encodeURIComponent(symbol)}`);
+export const getDependencies = (symbol: string, repoId?: string) => {
+  const params = new URLSearchParams({ symbol });
+  if (repoId) params.set('repoId', repoId);
+  return request<DependenciesResponse>(`/api/dependencies?${params.toString()}`);
+};

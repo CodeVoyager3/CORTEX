@@ -16,7 +16,7 @@ import {
   Layers2Duotone as ListTree,
 } from '@/components/ui/rune-icons';
 import { type ActivityItem } from './activity-feed';
-import { getDependencies, getDependencySymbols, type DependencyMatch } from '@/lib/api';
+import { getDependencies, getDependencySymbols, type DependencyMatch, type SymbolSummary } from '@/lib/api';
 import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';
 import { CopyButton } from '@/components/motion/copy-button';
 import { DependencyFlowCanvas } from './dependency-flow-canvas';
@@ -37,23 +37,12 @@ interface DependencyPanelProps {
   onSimulateRefactor?: (symbol: string) => void;
 }
 
-const DEFAULT_FALLBACK_SYMBOLS = [
-  'getProjects',
-  'AdminDashboard',
-  'GitHubProjectsPage',
-  'RepoRow',
-  'AdminLayoutClient',
-  'AdminLayout',
-  'PATCH',
-  'POST',
-  'GET',
-];
-
 export function DependencyPanel({
   onActivity,
   activeRepoId,
   initialSymbol,
   onClearInitialSymbol,
+  onSimulateRefactor,
 }: DependencyPanelProps) {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<DepNode | null>(null);
@@ -61,27 +50,36 @@ export function DependencyPanel({
   const [error, setError] = useState<string | null>(null);
   const [expandedDeps, setExpandedDeps] = useState<Set<string>>(new Set());
   const [history, setHistory] = useState<string[]>([]);
-  const [availableEntities, setAvailableEntities] = useState<string[]>(DEFAULT_FALLBACK_SYMBOLS);
+  const [availableSymbols, setAvailableSymbols] = useState<SymbolSummary[]>([]);
   const [viewMode, setViewMode] = useState<'graph' | 'tree'>('graph');
-  const [hoveredDep, setHoveredDep] = useState<string | null>(null);
+  const [showCodeDrawer, setShowCodeDrawer] = useState(true);
 
-  // Load indexed symbols dynamically from repositories
+  const availableEntities = availableSymbols.map((s) => s.name);
+
+  // Load indexed symbols dynamically from active repository
   useEffect(() => {
     let isMounted = true;
-    getDependencySymbols()
+    getDependencySymbols(activeRepoId)
       .then((res) => {
-        if (isMounted && res.symbols && res.symbols.length > 0) {
-          const names = res.symbols.map((s) => s.name);
-          setAvailableEntities(Array.from(new Set([...names, ...DEFAULT_FALLBACK_SYMBOLS])));
+        if (isMounted) {
+          setAvailableSymbols(res.symbols ?? []);
         }
       })
       .catch(() => {
-        // Keeps fallback symbols
+        if (isMounted) setAvailableSymbols([]);
       });
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [activeRepoId]);
+
+  useEffect(() => {
+    if (initialSymbol) {
+      void handleSearch(initialSymbol);
+      onClearInitialSymbol?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSymbol]);
 
   const handleSearch = async (entity?: string) => {
     const target = entity ?? query.trim();
@@ -100,7 +98,7 @@ export function DependencyPanel({
     });
 
     try {
-      const data = await getDependencies(target);
+      const data = await getDependencies(target, activeRepoId);
       setResult({
         entity: data.target_entity ?? target,
         dependencies: data.found ? data.dependencies ?? [] : [],
@@ -113,7 +111,7 @@ export function DependencyPanel({
     } catch (err) {
       setError(
         err instanceof TypeError
-          ? 'Could not reach the backend. Please verify Render service is online.'
+          ? 'Could not reach the backend. Please verify the API service is online.'
           : err instanceof Error
           ? err.message
           : 'Failed to fetch dependencies',
@@ -130,13 +128,7 @@ export function DependencyPanel({
       return next;
     });
 
-  // Calculate layout coordinates for SVG Graph
-  const depCount = result?.dependencies.length ?? 0;
-  const rowHeight = 72;
-  const graphHeight = Math.max(340, 80 + depCount * rowHeight);
-  const rootY = depCount > 0 ? (graphHeight / 2) : 170;
-  const rootX = 140;
-  const targetX = 420;
+  const primaryMatch = result?.matches?.[0];
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
@@ -270,17 +262,24 @@ export function DependencyPanel({
                     Select any indexed symbol from the left or search above to generate an interactive dependency graph.
                   </p>
                 </div>
-                <div className="flex flex-wrap justify-center gap-2 max-w-md mt-2">
-                  {DEFAULT_FALLBACK_SYMBOLS.slice(0, 4).map((sym) => (
-                    <button
-                      key={sym}
-                      onClick={() => handleSearch(sym)}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 hover:bg-orange-500/10 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/30 text-xs font-mono text-neutral-600 dark:text-neutral-300 transition-colors"
-                    >
-                      {sym}
-                    </button>
-                  ))}
-                </div>
+                {availableEntities.length > 0 ? (
+                  <div className="flex flex-wrap justify-center gap-2 max-w-md mt-2">
+                    {availableSymbols.slice(0, 6).map((sym) => (
+                      <button
+                        key={`${sym.filePath}::${sym.name}`}
+                        onClick={() => handleSearch(sym.name)}
+                        className="px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 hover:bg-orange-500/10 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/30 text-xs font-mono text-neutral-600 dark:text-neutral-300 transition-colors flex items-center gap-1.5"
+                      >
+                        <span>{sym.name}</span>
+                        <span className="text-[10px] text-neutral-400">{sym.depCount}e</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
+                    Index a repository first to populate real AST symbols.
+                  </p>
+                )}
               </div>
             )}
 
@@ -370,32 +369,30 @@ export function DependencyPanel({
                           Entity &ldquo;{result.entity}&rdquo; not found in indexed repositories
                         </h3>
                         <p className="text-neutral-400 text-xs mt-1 leading-relaxed">
-                          The repository currently indexed is a Next.js web application (e.g.,{' '}
-                          <code className="text-orange-500">CodeVoyager3/portfolio</code>). Symbols like generic{' '}
-                          <code className="text-neutral-400">UserModel</code> or{' '}
-                          <code className="text-neutral-400">PaymentGateway</code> are placeholders and do not exist
-                          in this codebase.
+                          No matching symbol was found in the active repository&apos;s Tree-sitter AST index. Try selecting one of the indexed symbols below.
                         </p>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-neutral-200/60 dark:border-neutral-800">
-                      <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-2">
-                        Try exploring real symbols from your repository:
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {DEFAULT_FALLBACK_SYMBOLS.slice(0, 6).map((sym) => (
-                          <button
-                            key={sym}
-                            onClick={() => handleSearch(sym)}
-                            className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-800 hover:bg-orange-500/10 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/40 text-xs font-mono text-neutral-700 dark:text-neutral-300 transition-colors flex items-center gap-1.5 shadow-sm"
-                          >
-                            <span>{sym}</span>
-                            <ArrowRight className="w-3 h-3 text-orange-500" />
-                          </button>
-                        ))}
+                    {availableEntities.length > 0 && (
+                      <div className="pt-2 border-t border-neutral-200/60 dark:border-neutral-800">
+                        <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-2">
+                          Indexed symbols in active repository:
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {availableEntities.slice(0, 6).map((sym) => (
+                            <button
+                              key={sym}
+                              onClick={() => handleSearch(sym)}
+                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-800 hover:bg-orange-500/10 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/40 text-xs font-mono text-neutral-700 dark:text-neutral-300 transition-colors flex items-center gap-1.5 shadow-sm"
+                            >
+                              <span>{sym}</span>
+                              <ArrowRight className="w-3 h-3 text-orange-500" />
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 ) : result.dependencies.length === 0 ? (
                   <div className="flex items-center gap-3 px-4 py-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-400 dark:text-neutral-500 text-sm">
@@ -403,16 +400,60 @@ export function DependencyPanel({
                     No direct outgoing dependencies found. This entity is a leaf node in the call graph.
                   </div>
                 ) : viewMode === 'graph' ? (
-                  <div className="space-y-2">
-                    <DependencyFlowCanvas
-                      rootEntity={result.entity}
-                      callers={result.callers ?? []}
-                      dependencies={result.dependencies}
-                      onSelectSymbol={(sym) => handleSearch(sym)}
-                    />
-                    <p className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
-                      Click any caller or dependency node in the canvas to traverse its AST edges. Green nodes indicate test files.
-                    </p>
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                    <div className={primaryMatch?.content && showCodeDrawer ? 'lg:col-span-2 space-y-2' : 'lg:col-span-3 space-y-2'}>
+                      <DependencyFlowCanvas
+                        rootEntity={result.entity}
+                        callers={result.callers ?? []}
+                        dependencies={result.dependencies}
+                        onSelectSymbol={(sym) => handleSearch(sym)}
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
+                        <span>Click any caller or dependency node in the canvas to traverse its AST edges.</span>
+                        {primaryMatch?.content && (
+                          <button
+                            type="button"
+                            onClick={() => setShowCodeDrawer((v) => !v)}
+                            className="text-orange-600 dark:text-orange-400 hover:underline"
+                          >
+                            {showCodeDrawer ? 'Hide AST Code Drawer' : 'Show AST Code Drawer'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {primaryMatch?.content && showCodeDrawer && (
+                      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 p-4 space-y-3 h-[440px] flex flex-col">
+                        <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-2.5">
+                          <div className="min-w-0">
+                            <p className="text-xs font-mono font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                              AST Slice Preview
+                            </p>
+                            <p className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 truncate">
+                              {primaryMatch.filePath}
+                              {primaryMatch.startLine && primaryMatch.endLine
+                                ? `:${primaryMatch.startLine}-${primaryMatch.endLine}`
+                                : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <pre className="flex-1 overflow-auto rounded-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 p-3 font-mono text-[11px] leading-relaxed text-neutral-800 dark:text-neutral-200">
+                          {primaryMatch.content}
+                        </pre>
+
+                        {onSimulateRefactor && (
+                          <button
+                            type="button"
+                            onClick={() => onSimulateRefactor(result.entity)}
+                            className="w-full py-2 px-3 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <span>Simulate Refactor in Copilot</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   /* LIST / TREE VIEW */
