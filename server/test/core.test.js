@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
-const { parseDiffHunks } = require('../dist/package/ast/diff');
+const { parseDiffHunks, pruneDiffText, isNonLogicFile } = require('../dist/package/ast/diff');
+const { buildChatPrompt } = require('../dist/package/ai/chat');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
 const { computeBlastRiskScore } = require('../dist/app/worker-service/services/blastRadius.service');
 const { buildBlastMermaid } = require('../dist/app/worker-service/services/review.service');
@@ -153,4 +154,36 @@ test('buildDynamicPrompts synthesizes repo-specific prompts without LLM', () => 
   assert.ok(prompts.some((p) => p.text.includes('handleWebhook')));
   assert.ok(prompts.some((p) => p.text.includes('src/routes/webhook.ts')));
   assert.ok(prompts.some((p) => p.text.includes('AuthGuard')));
+});
+
+test('pruneDiffText drops lockfiles/assets and isNonLogicFile classifies docs/configs', () => {
+  const rawDiff = [
+    'diff --git a/package-lock.json b/package-lock.json',
+    '--- a/package-lock.json',
+    '+++ b/package-lock.json',
+    '@@ -1,2 +1,2 @@',
+    '-"a": 1',
+    '+"a": 2',
+    'diff --git a/src/auth.ts b/src/auth.ts',
+    '--- a/src/auth.ts',
+    '+++ b/src/auth.ts',
+    '@@ -10,2 +10,2 @@',
+    '-return false;',
+    '+return true;',
+  ].join('\n');
+
+  const { prunedDiff, keptFiles, skippedFiles } = pruneDiffText(rawDiff);
+  assert.deepEqual(skippedFiles, ['package-lock.json']);
+  assert.deepEqual(keptFiles, ['src/auth.ts']);
+  assert.equal(prunedDiff.includes('package-lock.json'), false);
+  assert.equal(prunedDiff.includes('src/auth.ts'), true);
+  assert.equal(isNonLogicFile('README.md'), true);
+  assert.equal(isNonLogicFile('src/auth.ts'), false);
+});
+
+test('buildChatPrompt separates static system prefix from dynamic user question', () => {
+  const payload = buildChatPrompt('Where is auth?', 'File: src/auth.ts');
+  assert.equal(typeof payload.system, 'string');
+  assert.ok(payload.system.includes('File: src/auth.ts'));
+  assert.equal(payload.user, 'Where is auth?');
 });

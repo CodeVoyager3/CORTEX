@@ -1,7 +1,7 @@
 import { prisma } from '../../../package/db/prisma';
 import { ragService } from './rag.service';
 import { blastRadiusService, computeBlastRiskScore, ImpactedChunk } from './blastRadius.service';
-import { parseDiffHunks } from '../../../package/ast/diff';
+import { parseDiffHunks, pruneDiffText, isNonLogicFile } from '../../../package/ast/diff';
 import { evaluateArchitectureRules, type CortexRcConfig } from '../../../package/ast/rules';
 import { buildReviewPrompt, runReview, type ReviewIssue } from '../../../package/ai/review';
 
@@ -134,21 +134,21 @@ function formatCommentBody(
   const issueLines =
     sortedIssues.length > 0
       ? sortedIssues
-          .map(
-            (issue) =>
-              `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`,
-          )
-          .join('\n')
+        .map(
+          (issue) =>
+            `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`,
+        )
+        .join('\n')
       : '_No issues detected._';
 
   const blastLines =
     blastRadius.length > 0
       ? blastRadius
-          .map(
-            (impact) =>
-              `- \`${impact.filePath}\` :: \`${impact.symbolName}\` (hop ${impact.hopDepth}, ${impact.reason})`,
-          )
-          .join('\n')
+        .map(
+          (impact) =>
+            `- \`${impact.filePath}\` :: \`${impact.symbolName}\` (hop ${impact.hopDepth}, ${impact.reason})`,
+        )
+        .join('\n')
       : '_No downstream dependents found in the index._';
 
   const uniqueFiles = new Set(blastRadius.map((b) => b.filePath)).size;
@@ -195,8 +195,11 @@ export class ReviewService {
     });
 
     try {
-      const changedFilePaths = extractChangedFilePaths(diffText);
-      const changedSymbolNames = await findModifiedSymbolsFromDiff(repositoryId, diffText);
+      const { prunedDiff, keptFiles } = pruneDiffText(diffText);
+      const effectiveDiff = prunedDiff || diffText;
+
+      const changedFilePaths = extractChangedFilePaths(effectiveDiff);
+      const changedSymbolNames = await findModifiedSymbolsFromDiff(repositoryId, effectiveDiff);
       const blastRadius = await blastRadiusService.calculateBlastRadius(
         repositoryId,
         changedFilePaths,
@@ -212,26 +215,55 @@ export class ReviewService {
         ruleIssues = evaluateArchitectureRules(cortexRc, changedChunks);
       }
 
-      const blastRadiusSummary =
-        blastRadius.length > 0
-          ? blastRadius
-              .map(
-                (impact) =>
-                  `- ${impact.filePath} :: ${impact.symbolName} (hop ${impact.hopDepth}, ${impact.reason})`,
-              )
-              .join('\n')
-          : 'No downstream dependents were detected in the repository index.';
+      const onlyNonLogicOrSkipped =
+        keptFiles.length === 0 ||
+        (keptFiles.every(isNonLogicFile) &&
+          changedSymbolNames.length === 0 &&
+          blastRadius.length === 0 &&
+          ruleIssues.length === 0);
 
-      const contextSnippets = await ragService.retrieveContextForDiff(repositoryId, diffText);
-      const repositoryContext = contextSnippets
-        .map(
-          (c) =>
-            `File: ${c.filePath}\nCode:\n${c.content}\nImports: ${c.imports.join(', ')}\nCalls: ${c.calls.join(', ')}`,
-        )
-        .join('\n\n');
+      let llmIssues: ReviewIssue[] = [];
+      if (!onlyNonLogicOrSkipped) {
+        const blastRadiusSummary =
+          blastRadius.length > 0
+            ? blastRadius
+                .map(
+                  (impact) =>
+                    `- ${impact.filePath} :: ${impact.symbolName} (hop ${impact.hopDepth}, ${impact.reason})`,
+                )
+                .join('\n')
+            : 'No downstream dependents were detected in the repository index.';
 
-      const prompt = buildReviewPrompt({ diffText, blastRadiusSummary, repositoryContext });
-      const llmIssues = await runReview(prompt);
+        const diffHunksByFile = new Map(
+          parseDiffHunks(effectiveDiff).map((f) => [f.filePath, f.hunks]),
+        );
+
+        const contextSnippets = await ragService.retrieveContextForDiff(repositoryId, effectiveDiff);
+        const dedupedSnippets = contextSnippets.filter((snippet) => {
+          const hunks = diffHunksByFile.get(snippet.filePath);
+          if (!hunks || hunks.length === 0) return true;
+          return !hunks.some(
+            (h) => snippet.startLine <= h.endLine && snippet.endLine >= h.startLine,
+          );
+        });
+
+        const repositoryContext = dedupedSnippets
+          .map((c) => {
+            const trimmedCode = c.content.length > 600 ? `${c.content.slice(0, 600)}\n// ...` : c.content;
+            return `File: ${c.filePath}:${c.startLine}-${c.endLine}\n${trimmedCode}\nImports: ${c.imports.slice(0, 6).join(', ')}\nCalls: ${c.calls.slice(0, 8).join(', ')}`;
+          })
+          .join('\n\n');
+
+        const prompt = buildReviewPrompt({
+          diffText: effectiveDiff,
+          blastRadiusSummary,
+          repositoryContext,
+        });
+        llmIssues = await runReview(prompt);
+      } else {
+        console.log(`[Review] PR #${prNumber} skipped LLM (AST pre-filter: 0 logic/symbol changes).`);
+      }
+
       const issues = [...ruleIssues, ...llmIssues];
 
       if (issues.length > 0) {

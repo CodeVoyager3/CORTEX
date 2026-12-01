@@ -79,3 +79,13 @@ model Issue {
 
   @@index([reviewId])
 }
+
+model QueryCache {
+  id           String   @id // SHA-256 content hash
+  repositoryId String
+  mode         String   // "chat" | "simulate"
+  responseJson String
+  createdAt    DateTime @default(now())
+
+  @@index([repositoryId])
+}

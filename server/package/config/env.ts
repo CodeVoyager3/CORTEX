@@ -49,7 +49,11 @@ export const env = {
 
   groqApiKey: str('GROQ_API_KEY'),
   groqModel: str('GROQ_MODEL') ?? 'openai/gpt-oss-120b',
+  groqFastModel: str('GROQ_FAST_MODEL') ?? 'llama-3.1-8b-instant',
   geminiApiKey: str('GEMINI_API_KEY'),
+  cfAccountId: str('CLOUDFLARE_ACCOUNT_ID'),
+  cfApiToken: str('CLOUDFLARE_API_TOKEN'),
+  cfModel: str('CLOUDFLARE_AI_MODEL') ?? '@cf/meta/llama-3.1-8b-instruct',
 
   githubWebhookSecret: str('GITHUB_WEBHOOK_SECRET'),
   // Static PAT — used as a fallback when GitHub App credentials are not configured.

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { buildChatPrompt, runChat } from '../../../package/ai/chat';
@@ -37,6 +38,8 @@ function collectDependencies(top: ContextSnippet): string[] {
 export async function chat(req: Request, res: Response): Promise<void> {
   try {
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    const mode = req.body?.mode === 'simulate' ? 'simulate' : 'chat';
+    const targetSymbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim() : '';
     const repoId =
       typeof req.body?.repoId === 'string' && req.body.repoId ? req.body.repoId : undefined;
 
@@ -52,13 +55,35 @@ export async function chat(req: Request, res: Response): Promise<void> {
           ...(repoId ? [{ id: repoId }] : []),
         ],
       },
-      select: { id: true },
+      select: { id: true, lastIndexedSha: true },
       take: MAX_REPOS,
     });
 
     if (repos.length === 0) {
       res.status(400).json({ error: 'No repositories indexed yet. Index a repository first.' });
       return;
+    }
+
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify({
+          repos: repos.map((r) => `${r.id}:${r.lastIndexedSha ?? ''}`),
+          mode,
+          symbol: targetSymbol,
+          question: question.toLowerCase(),
+        }),
+      )
+      .digest('hex');
+
+    try {
+      const cached = await prisma.queryCache.findUnique({ where: { id: cacheKey } });
+      if (cached) {
+        res.json({ ...(JSON.parse(cached.responseJson) as object), cached: true });
+        return;
+      }
+    } catch {
+      // Cache table optional if migration hasn't run yet
     }
 
     // Loaded lazily so the API service can boot (and serve health/stats/list)
@@ -148,11 +173,28 @@ export async function chat(req: Request, res: Response): Promise<void> {
     const answer = await runChat(buildChatPrompt(question, context));
     const dependencies = collectDependencies(topHit);
 
-    res.json({
+    const payload = {
       answer,
       target_entity: topHit.symbolName,
       ...(dependencies.length > 0 ? { dependencies } : {}),
-    });
+    };
+
+    try {
+      await prisma.queryCache.upsert({
+        where: { id: cacheKey },
+        update: { responseJson: JSON.stringify(payload) },
+        create: {
+          id: cacheKey,
+          repositoryId: repos[0]?.id ?? '',
+          mode,
+          responseJson: JSON.stringify(payload),
+        },
+      });
+    } catch {
+      // Cache write best-effort
+    }
+
+    res.json(payload);
   } catch (error) {
     console.error('[api] Error in /api/chat:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Chat failed' });
