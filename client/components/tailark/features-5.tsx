@@ -41,7 +41,7 @@ function FeatureList({ items }: { items: { icon: LucideIcon; label: string }[] }
         <ul className="text-muted-foreground mt-8 divide-y *:flex *:items-center *:gap-3 *:py-3">
             {items.map(({ icon: Icon, label }) => (
                 <li key={label}>
-                    <Icon className="size-4 text-orange-400" />
+                    <Icon className="size-4 text-orange-600 dark:text-orange-400" />
                     {label}
                 </li>
             ))}
@@ -150,7 +150,7 @@ export default function FeaturesSection() {
                                 <div className="md:pr-6 lg:pr-0">
                                     <h3 className="text-muted-foreground mb-6 text-sm font-medium">GraphRAG chat</h3>
                                     <p className="text-muted-foreground text-balance text-lg font-medium">
-                                        <span className="text-foreground">Ask your architecture.</span> Vector hits expand along <span className="rounded bg-emerald-500/10 px-1.5 text-emerald-500">real call-graph edges</span> so answers include callers and callees.
+                                        <span className="text-foreground">Ask your architecture.</span> Vector hits expand along <span className="rounded bg-emerald-500/10 px-1.5 text-emerald-600 dark:text-emerald-400">real call-graph edges</span> so answers include callers and callees.
                                     </p>
                                 </div>
                                 <FeatureList items={featureHighlights['graph-chat']} />
@@ -193,7 +193,7 @@ function AstChunkIllustration() {
             className="m-auto w-full max-w-sm rounded-2xl border border-border/70 bg-card p-5 font-mono text-xs shadow-xl shadow-black/20">
             <div className="mb-3 flex items-center justify-between border-b border-border/60 pb-2 text-muted-foreground">
                 <span>Tree-sitter AST Chunk</span>
-                <span className="text-orange-400">TypeScript</span>
+                <span className="text-orange-600 dark:text-orange-400">TypeScript</span>
             </div>
             <pre className="overflow-x-auto leading-relaxed text-foreground/90">
 {`{
@@ -215,16 +215,16 @@ function PrReviewIllustration() {
             className="m-auto w-full max-w-sm space-y-3 rounded-2xl border border-border/70 bg-card p-5 shadow-xl shadow-black/20">
             <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
-                    <GitPullRequest className="size-4 text-orange-400" />
+                    <GitPullRequest className="size-4 text-orange-600 dark:text-orange-400" />
                     CORTEX PR Summary
                 </span>
-                <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-[11px] text-orange-300">
+                <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-[11px] text-orange-600 dark:text-orange-300">
                     Updated in-place
                 </span>
             </div>
             <div className="space-y-2 rounded-xl border border-border/60 bg-background/60 p-3 font-mono text-xs">
                 <div className="text-muted-foreground">Changed: <span className="text-foreground">verifyWebhookSignature</span></div>
-                <div className="text-muted-foreground">Direct callers: <span className="text-orange-300">2 files</span></div>
+                <div className="text-muted-foreground">Direct callers: <span className="text-orange-600 dark:text-orange-300">2 files</span></div>
                 <div className="text-muted-foreground">Transitive depth: <span className="text-foreground">4 symbols</span></div>
             </div>
         </div>
@@ -238,7 +238,7 @@ function AIInputIllustration() {
             className="z-1 m-auto w-full max-w-sm">
             <div className="bg-card ring-foreground/15 h-fit rounded-3xl p-4 shadow-xl shadow-black/15 ring">
                 <div className="text-muted-foreground p-2 pb-4 text-sm">
-                    Which routes call <span className="font-mono text-orange-400">analyzeBlastRadius()</span>?
+                    Which routes call <span className="font-mono text-orange-600 dark:text-orange-400">analyzeBlastRadius()</span>?
                 </div>
                 <div className="flex justify-between gap-3">
                     <div className="flex items-center gap-1">
@@ -268,8 +268,8 @@ function ImpactedTestsIllustration() {
                 Impacted Test Suites
             </div>
             <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 font-mono text-xs">
-                <span className="text-emerald-300">server/test/core.test.js</span>
-                <span className="text-emerald-400">Direct match</span>
+                <span className="text-emerald-700 dark:text-emerald-300">server/test/core.test.js</span>
+                <span className="text-emerald-600 dark:text-emerald-400">Direct match</span>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3.5 py-2.5 font-mono text-xs">
                 <span className="text-foreground">webhook.integration.test.ts</span>

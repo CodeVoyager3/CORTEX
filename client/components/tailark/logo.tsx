@@ -9,7 +9,7 @@ export const Logo = ({ className, uniColor }: { className?: string; uniColor?: b
                     'flex size-7 items-center justify-center rounded-lg border',
                     uniColor
                         ? 'border-foreground/20 bg-foreground/10 text-foreground'
-                        : 'border-orange-500/40 bg-orange-500/15 text-orange-400'
+                        : 'border-orange-500/40 bg-orange-500/15 text-orange-600 dark:text-orange-400'
                 )}
             >
                 <GitBranch className="size-4" />
@@ -26,7 +26,7 @@ export const LogoIcon = ({ className, uniColor }: { className?: string; uniColor
                 'inline-flex size-8 items-center justify-center rounded-lg border',
                 uniColor
                     ? 'border-foreground/20 bg-foreground/10 text-foreground'
-                    : 'border-orange-500/40 bg-orange-500/15 text-orange-400',
+                    : 'border-orange-500/40 bg-orange-500/15 text-orange-600 dark:text-orange-400',
                 className
             )}
         >

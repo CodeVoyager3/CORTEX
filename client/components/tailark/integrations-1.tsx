@@ -30,32 +30,32 @@ export default function IntegrationsSection() {
                         <div className="bg-card rounded-2xl border p-3 shadow-lg md:pb-12">
                             <div className="grid grid-cols-2 gap-2">
                                 <Integration
-                                    icon={<GitBranch className="size-5 text-orange-400" />}
+                                    icon={<GitBranch className="size-5 text-orange-600 dark:text-orange-400" />}
                                     name="Tree-sitter AST"
                                     description="Parses functions, methods, classes, and arrow functions into symbol chunks."
                                 />
                                 <Integration
-                                    icon={<Database className="size-5 text-orange-400" />}
+                                    icon={<Database className="size-5 text-orange-600 dark:text-orange-400" />}
                                     name="PostgreSQL + Prisma"
                                     description="Stores repository files, symbol nodes, and incoming/outgoing call edges."
                                 />
                                 <Integration
-                                    icon={<Search className="size-5 text-orange-400" />}
+                                    icon={<Search className="size-5 text-orange-600 dark:text-orange-400" />}
                                     name="Pinecone"
                                     description="Semantic vector embeddings for natural-language GraphRAG code search."
                                 />
                                 <Integration
-                                    icon={<Layers className="size-5 text-orange-400" />}
+                                    icon={<Layers className="size-5 text-orange-600 dark:text-orange-400" />}
                                     name="BullMQ + Redis"
                                     description="Rate-limited, retryable background queues for repo indexing &amp; PR jobs."
                                 />
                                 <Integration
-                                    icon={<GitPullRequest className="size-5 text-orange-400" />}
+                                    icon={<GitPullRequest className="size-5 text-orange-600 dark:text-orange-400" />}
                                     name="GitHub App"
                                     description="Signed webhook ingestion and in-place pull request blast-radius comments."
                                 />
                                 <Integration
-                                    icon={<ShieldCheck className="size-5 text-orange-400" />}
+                                    icon={<ShieldCheck className="size-5 text-orange-600 dark:text-orange-400" />}
                                     name="Clerk Auth"
                                     description="JWT-authenticated API routes and protected workspace dashboards."
                                 />
