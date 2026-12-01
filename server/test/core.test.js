@@ -6,6 +6,7 @@ const { parseDiffHunks } = require('../dist/package/ast/diff');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
 const { computeBlastRiskScore } = require('../dist/app/worker-service/services/blastRadius.service');
 const { buildBlastMermaid } = require('../dist/app/worker-service/services/review.service');
+const { buildDynamicPrompts } = require('../dist/app/api-service/controllers/suggestions.controller');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
 const { ASTParser } = require('../dist/package/ast/parser');
 
@@ -127,4 +128,29 @@ test('buildBlastMermaid emits color-coded mermaid flowchart for impacted nodes',
   assert.ok(mermaid.includes('flowchart LR'));
   assert.ok(mermaid.includes('loginHandler'));
   assert.ok(mermaid.includes(':::test'));
+});
+
+test('buildDynamicPrompts synthesizes repo-specific prompts without LLM', () => {
+  const { prompts, topSymbols } = buildDynamicPrompts([
+    {
+      symbolName: 'handleWebhook',
+      nodeType: 'function',
+      filePath: 'src/routes/webhook.ts',
+      calls: ['verifySig', 'enqueueJob', 'logEvent'],
+      imports: ['./queue'],
+    },
+    {
+      symbolName: 'AuthGuard',
+      nodeType: 'class',
+      filePath: 'src/middleware/auth.ts',
+      calls: ['verifyJwt'],
+      imports: [],
+    },
+  ]);
+
+  assert.equal(topSymbols[0].name, 'handleWebhook');
+  assert.equal(topSymbols[0].depCount, 4);
+  assert.ok(prompts.some((p) => p.text.includes('handleWebhook')));
+  assert.ok(prompts.some((p) => p.text.includes('src/routes/webhook.ts')));
+  assert.ok(prompts.some((p) => p.text.includes('AuthGuard')));
 });

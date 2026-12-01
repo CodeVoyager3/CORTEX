@@ -111,6 +111,22 @@ export interface DependencyMatch {
   repository: string;
   filePath: string;
   nodeType: string;
+  startLine?: number;
+  endLine?: number;
+  content?: string;
+}
+
+export interface DynamicPrompt {
+  category: string;
+  text: string;
+  targetSymbol?: string;
+}
+
+export interface SuggestionsResponse {
+  repository: string | null;
+  repositoryId: string | null;
+  prompts: DynamicPrompt[];
+  topSymbols: SymbolSummary[];
 }
 
 export interface DependenciesResponse {
@@ -206,12 +222,19 @@ export const triggerReview = (owner: string, repo: string, prNumber: number) =>
 
 export const chat = (
   question: string,
-  options?: { mode?: 'chat' | 'simulate'; symbol?: string },
+  options?: { repoId?: string; mode?: 'chat' | 'simulate'; symbol?: string },
 ) =>
   request<ChatResponse>('/api/chat', {
     method: 'POST',
     body: JSON.stringify({ question, ...options }),
   });
+
+export const getSuggestions = (repoId?: string) => {
+  const params = new URLSearchParams();
+  if (repoId) params.set('repoId', repoId);
+  const qs = params.toString();
+  return request<SuggestionsResponse>(`/api/suggestions${qs ? `?${qs}` : ''}`);
+};
 
 export interface SymbolSummary {
   name: string;

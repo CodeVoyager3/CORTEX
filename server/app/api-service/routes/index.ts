@@ -7,6 +7,7 @@ import { getHealth } from '../controllers/health.controller';
 import { getJob } from '../controllers/jobs.controller';
 import { chat } from '../controllers/chat.controller';
 import { getDependencies, listSymbols } from '../controllers/dependencies.controller';
+import { getDynamicSuggestions } from '../controllers/suggestions.controller';
 import { apiRateLimiter, requireApiAuth } from '../middleware/auth';
 
 export const apiRouter = Router();
@@ -26,6 +27,7 @@ apiRouter.get('/reviews/:id', getReview);
 apiRouter.post('/chat', chat);
 apiRouter.get('/dependencies/symbols', listSymbols);
 apiRouter.get('/dependencies', getDependencies);
+apiRouter.get('/suggestions', getDynamicSuggestions);
 
 // Mutating / private endpoints (require authenticated Clerk session when configured)
 apiRouter.post('/repos/index', requireApiAuth, indexRepo);

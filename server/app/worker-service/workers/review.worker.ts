@@ -1,29 +1,7 @@
 import { QUEUE_NAMES, initQueues, type ReviewJobData } from '../../../package/queue';
 import { getOctokit } from '../../../package/github/client';
 import { upsertRepository } from '../../../package/db/prisma';
-import { parseCortexRc, type CortexRcConfig } from '../../../package/ast/rules';
 import { reviewService } from '../services/review.service';
-
-async function loadCortexRc(
-  octokit: ReturnType<typeof getOctokit>,
-  owner: string,
-  repo: string,
-): Promise<CortexRcConfig | undefined> {
-  try {
-    const res = await octokit.rest.repos.getContent({
-      owner,
-      repo,
-      path: '.cortexrc.json',
-    });
-    if ('content' in res.data && typeof res.data.content === 'string') {
-      const raw = Buffer.from(res.data.content, 'base64').toString('utf-8');
-      return parseCortexRc(raw);
-    }
-  } catch {
-    // .cortexrc.json is optional per repository
-  }
-  return undefined;
-}
 
 async function processReviewJob(data: ReviewJobData): Promise<void> {
   const { owner, repo: repoName, prNumber, installationId } = data;
@@ -50,8 +28,7 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
     return;
   }
 
-  const cortexRc = await loadCortexRc(octokit, owner, repoName);
-  const result = await reviewService.reviewPullRequest(repo.id, prNumber, diffText, cortexRc);
+  const result = await reviewService.reviewPullRequest(repo.id, prNumber, diffText);
 
   if (result.status !== 'completed' || !result.commentBody) {
     console.warn(`[Review Worker] Skipping GitHub comment — review status=${result.status}`);
@@ -83,30 +60,6 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
       body: result.commentBody,
     });
     console.log(`[Review Worker] Posted CORTEX comment on PR #${prNumber}`);
-  }
-
-  // Post inline committable suggestion blocks when provided by the model
-  const inlineSuggestions = result.issues
-    .filter((i) => i.filePath && i.lineNumber > 0 && i.suggestion)
-    .slice(0, 10)
-    .map((i) => ({
-      path: i.filePath,
-      line: i.lineNumber,
-      body: `**[${i.severity}]** ${i.description}\n\n\`\`\`suggestion\n${i.suggestion}\n\`\`\``,
-    }));
-
-  if (inlineSuggestions.length > 0) {
-    try {
-      await octokit.rest.pulls.createReview({
-        owner,
-        repo: repoName,
-        pull_number: prNumber,
-        event: 'COMMENT',
-        comments: inlineSuggestions,
-      });
-    } catch (err) {
-      console.warn(`[Review Worker] Inline PR suggestions skipped: ${(err as Error).message}`);
-    }
   }
 }
 

@@ -203,7 +203,6 @@ export class ReviewService {
         changedSymbolNames,
       );
 
-      // Deterministic .cortexrc.json architectural boundary check before LLM
       let ruleIssues: ReviewIssue[] = [];
       if (cortexRc?.rules && cortexRc.rules.length > 0 && changedFilePaths.length > 0) {
         const changedChunks = await prisma.codeChunk.findMany({
