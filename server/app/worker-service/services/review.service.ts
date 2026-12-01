@@ -1,6 +1,7 @@
 import { prisma } from '../../../package/db/prisma';
 import { ragService } from './rag.service';
-import { blastRadiusService, ImpactedChunk } from './blastRadius.service';
+import { blastRadiusService, computeBlastRiskScore, ImpactedChunk } from './blastRadius.service';
+import { parseDiffHunks } from '../../../package/ast/diff';
 import { buildReviewPrompt, runReview, type ReviewIssue } from '../../../package/ai/review';
 
 export type { ReviewIssue };
@@ -22,36 +23,33 @@ function extractChangedFilePaths(diffText: string): string[] {
   return [...new Set(filePaths)];
 }
 
-function extractChangedSymbolNames(diffText: string): string[] {
-  // Only inspect added/removed lines (`+` / `-`), skipping `+++` / `---` file headers and context lines.
-  const changedLines = diffText
-    .split('\n')
-    .filter(
-      (line) =>
-        (line.startsWith('+') || line.startsWith('-')) &&
-        !line.startsWith('+++') &&
-        !line.startsWith('---'),
-    )
-    .map((line) => line.slice(1))
-    .join('\n');
-
-  const symbolPatterns = [
-    /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z0-9_]+)/g,
-    /(?:export\s+)?(?:const|let|var)\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z0-9_]+)\s*=>/g,
-    /(?:export\s+)?(?:class|interface|type)\s+([A-Za-z0-9_]+)/g,
-    /^\s*(?:async\s+)?def\s+([A-Za-z0-9_]+)\s*\(/gm,
-    /^\s*class\s+([A-Za-z0-9_]+)/gm,
-  ];
+async function findModifiedSymbolsFromDiff(
+  repositoryId: string,
+  diffText: string,
+): Promise<string[]> {
+  const fileHunks = parseDiffHunks(diffText).filter((f) => f.hunks.length > 0);
+  if (fileHunks.length === 0) return [];
 
   const symbols = new Set<string>();
+  const chunksByFile = await Promise.all(
+    fileHunks.map(({ filePath, hunks }) =>
+      prisma.codeChunk.findMany({
+        where: {
+          repositoryId,
+          filePath,
+          OR: hunks.map((h) => ({
+            startLine: { lte: h.endLine },
+            endLine: { gte: h.startLine },
+          })),
+        },
+        select: { symbolName: true },
+      }),
+    ),
+  );
 
-  for (const pattern of symbolPatterns) {
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(changedLines)) !== null) {
-      const symbolName = match[1]?.trim();
-      if (symbolName && !symbolName.startsWith('0')) {
-        symbols.add(symbolName);
-      }
+  for (const rows of chunksByFile) {
+    for (const row of rows) {
+      if (row.symbolName) symbols.add(row.symbolName);
     }
   }
 
@@ -138,7 +136,7 @@ export class ReviewService {
 
     try {
       const changedFilePaths = extractChangedFilePaths(diffText);
-      const changedSymbolNames = extractChangedSymbolNames(diffText);
+      const changedSymbolNames = await findModifiedSymbolsFromDiff(repositoryId, diffText);
       const blastRadius = await blastRadiusService.calculateBlastRadius(
         repositoryId,
         changedFilePaths,
@@ -156,7 +154,7 @@ export class ReviewService {
       const repositoryContext = contextSnippets
         .map(
           (c) =>
-            `File: ${c.filePath}\nCode:\n${c.content}\nImports: ${c.imports.join(', ')}\nCalls: ${c.calledBy.join(', ')}`,
+            `File: ${c.filePath}\nCode:\n${c.content}\nImports: ${c.imports.join(', ')}\nCalls: ${c.calls.join(', ')}`,
         )
         .join('\n\n');
 

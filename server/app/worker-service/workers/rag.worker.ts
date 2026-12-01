@@ -205,21 +205,27 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
     return;
   }
 
-  for (const file of files) {
-    if (file.status !== 'added' && file.status !== 'modified') continue;
-    try {
-      const response = await octokit.rest.repos.getContent({
-        owner,
-        repo: repoName,
-        path: file.path,
-        ref: headSha,
-      });
-      if ('content' in response.data && typeof response.data.content === 'string') {
-        file.content = Buffer.from(response.data.content, 'base64').toString('utf-8');
-      }
-    } catch (err) {
-      console.warn(`[RAG Worker] Failed to fetch content for ${file.path}: ${(err as Error).message}`);
-    }
+  const filesToFetch = files.filter((f) => f.status === 'added' || f.status === 'modified');
+  const CONCURRENCY = 5;
+  for (let i = 0; i < filesToFetch.length; i += CONCURRENCY) {
+    const batch = filesToFetch.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      batch.map(async (file) => {
+        try {
+          const response = await octokit.rest.repos.getContent({
+            owner,
+            repo: repoName,
+            path: file.path,
+            ref: headSha,
+          });
+          if ('content' in response.data && typeof response.data.content === 'string') {
+            file.content = Buffer.from(response.data.content, 'base64').toString('utf-8');
+          }
+        } catch (err) {
+          console.warn(`[RAG Worker] Failed to fetch content for ${file.path}: ${(err as Error).message}`);
+        }
+      }),
+    );
   }
 
   await ragService.handleIncrementalPush(repo.id, files, headSha);

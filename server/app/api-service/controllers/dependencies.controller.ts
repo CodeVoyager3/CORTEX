@@ -35,7 +35,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         symbolName: true,
         nodeType: true,
         imports: true,
-        calledBy: true,
+        calls: true,
       },
       take: MAX_MATCHING_CHUNKS,
     });
@@ -50,7 +50,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
           symbolName: true,
           nodeType: true,
           imports: true,
-          calledBy: true,
+          calls: true,
         },
         take: MAX_MATCHING_CHUNKS,
       });
@@ -84,7 +84,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     const dependencies = new Set<string>();
 
     for (const chunk of matches) {
-      for (const callee of chunk.calledBy) {
+      for (const callee of chunk.calls) {
         const name = callee.trim();
         if (name && name !== chunk.symbolName) dependencies.add(name);
       }
@@ -117,7 +117,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     const callerChunks = await prisma.codeChunk.findMany({
       where: {
         repositoryId: { in: repoIds },
-        calledBy: { hasSome: matchedSymbolNames },
+        calls: { hasSome: matchedSymbolNames },
       },
       select: {
         symbolName: true,
@@ -170,7 +170,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
         symbolName: true,
         nodeType: true,
         filePath: true,
-        calledBy: true,
+        calls: true,
         imports: true,
       },
       take: 200,
@@ -185,7 +185,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
       const name = chunk.symbolName?.trim();
       if (!name || name === 'anonymous' || name === 'default') continue;
 
-      const totalDeps = chunk.calledBy.length + chunk.imports.length;
+      const totalDeps = chunk.calls.length + chunk.imports.length;
       const existing = symbolMap.get(name);
       if (!existing || totalDeps > existing.depCount) {
         symbolMap.set(name, {

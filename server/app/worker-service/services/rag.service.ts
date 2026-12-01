@@ -2,6 +2,7 @@ import { Pinecone } from '@pinecone-database/pinecone';
 import { env, assertPresent } from '../../../package/config/env';
 import { prisma as sharedPrisma, upsertRepository } from '../../../package/db/prisma';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
+import { resolveImportsForFile } from '../../../package/ast/imports';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -30,7 +31,7 @@ export interface ContextSnippet {
   endLine: number;
   content: string;
   imports: string[];
-  calledBy: string[];
+  calls: string[];
 }
 
 /** Shape of each file fed to indexFullRepository. */
@@ -196,6 +197,7 @@ export class RAGService {
       await ns.upsert({ records });
 
       // Step C: Bulk-insert chunk rows into PostgreSQL
+      const resolvedImports = resolveImportsForFile(chunks[0]?.imports ?? [], filePath);
       await this.prisma.codeChunk.createMany({
         data: batch.map((c, i) => ({
           id: batchIds[i] as string,
@@ -207,7 +209,8 @@ export class RAGService {
           endLine: c.endLine,
           content: c.content,
           imports: c.imports,
-          calledBy: c.calledBy,
+          resolvedImports,
+          calls: c.calls,
         })),
         skipDuplicates: true,  // safe for re-runs
       });
@@ -344,7 +347,8 @@ export class RAGService {
             endLine: item.chunk.endLine,
             content: item.chunk.content,
             imports: item.chunk.imports,
-            calledBy: item.chunk.calledBy,
+            resolvedImports: resolveImportsForFile(item.chunk.imports, item.filePath),
+            calls: item.chunk.calls,
           })),
           skipDuplicates: true,
         });
@@ -537,7 +541,7 @@ export class RAGService {
         endLine:    meta?.endLine    ?? db.endLine,
         content:    db.content,
         imports:    db.imports,
-        calledBy:   db.calledBy,
+        calls:      db.calls,
       });
     }
 

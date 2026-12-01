@@ -14,7 +14,7 @@ const MAX_DEPENDENCIES = 12;
 function collectDependencies(top: ContextSnippet): string[] {
   const deps = new Set<string>();
 
-  for (const name of top.calledBy) {
+  for (const name of top.calls) {
     const trimmed = name.trim();
     if (trimmed) deps.add(trimmed);
   }
@@ -93,14 +93,14 @@ export async function chat(req: Request, res: Response): Promise<void> {
     }
 
     const topSymbolNames = [...new Set(top.map((s) => s.symbolName).filter(Boolean))];
-    const topCallees = [...new Set(top.flatMap((s) => s.calledBy).filter(Boolean))].slice(0, 20);
+    const topCallees = [...new Set(top.flatMap((s) => s.calls).filter(Boolean))].slice(0, 20);
     const repoIds = repos.map((r) => r.id);
 
     const [incomingCallers, outgoingDefs] = await Promise.all([
       topSymbolNames.length > 0
         ? prisma.codeChunk.findMany({
-            where: { repositoryId: { in: repoIds }, calledBy: { hasSome: topSymbolNames } },
-            select: { symbolName: true, filePath: true, calledBy: true },
+            where: { repositoryId: { in: repoIds }, calls: { hasSome: topSymbolNames } },
+            select: { symbolName: true, filePath: true, calls: true },
             take: 15,
           })
         : [],
@@ -118,7 +118,7 @@ export async function chat(req: Request, res: Response): Promise<void> {
       graphNotes.push(
         'Incoming callers (1-hop graph expansion):\n' +
           incomingCallers
-            .map((c) => `- ${c.symbolName} (${c.filePath}) calls: ${c.calledBy.filter((n) => topSymbolNames.includes(n)).join(', ')}`)
+            .map((c) => `- ${c.symbolName} (${c.filePath}) calls: ${c.calls.filter((n) => topSymbolNames.includes(n)).join(', ')}`)
             .join('\n'),
       );
     }

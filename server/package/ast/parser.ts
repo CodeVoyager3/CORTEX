@@ -12,7 +12,7 @@ export interface CodeChunk {
   startLine: number;
   endLine: number;
   imports: string[];
-  calledBy: string[];
+  calls: string[];
 }
 
 export class ASTParser {
@@ -27,8 +27,8 @@ export class ASTParser {
    * Parses a source file and extracts top-level functions, methods, and classes
    * as structured CodeChunk objects, complete with line numbers and imports.
    *
-   * `calledBy` stores symbol names this chunk *calls* (outgoing edges). Blast-radius
-   * queries find dependents via `calledBy: { hasSome: modifiedSymbols }`.
+   * `calls` stores symbol names this chunk *calls* (outgoing edges). Blast-radius
+   * queries find dependents via `calls: { hasSome: modifiedSymbols }`.
    */
   public parseFile(filePath: string, fileContent: string, extension: string): CodeChunk[] {
     const chunks: CodeChunk[] = [];
@@ -127,7 +127,7 @@ export class ASTParser {
       const content = fileContent.slice(outerNode.startIndex, outerNode.endIndex);
 
       // Step 8: Collect callee symbols from this node's subtree (blast-radius edges)
-      const calledBy = this.extractCalls(outerNode, language, nameNode.text);
+      const calls = this.extractCalls(outerNode, language, nameNode.text);
 
       chunks.push({
         type:      nodeType,
@@ -136,7 +136,7 @@ export class ASTParser {
         startLine,
         endLine,
         imports,    // every chunk carries the file's import context
-        calledBy,
+        calls,
       });
     }
 
@@ -145,8 +145,8 @@ export class ASTParser {
 
   /**
    * Extracts callee symbol names from a chunk's AST subtree.
-   * Stored in CodeChunk.calledBy so blast-radius can find "who calls X"
-   * via chunks whose calledBy list contains X.
+   * Stored in CodeChunk.calls so blast-radius can find "who calls X"
+   * via chunks whose calls list contains X.
    */
   public extractCalls(
     node: Parser.SyntaxNode,

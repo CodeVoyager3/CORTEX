@@ -25,7 +25,7 @@ export async function getStats(_req: Request, res: Response): Promise<void> {
       >`SELECT COUNT(DISTINCT ("repositoryId", "filePath"))::int AS count FROM "CodeChunk"`,
       prisma.$queryRaw<
         Array<{ total: number }>
-      >`SELECT COALESCE(SUM(COALESCE(cardinality("imports"), 0) + COALESCE(cardinality("calledBy"), 0)), 0)::int AS total FROM "CodeChunk"`,
+      >`SELECT COALESCE(SUM(COALESCE(cardinality("imports"), 0) + COALESCE(cardinality("calls"), 0)), 0)::int AS total FROM "CodeChunk"`,
     ]);
 
     res.json({

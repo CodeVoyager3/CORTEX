@@ -1,117 +1,131 @@
 import { prisma } from '../../../package/db/prisma';
-import { buildTargetKeys, resolveImportSpecifier } from '../../../package/ast/imports';
+import { buildTargetKeys } from '../../../package/ast/imports';
 
 export interface ImpactedChunk {
   id: string;
   filePath: string;
   symbolName: string;
   nodeType: string;
+  hopDepth: number;
   reason: 'direct_import' | 'direct_call' | 'transitive';
+}
+
+interface RecursiveBlastRow {
+  id: string;
+  filePath: string;
+  symbolName: string;
+  nodeType: string;
+  hop_depth: number;
+  match_reason: string;
+}
+
+export function computeBlastRiskScore(
+  blastRadius: ImpactedChunk[],
+  issueCount = 0,
+): number {
+  if (blastRadius.length === 0 && issueCount === 0) return 0;
+
+  let directCount = 0;
+  let hop2Count = 0;
+  let hop3Count = 0;
+  const impactedFiles = new Set<string>();
+
+  for (const item of blastRadius) {
+    impactedFiles.add(item.filePath);
+    if (item.hopDepth <= 1) directCount += 1;
+    else if (item.hopDepth === 2) hop2Count += 1;
+    else hop3Count += 1;
+  }
+
+  const rawScore =
+    directCount * 12 +
+    hop2Count * 6 +
+    hop3Count * 3 +
+    impactedFiles.size * 4 +
+    issueCount * 10;
+
+  return Math.min(100, Math.max(0, Math.round(rawScore)));
 }
 
 export class BlastRadiusService {
   /**
-   * Calculates all downstream code chunks impacted by changes in a PR.
-   *
-   * @param repositoryId Prisma Repository ID
-   * @param modifiedFiles Array of file paths changed in the PR (e.g. ['src/utils/auth.ts'])
-   * @param modifiedSymbols Array of symbol names modified (e.g. ['validateToken'])
+   * Calculates up to 3-hop downstream blast radius using a single recursive
+   * PostgreSQL CTE over GIN-indexed `calls` and `resolvedImports` arrays.
    */
   public async calculateBlastRadius(
     repositoryId: string,
     modifiedFiles: string[],
-    modifiedSymbols: string[]
+    modifiedSymbols: string[],
   ): Promise<ImpactedChunk[]> {
     if (modifiedFiles.length === 0 && modifiedSymbols.length === 0) {
       return [];
     }
 
-    const impactedMap = new Map<string, ImpactedChunk>();
-    const targetKeys = buildTargetKeys(modifiedFiles);
+    const targetKeys = [...buildTargetKeys(modifiedFiles)];
 
-    // Import edges must be resolved per importing file (path-relative), which the
-    // DB cannot do, so pull chunks that carry either imports or a matching call edge
-    // and resolve in memory.
-    const candidates = await prisma.codeChunk.findMany({
-      where: {
-        repositoryId,
-        OR: [
-          ...(modifiedFiles.length > 0 ? [{ imports: { isEmpty: false } }] : []),
-          ...(modifiedSymbols.length > 0 ? [{ calledBy: { hasSome: modifiedSymbols } }] : []),
-        ],
-      },
-      select: {
-        id: true,
-        filePath: true,
-        symbolName: true,
-        nodeType: true,
-        imports: true,
-        calledBy: true,
-      },
-    });
+    const rows = await prisma.$queryRaw<RecursiveBlastRow[]>`
+      WITH RECURSIVE blast_graph AS (
+        SELECT
+          id,
+          "filePath",
+          "symbolName",
+          "nodeType",
+          1 AS hop_depth,
+          CASE
+            WHEN cardinality(${targetKeys}::text[]) > 0
+              AND "resolvedImports" && ${targetKeys}::text[]
+              THEN 'direct_import'
+            ELSE 'direct_call'
+          END AS match_reason,
+          ARRAY[id] AS path
+        FROM "CodeChunk"
+        WHERE "repositoryId" = ${repositoryId}
+          AND (
+            (cardinality(${targetKeys}::text[]) > 0 AND "resolvedImports" && ${targetKeys}::text[])
+            OR (cardinality(${modifiedSymbols}::text[]) > 0 AND "calls" && ${modifiedSymbols}::text[])
+          )
 
-    const directImpactedSymbols: string[] = [];
+        UNION ALL
 
-    for (const chunk of candidates) {
-      let reason: ImpactedChunk['reason'] | null = null;
+        SELECT
+          c.id,
+          c."filePath",
+          c."symbolName",
+          c."nodeType",
+          bg.hop_depth + 1 AS hop_depth,
+          'transitive' AS match_reason,
+          bg.path || c.id
+        FROM "CodeChunk" c
+        INNER JOIN blast_graph bg
+          ON c."calls" @> ARRAY[bg."symbolName"]
+        WHERE c."repositoryId" = ${repositoryId}
+          AND bg.hop_depth < 3
+          AND NOT (c.id = ANY(bg.path))
+      )
+      SELECT DISTINCT ON (id)
+        id,
+        "filePath",
+        "symbolName",
+        "nodeType",
+        hop_depth,
+        match_reason
+      FROM blast_graph
+      ORDER BY id, hop_depth ASC;
+    `;
 
-      if (modifiedFiles.length > 0) {
-        for (const imp of chunk.imports) {
-          const resolved = resolveImportSpecifier(imp, chunk.filePath);
-          if (resolved && targetKeys.has(resolved)) {
-            reason = 'direct_import';
-            break;
-          }
-        }
-      }
-
-      // calledBy holds the symbols this chunk invokes (outgoing call edges), so a
-      // match means this chunk depends on a modified symbol.
-      if (!reason && modifiedSymbols.length > 0 && chunk.calledBy.some((c) => modifiedSymbols.includes(c))) {
-        reason = 'direct_call';
-      }
-
-      if (!reason) continue;
-
-      impactedMap.set(chunk.id, {
-        id: chunk.id,
-        filePath: chunk.filePath,
-        symbolName: chunk.symbolName,
-        nodeType: chunk.nodeType,
-        reason,
-      });
-
-      directImpactedSymbols.push(chunk.symbolName);
-    }
-
-    // Step 2: Query Transitive (2nd-Order) Dependents if direct dependents exist
-    if (directImpactedSymbols.length > 0) {
-      const transitiveDependents = await prisma.codeChunk.findMany({
-        where: {
-          repositoryId,
-          calledBy: { hasSome: directImpactedSymbols },
-          id: { notIn: Array.from(impactedMap.keys()) },
-        },
-        select: {
-          id: true,
-          filePath: true,
-          symbolName: true,
-          nodeType: true,
-        },
-      });
-
-      for (const chunk of transitiveDependents) {
-        impactedMap.set(chunk.id, {
-          id: chunk.id,
-          filePath: chunk.filePath,
-          symbolName: chunk.symbolName,
-          nodeType: chunk.nodeType,
-          reason: 'transitive',
-        });
-      }
-    }
-
-    return Array.from(impactedMap.values());
+    return rows.map((row) => ({
+      id: row.id,
+      filePath: row.filePath,
+      symbolName: row.symbolName,
+      nodeType: row.nodeType,
+      hopDepth: Number(row.hop_depth),
+      reason:
+        row.match_reason === 'direct_import'
+          ? 'direct_import'
+          : row.match_reason === 'direct_call'
+            ? 'direct_call'
+            : 'transitive',
+    }));
   }
 }
 

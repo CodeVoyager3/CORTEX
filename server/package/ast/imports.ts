@@ -70,3 +70,16 @@ export function buildTargetKeys(modifiedFiles: string[]): Set<string> {
   }
   return keys;
 }
+
+/**
+ * Pre-resolves all relative and `@/`/`~/` import specifiers for a source file at
+ * index time so PostgreSQL GIN indexes on `resolvedImports` can match directly.
+ */
+export function resolveImportsForFile(imports: string[], filePath: string): string[] {
+  const resolved = new Set<string>();
+  for (const spec of imports) {
+    const r = resolveImportSpecifier(spec, filePath);
+    if (r) resolved.add(r);
+  }
+  return [...resolved];
+}

@@ -10,48 +10,58 @@ model Installation {
   id                   String       @id @default(cuid())
   githubInstallationId BigInt       @unique
   owner                String
+  githubUserId         String?
   createdAt            DateTime     @default(now())
   repositories         Repository[]
+
+  @@index([githubUserId])
 }
 
 model Repository {
-  id             String      @id @default(cuid())
+  id             String        @id @default(cuid())
   owner          String
   name           String
   lastIndexedSha String?
   installationId String?
+  ownerId        String?
+  isPublicDemo   Boolean       @default(false)
   chunks         CodeChunk[]
   reviews        PRReview[]
   installation   Installation? @relation(fields: [installationId], references: [id], onDelete: SetNull)
 
   @@unique([owner, name])
   @@index([installationId])
+  @@index([ownerId])
+  @@index([isPublicDemo])
 }
 
 model CodeChunk {
-  id           String   @id  // Format: "filePath::nodeType::symbolName::index"
-  repositoryId String
-  filePath     String
-  symbolName   String
-  nodeType     String        // e.g., function | class | method | import
-  startLine    Int
-  endLine      Int
-  content      String        // Enriched text sent to Pinecone
-  imports      String[]      // Raw import strings mapped from AST
-  calledBy     String[]      // Callee symbol names this chunk invokes (outgoing call edges)
-  
-  repository   Repository    @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  
+  id              String     @id  // Format: "filePath::nodeType::symbolName::index"
+  repositoryId    String
+  filePath        String
+  symbolName      String
+  nodeType        String        // e.g., function | class | method | arrow_function
+  startLine       Int
+  endLine         Int
+  content         String        // Enriched text sent to Pinecone
+  imports         String[]      // Raw import strings mapped from AST
+  resolvedImports String[]      // Pre-resolved normalized import target keys
+  calls           String[]      // Callee symbol names this chunk invokes (outgoing call edges)
+
+  repository      Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
   @@index([repositoryId, filePath])
   @@index([repositoryId, symbolName])
+  @@index([calls], type: Gin)
+  @@index([resolvedImports], type: Gin)
 }
 
 model PRReview {
-  id           String   @id @default(cuid())
+  id           String     @id @default(cuid())
   repositoryId String
   prNumber     Int
-  status       String   // "pending" | "completed" | "failed"
-  createdAt    DateTime @default(now())
+  status       String     // "pending" | "completed" | "failed"
+  createdAt    DateTime   @default(now())
   issues       Issue[]
   repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
@@ -64,7 +74,8 @@ model Issue {
   filePath    String
   lineNumber  Int
   description String
-  severity    String   // "low" | "medium" | "high" | "critical"
-
+  severity    String   // "critical" | "high" | "medium" | "low"
   review      PRReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
 }
