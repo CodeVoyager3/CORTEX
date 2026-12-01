@@ -9,6 +9,8 @@ import { chat as chatApi } from '@/lib/api';
 import { CopyButton } from '@/components/motion/copy-button';
 import { ReasoningText } from '@/components/agents/loading-states/reasoning-text';
 import { PlaceholdersAndVanishInput } from '@/components/ui/placeholders-and-vanish-input';
+import { useRepoSuggestions } from '@/app/dashboard/hooks/useRepoSuggestions';
+import { MarkdownMessage } from './markdown-message';
 
 type Message = {
   id: string;
@@ -18,13 +20,6 @@ type Message = {
   target_entity?: string;
   timestamp: Date;
 };
-
-const suggestedQueries = [
-  'List the API routes and what each endpoint does',
-  'How are database models and connections structured?',
-  'Trace the dependencies of getProjects',
-  'Explain the main application entry points',
-];
 
 interface CopilotPanelProps {
   onActivity: (item: ActivityItem) => void;
@@ -43,6 +38,7 @@ export function CopilotPanel({
   activeRepoId,
   initialSimSymbol,
   onClearInitialSimSymbol,
+  onInspectSymbol,
 }: CopilotPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -50,6 +46,7 @@ export function CopilotPanel({
   const [simSymbol, setSimSymbol] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const { prompts: dynamicPrompts, repository: activeRepoLabel } = useRepoSuggestions(activeRepoId);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -62,6 +59,16 @@ export function CopilotPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
+
+  useEffect(() => {
+    if (initialSimSymbol) {
+      setMode('simulate');
+      setSimSymbol(initialSimSymbol);
+      setInput(`What breaks if I change the signature or return type of ${initialSimSymbol}?`);
+      onClearInitialSimSymbol?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSimSymbol]);
 
   const handleSubmit = async (e?: React.FormEvent, prefill?: string) => {
     e?.preventDefault();
@@ -76,12 +83,12 @@ export function CopilotPanel({
     onActivity({ id: userMsg.id, query, type: 'chat', time: 'just now' });
 
     try {
-      const data = await chatApi(
-        query,
-        mode === 'simulate' && simSymbol.trim()
+      const data = await chatApi(query, {
+        ...(activeRepoId ? { repoId: activeRepoId } : {}),
+        ...(mode === 'simulate' && simSymbol.trim()
           ? { mode: 'simulate', symbol: simSymbol.trim() }
-          : undefined,
-      );
+          : {}),
+      });
       const botMsg: Message = {
         id: crypto.randomUUID(),
         role: 'bot',
@@ -187,19 +194,23 @@ export function CopilotPanel({
               <SparklesDuotone className="w-8 h-8 text-orange-400 dark:text-orange-400/60" />
             </div>
             <div>
-              <p className="text-neutral-600 dark:text-neutral-400 text-base font-semibold">Start exploring your codebase</p>
+              <p className="text-neutral-600 dark:text-neutral-400 text-base font-semibold">
+                {activeRepoLabel ? `Explore ${activeRepoLabel}` : 'Start exploring your codebase'}
+              </p>
               <p className="text-neutral-400 dark:text-neutral-500 text-sm mt-1">
-                Index a repository first, then ask anything about it
+                {dynamicPrompts.length > 0
+                  ? 'AST-synthesized questions tailored to your active repository'
+                  : 'Index a repository first, then ask anything about it'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2 max-w-lg justify-center">
-              {suggestedQueries.map((q, i) => (
+              {dynamicPrompts.map((p, i) => (
                 <button
                   key={i}
-                  onClick={() => handleSubmit(undefined, q)}
+                  onClick={() => handleSubmit(undefined, p.text)}
                   className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-full text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:border-orange-200 dark:hover:border-orange-500/30 hover:bg-orange-50 dark:hover:bg-orange-500/5 text-xs transition-all duration-200"
                 >
-                  {q}
+                  {p.text}
                 </button>
               ))}
             </div>
@@ -231,28 +242,40 @@ export function CopilotPanel({
                       : 'bg-white dark:bg-neutral-900/80 border border-neutral-100 dark:border-neutral-800/60 text-neutral-800 dark:text-neutral-200'
                   }`}
                 >
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                  {msg.role === 'user' ? (
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <MarkdownMessage content={msg.content} />
+                  )}
 
-                  {/* Dependency tree */}
+                  {/* Interactive Dependency Citations */}
                   {msg.dependencies && msg.dependencies.length > 0 && (
                     <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700/50">
                       <div className="flex items-center gap-1.5 mb-2">
                         <GitBranchDuotone className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400" />
                         <p className="text-xs text-orange-600 dark:text-orange-400 font-semibold">
                           Related code for{' '}
-                          <code className="font-mono bg-orange-50 dark:bg-orange-500/10 px-1 py-0.5 rounded">
+                          <button
+                            type="button"
+                            onClick={() => msg.target_entity && onInspectSymbol?.(msg.target_entity)}
+                            className="font-mono bg-orange-50 dark:bg-orange-500/10 px-1.5 py-0.5 rounded hover:underline"
+                          >
                             {msg.target_entity}
-                          </code>
+                          </button>
                         </p>
                       </div>
-                      <div className="space-y-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {msg.dependencies.map((dep, i) => (
-                          <div key={i} className="flex items-center gap-2 text-xs">
-                            <span className="text-orange-400 font-mono">→</span>
-                            <code className="text-neutral-600 dark:text-neutral-400 font-mono bg-neutral-50 dark:bg-neutral-800 px-1.5 py-0.5 rounded text-[11px]">
-                              {dep}
-                            </code>
-                          </div>
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => onInspectSymbol?.(dep)}
+                            title="Inspect in Dependency Explorer"
+                            className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300 font-mono bg-neutral-100 dark:bg-neutral-800 hover:bg-orange-500/10 hover:text-orange-600 dark:hover:text-orange-400 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/40 px-2 py-0.5 rounded-md text-[11px] transition-colors"
+                          >
+                            <span className="text-orange-500">→</span>
+                            {dep}
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -300,7 +323,11 @@ export function CopilotPanel({
       <div className="px-6 py-4 border-t border-neutral-200 dark:border-neutral-800/80 shrink-0 bg-white dark:bg-neutral-950">
         <div className="max-w-3xl mx-auto">
           <PlaceholdersAndVanishInput
-            placeholders={suggestedQueries}
+            placeholders={
+              dynamicPrompts.length > 0
+                ? dynamicPrompts.map((p) => p.text)
+                : ['Ask anything about your indexed repository...']
+            }
             onChange={(e) => setInput(e.target.value)}
             onSubmit={(e) => {
               void handleSubmit(e);
