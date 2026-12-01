@@ -31,6 +31,10 @@ interface DepNode {
 
 interface DependencyPanelProps {
   onActivity: (item: ActivityItem) => void;
+  activeRepoId?: string;
+  initialSymbol?: string | null;
+  onClearInitialSymbol?: () => void;
+  onSimulateRefactor?: (symbol: string) => void;
 }
 
 const DEFAULT_FALLBACK_SYMBOLS = [
@@ -45,7 +49,12 @@ const DEFAULT_FALLBACK_SYMBOLS = [
   'GET',
 ];
 
-export function DependencyPanel({ onActivity }: DependencyPanelProps) {
+export function DependencyPanel({
+  onActivity,
+  activeRepoId,
+  initialSymbol,
+  onClearInitialSymbol,
+}: DependencyPanelProps) {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<DepNode | null>(null);
   const [isLoading, setIsLoading] = useState(false);

@@ -20,7 +20,7 @@ import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DependencyPanel } from '@/components/dashboard/dependency-panel';
 import { RepoPanel } from '@/components/dashboard/repo-panel';
 import { type ActivityItem } from '@/components/dashboard/activity-feed';
-import { getHealth, registerAuthTokenGetter, type HealthInfo } from '@/lib/api';
+import { getHealth, listRepos, registerAuthTokenGetter, type ApiRepo, type HealthInfo } from '@/lib/api';
 import { ThemeToggle } from '@/components/motion/theme-toggle';
 import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { CommandPalette, type CommandItem } from '@/components/motion/command-palette';
@@ -39,8 +39,20 @@ export default function DashboardPage() {
   const [currentView, setCurrentView] = useState<NavView>('overview');
   const [backendOnline, setBackendOnline] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
-  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = window.localStorage.getItem('cortex:activity');
+      return saved ? (JSON.parse(saved) as ActivityItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [repos, setRepos] = useState<ApiRepo[]>([]);
+  const [activeRepoId, setActiveRepoId] = useState<string>('');
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
+  const [pendingSymbol, setPendingSymbol] = useState<string | null>(null);
+  const [pendingSimSymbol, setPendingSimSymbol] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
   const { getToken } = useAuth();
@@ -65,8 +77,25 @@ export default function DashboardPage() {
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    listRepos()
+      .then((list) => {
+        setRepos(list);
+        if (list.length > 0) {
+          setActiveRepoId((prev) => prev || list[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const addActivity = useCallback((item: ActivityItem) => {
-    setActivity((prev) => [item, ...prev].slice(0, 20));
+    setActivity((prev) => {
+      const next = [item, ...prev].slice(0, 20);
+      try {
+        window.localStorage.setItem('cortex:activity', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   }, []);
 
   const handleLaunchQuery = useCallback((query: string) => {
@@ -167,6 +196,23 @@ export default function DashboardPage() {
                 </button>
               </div>
             ))}
+            {repos.length > 0 && (
+              <div className="flex items-center gap-1 ml-2">
+                <span className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500">Repo:</span>
+                <select
+                  value={activeRepoId}
+                  onChange={(e) => setActiveRepoId(e.target.value)}
+                  aria-label="Active Repository"
+                  className="text-xs font-mono px-2 py-1 rounded-md bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                >
+                  {repos.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.owner}/{r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
 
@@ -237,6 +283,7 @@ export default function DashboardPage() {
                 activity={activity}
                 backendOnline={backendOnline}
                 health={health}
+                activeRepoId={activeRepoId || undefined}
               />
             )}
             {currentView === 'copilot' && (
@@ -244,10 +291,26 @@ export default function DashboardPage() {
                 onActivity={addActivity}
                 initialQuery={pendingQuery}
                 onClearInitialQuery={() => setPendingQuery(null)}
+                activeRepoId={activeRepoId || undefined}
+                initialSimSymbol={pendingSimSymbol}
+                onClearInitialSimSymbol={() => setPendingSimSymbol(null)}
+                onInspectSymbol={(sym) => {
+                  setPendingSymbol(sym);
+                  setCurrentView('dependencies');
+                }}
               />
             )}
             {currentView === 'dependencies' && (
-              <DependencyPanel onActivity={addActivity} />
+              <DependencyPanel
+                onActivity={addActivity}
+                activeRepoId={activeRepoId || undefined}
+                initialSymbol={pendingSymbol}
+                onClearInitialSymbol={() => setPendingSymbol(null)}
+                onSimulateRefactor={(sym) => {
+                  setPendingSimSymbol(sym);
+                  setCurrentView('copilot');
+                }}
+              />
             )}
             {currentView === 'repositories' && (
               <RepoPanel onActivity={addActivity} />

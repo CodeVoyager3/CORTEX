@@ -9,6 +9,7 @@ import { MetricCard } from '@/components/arc/metric-card/metric-card';
 import { OnboardingChecklist, type OnboardingStep } from '@/components/arc/onboarding-checklist/onboarding-checklist';
 import { ActivityFeed, type ActivityItem } from './activity-feed';
 import { getStats, type HealthInfo, type StatsInfo } from '@/lib/api';
+import { useRepoSuggestions } from '@/app/dashboard/hooks/useRepoSuggestions';
 
 type NavView = 'overview' | 'copilot' | 'dependencies' | 'repositories';
 
@@ -18,14 +19,8 @@ interface OverviewPanelProps {
   activity: ActivityItem[];
   backendOnline: boolean;
   health: HealthInfo | null;
+  activeRepoId?: string;
 }
-
-const quickQueries = [
-  'List the API routes and what each endpoint does',
-  'How are database models and connections structured?',
-  'Trace the main page components and layout hierarchy',
-  'Where is authentication or session handling implemented?',
-];
 
 export function OverviewPanel({
   onNavigate,
@@ -33,10 +28,12 @@ export function OverviewPanel({
   activity,
   backendOnline,
   health,
+  activeRepoId,
 }: OverviewPanelProps) {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [stats, setStats] = useState<StatsInfo | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { prompts, repository: activeRepoLabel } = useRepoSuggestions(activeRepoId);
 
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(new Date()), 60000);
@@ -145,7 +142,11 @@ export function OverviewPanel({
           <OnboardingChecklist
             title="Workspace Setup"
             doneTitle="Workspace Ready"
-            defaultCompleted={(stats?.totalRepos ?? 0) > 0 ? ['index-repo'] : []}
+            defaultCompleted={[
+              ...((stats?.totalRepos ?? 0) > 0 ? ['index-repo'] : []),
+              ...(activity.some((a) => a.type === 'dependency') ? ['explore-graph'] : []),
+              ...(activity.some((a) => a.type === 'chat') ? ['ask-copilot'] : []),
+            ]}
             steps={[
               {
                 id: 'index-repo',
@@ -157,7 +158,7 @@ export function OverviewPanel({
               {
                 id: 'explore-graph',
                 title: 'Inspect a symbol in Dependency Explorer',
-                description: 'Visualize outgoing function calls and resolved imports without hallucinations.',
+                description: 'Visualize incoming callers, outgoing calls, and resolved imports.',
                 actionLabel: 'Open Explorer',
                 onAction: () => onNavigate('dependencies'),
               },
@@ -177,21 +178,33 @@ export function OverviewPanel({
           {/* Quick queries + shortcuts */}
           <section className="xl:col-span-2 space-y-4">
             <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
-              Ask Copilot
+              {activeRepoLabel ? `Ask Copilot · ${activeRepoLabel}` : 'Ask Copilot'}
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {quickQueries.map((q) => (
+            {prompts.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {prompts.map((p) => (
+                  <button
+                    key={p.text}
+                    onClick={() => onSelectQuery(p.text)}
+                    className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-neutral-900/60 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-800 hover:border-orange-500/40 rounded-lg text-left text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white text-xs sm:text-sm transition-colors group"
+                  >
+                    <MessageSquareTextDuotone className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />
+                    <span className="truncate">{p.text}</span>
+                    <ArrowRightDuotone className="w-3.5 h-3.5 ml-auto opacity-0 group-hover:opacity-100 text-orange-500 transition-opacity flex-shrink-0" />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="px-4 py-3 rounded-lg border border-dashed border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500 dark:text-neutral-400 flex items-center justify-between gap-3">
+                <span>Index a repository to generate AST-grounded Copilot prompts.</span>
                 <button
-                  key={q}
-                  onClick={() => onSelectQuery(q)}
-                  className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-neutral-900/60 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-800 hover:border-orange-500/40 rounded-lg text-left text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white text-xs sm:text-sm transition-colors group"
+                  onClick={() => onNavigate('repositories')}
+                  className="text-orange-600 dark:text-orange-400 font-medium hover:underline shrink-0"
                 >
-                  <MessageSquareTextDuotone className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />
-                  <span className="truncate">{q}</span>
-                  <ArrowRightDuotone className="w-3.5 h-3.5 ml-auto opacity-0 group-hover:opacity-100 text-orange-500 transition-opacity flex-shrink-0" />
+                  Index Repository →
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
 
             {/* Feature shortcuts */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">

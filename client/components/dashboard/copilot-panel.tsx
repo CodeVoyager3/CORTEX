@@ -30,9 +30,20 @@ interface CopilotPanelProps {
   onActivity: (item: ActivityItem) => void;
   initialQuery?: string | null;
   onClearInitialQuery?: () => void;
+  activeRepoId?: string;
+  initialSimSymbol?: string | null;
+  onClearInitialSimSymbol?: () => void;
+  onInspectSymbol?: (symbol: string) => void;
 }
 
-export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: CopilotPanelProps) {
+export function CopilotPanel({
+  onActivity,
+  initialQuery,
+  onClearInitialQuery,
+  activeRepoId,
+  initialSimSymbol,
+  onClearInitialSimSymbol,
+}: CopilotPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [mode, setMode] = useState<'chat' | 'simulate'>('chat');

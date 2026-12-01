@@ -16,7 +16,7 @@ import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DependencyPanel } from '@/components/dashboard/dependency-panel';
 import { RepoPanel } from '@/components/dashboard/repo-panel';
 import { type ActivityItem } from '@/components/dashboard/activity-feed';
-import { getHealth, type HealthInfo } from '@/lib/api';
+import { getHealth, listRepos, type ApiRepo, type HealthInfo } from '@/lib/api';
 import { ThemeToggle } from '@/components/motion/theme-toggle';
 import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';
@@ -35,7 +35,11 @@ export default function SandboxPage() {
   const [backendOnline, setBackendOnline] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [repos, setRepos] = useState<ApiRepo[]>([]);
+  const [activeRepoId, setActiveRepoId] = useState<string>('');
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
+  const [pendingSymbol, setPendingSymbol] = useState<string | null>(null);
+  const [pendingSimSymbol, setPendingSimSymbol] = useState<string | null>(null);
 
   useEffect(() => {
     const check = async () => {
@@ -51,6 +55,24 @@ export default function SandboxPage() {
     check();
     const id = setInterval(check, 30000);
     return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    listRepos()
+      .then((list) => {
+        setRepos(list);
+        if (list.length > 0) {
+          const requested =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('repo')
+              : null;
+          const match = requested
+            ? list.find((r) => `${r.owner}/${r.name}`.toLowerCase() === requested.toLowerCase())
+            : undefined;
+          setActiveRepoId((prev) => prev || match?.id || list[0].id);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const addActivity = useCallback((item: ActivityItem) => {
@@ -92,6 +114,23 @@ export default function SandboxPage() {
             <span className="text-xs px-2 py-1 rounded-md text-neutral-800 dark:text-neutral-200 font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
               {viewLabels[currentView]}
             </span>
+            {repos.length > 0 && (
+              <div className="flex items-center gap-1 ml-2">
+                <span className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500">Repo:</span>
+                <select
+                  value={activeRepoId}
+                  onChange={(e) => setActiveRepoId(e.target.value)}
+                  aria-label="Active Demo Repository"
+                  className="text-xs font-mono px-2 py-1 rounded-md bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                >
+                  {repos.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.owner}/{r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
 
@@ -140,6 +179,7 @@ export default function SandboxPage() {
               activity={activity}
               backendOnline={backendOnline}
               health={health}
+              activeRepoId={activeRepoId || undefined}
             />
           )}
           {currentView === 'copilot' && (
@@ -147,10 +187,26 @@ export default function SandboxPage() {
               initialQuery={pendingQuery}
               onClearInitialQuery={() => setPendingQuery(null)}
               onActivity={addActivity}
+              activeRepoId={activeRepoId || undefined}
+              initialSimSymbol={pendingSimSymbol}
+              onClearInitialSimSymbol={() => setPendingSimSymbol(null)}
+              onInspectSymbol={(sym) => {
+                setPendingSymbol(sym);
+                setCurrentView('dependencies');
+              }}
             />
           )}
           {currentView === 'dependencies' && (
-            <DependencyPanel onActivity={addActivity} />
+            <DependencyPanel
+              onActivity={addActivity}
+              activeRepoId={activeRepoId || undefined}
+              initialSymbol={pendingSymbol}
+              onClearInitialSymbol={() => setPendingSymbol(null)}
+              onSimulateRefactor={(sym) => {
+                setPendingSimSymbol(sym);
+                setCurrentView('copilot');
+              }}
+            />
           )}
           {currentView === 'repositories' && (
             <RepoPanel onActivity={addActivity} />
