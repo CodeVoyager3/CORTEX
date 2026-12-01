@@ -35,6 +35,8 @@ interface CopilotPanelProps {
 export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: CopilotPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
+  const [mode, setMode] = useState<'chat' | 'simulate'>('chat');
+  const [simSymbol, setSimSymbol] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -63,7 +65,12 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
     onActivity({ id: userMsg.id, query, type: 'chat', time: 'just now' });
 
     try {
-      const data = await chatApi(query);
+      const data = await chatApi(
+        query,
+        mode === 'simulate' && simSymbol.trim()
+          ? { mode: 'simulate', symbol: simSymbol.trim() }
+          : undefined,
+      );
       const botMsg: Message = {
         id: crypto.randomUUID(),
         role: 'bot',
@@ -106,6 +113,30 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMode('chat')}
+              className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                mode === 'chat'
+                  ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-xs'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              GraphRAG Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('simulate')}
+              className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                mode === 'simulate'
+                  ? 'bg-orange-500 text-white shadow-xs'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              What-If Simulator
+            </button>
+          </div>
           {messages.length > 0 && (
             <button
               onClick={() => setMessages([])}
@@ -115,12 +146,27 @@ export function CopilotPanel({ onActivity, initialQuery, onClearInitialQuery }: 
               Clear
             </button>
           )}
-          <div className="flex items-center gap-1.5 text-xs text-neutral-400 dark:text-neutral-500 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900">
-            <GitBranchDuotone className="w-3.5 h-3.5" />
-            GraphRAG
-          </div>
         </div>
       </div>
+
+      {mode === 'simulate' && (
+        <div className="px-7 py-2.5 border-b border-orange-500/20 bg-orange-500/5 flex flex-wrap items-center gap-3 shrink-0">
+          <span className="text-xs font-medium text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
+            <GitBranchDuotone className="w-3.5 h-3.5" />
+            Target Symbol:
+          </span>
+          <input
+            type="text"
+            value={simSymbol}
+            onChange={(e) => setSimSymbol(e.target.value)}
+            placeholder="e.g. verifyGitHubSignature or analyzeBlastRadius"
+            className="flex-1 min-w-[220px] max-w-sm h-7 px-2.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-mono text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-orange-500"
+          />
+          <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+            Runs 3-hop SQL blast radius first, then generates a migration checklist.
+          </span>
+        </div>
+      )}
 
       {/* Chat area */}
       <div className="flex-1 overflow-y-auto scrollbar-hide px-6 py-5 space-y-4 bg-neutral-50/50 dark:bg-neutral-950">

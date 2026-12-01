@@ -204,8 +204,14 @@ export const triggerReview = (owner: string, repo: string, prNumber: number) =>
     body: JSON.stringify({ owner, repo, prNumber }),
   });
 
-export const chat = (question: string) =>
-  request<ChatResponse>('/api/chat', { method: 'POST', body: JSON.stringify({ question }) });
+export const chat = (
+  question: string,
+  options?: { mode?: 'chat' | 'simulate'; symbol?: string },
+) =>
+  request<ChatResponse>('/api/chat', {
+    method: 'POST',
+    body: JSON.stringify({ question, ...options }),
+  });
 
 export interface SymbolSummary {
   name: string;

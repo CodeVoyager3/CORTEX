@@ -37,6 +37,8 @@ function collectDependencies(top: ContextSnippet): string[] {
 export async function chat(req: Request, res: Response): Promise<void> {
   try {
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    const mode = req.body?.mode === 'simulate' ? 'simulate' : 'chat';
+    const targetSymbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim() : '';
     const repoId =
       typeof req.body?.repoId === 'string' && req.body.repoId ? req.body.repoId : undefined;
 
@@ -58,6 +60,44 @@ export async function chat(req: Request, res: Response): Promise<void> {
 
     if (repos.length === 0) {
       res.status(400).json({ error: 'No repositories indexed yet. Index a repository first.' });
+      return;
+    }
+
+    if (mode === 'simulate' && targetSymbol) {
+      const { blastRadiusService } = await import('../../worker-service/services/blastRadius.service');
+      const repoIds = repos.map((r) => r.id);
+      const targetChunks = await prisma.codeChunk.findMany({
+        where: { repositoryId: { in: repoIds }, symbolName: targetSymbol },
+        select: { id: true, repositoryId: true, filePath: true, symbolName: true, startLine: true, endLine: true, content: true },
+        take: 5,
+      });
+
+      const blastNotes: string[] = [];
+      for (const tc of targetChunks) {
+        const impacts = await blastRadiusService.calculateBlastRadius(
+          tc.repositoryId,
+          [tc.filePath],
+          [tc.symbolName],
+        );
+        blastNotes.push(
+          `Target Symbol: ${tc.symbolName} (${tc.filePath}:${tc.startLine}-${tc.endLine})\n${tc.content}\n\nDownstream Blast Radius (${impacts.length} impacted symbols across up to 3 hops):\n` +
+            (impacts.length > 0
+              ? impacts.map((i) => `- [Hop ${i.hopDepth}] ${i.filePath} :: ${i.symbolName} (${i.reason})`).join('\n')
+              : '- No downstream callers or importers found in index.'),
+        );
+      }
+
+      const simContext =
+        blastNotes.length > 0
+          ? blastNotes.join('\n\n---\n\n')
+          : `No indexed symbol named "${targetSymbol}" was found.`;
+
+      const simPrompt = `What-If Refactor Simulation for symbol "${targetSymbol}".\nUser scenario: ${question}\nProduce a concrete, file-by-file migration checklist grounded strictly in the downstream callers and AST context below.`;
+      const answer = await runChat(buildChatPrompt(simPrompt, simContext));
+      res.json({
+        answer,
+        target_entity: targetSymbol,
+      });
       return;
     }
 
