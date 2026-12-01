@@ -5,7 +5,7 @@ import { apiRouter } from './app/api-service/routes';
 import { optionalClerkMiddleware } from './app/api-service/middleware/auth';
 import { webhookRouter } from './app/webhook-service/routes/webhook';
 
-// Boot background BullMQ workers in the same process
+// Boot background pg-boss workers in the same process
 import './app/worker-service/workers/rag.worker';
 import './app/worker-service/workers/review.worker';
 
@@ -56,5 +56,5 @@ app.listen(port, () => {
   console.log(`[CORTEX Server] Listening on port ${port}`);
   console.log(`  - REST API available at: http://localhost:${port}/api`);
   console.log(`  - Webhook receiver at:   http://localhost:${port}/webhook`);
-  console.log(`  - BullMQ Background Workers active (RAG & Review)`);
+  console.log(`  - pg-boss Background Workers active (PostgreSQL SKIP LOCKED)`);
 });

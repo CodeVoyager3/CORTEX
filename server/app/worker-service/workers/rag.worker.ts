@@ -1,14 +1,11 @@
-import { Worker, type Job } from 'bullmq';
 import type { Octokit } from '@octokit/rest';
 import AdmZip from 'adm-zip';
-import { QUEUE_NAMES, createRedisConnection, type RagJobData } from '../../../package/queue';
+import { QUEUE_NAMES, initQueues, type RagJobData } from '../../../package/queue';
 import { getOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { prisma, upsertRepository } from '../../../package/db/prisma';
 import { ragService, type ChangedFile, type RepoFile } from '../services/rag.service';
-
-const connection = createRedisConnection(true);
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.cpp', '.cc', '.cxx']);
 const SKIP_DIRS = new Set([
@@ -229,35 +226,40 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
   console.log(`[RAG Worker] Successfully indexed push for ${owner}/${repoName}`);
 }
 
-export const ragWorker = new Worker<RagJobData>(
-  QUEUE_NAMES.rag,
-  async (job: Job<RagJobData>) => {
-    console.log(`[RAG Worker] Picked up job #${job.id}: ${job.name}`);
+async function processRagJob(data: RagJobData): Promise<void> {
+  switch (data.kind) {
+    case 'install':
+      await handleInstall(data);
+      return;
+    case 'manual':
+      await handleManual(data);
+      return;
+    case 'push':
+      await handlePush(data);
+      return;
+    default: {
+      const unhandled: never = data;
+      throw new Error(`[RAG Worker] Unknown job kind: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
 
-    switch (job.data.kind) {
-      case 'install':
-        await handleInstall(job.data);
-        return;
-      case 'manual':
-        await handleManual(job.data);
-        return;
-      case 'push':
-        await handlePush(job.data);
-        return;
-      default: {
-        // Exhaustiveness guard - a new RagJobData variant added without handling.
-        const unhandled: never = job.data;
-        throw new Error(`[RAG Worker] Unknown job kind: ${JSON.stringify(unhandled)}`);
+export async function startRagWorker(): Promise<void> {
+  const boss = await initQueues();
+  await boss.work<RagJobData>(QUEUE_NAMES.rag, async (jobs) => {
+    for (const job of jobs) {
+      console.log(`[RAG Worker] Picked up job #${job.id} (${job.data.kind})`);
+      try {
+        await processRagJob(job.data);
+        console.log(`[RAG Worker] Job #${job.id} completed successfully`);
+      } catch (err) {
+        console.error(`[RAG Worker] Job #${job.id} failed: ${(err as Error).message}`);
+        throw err;
       }
     }
-  },
-  { connection },
-);
+  });
+}
 
-ragWorker.on('completed', (job) => {
-  console.log(`[RAG Worker] Job #${job.id} completed successfully`);
-});
-
-ragWorker.on('failed', (job, err) => {
-  console.error(`[RAG Worker] Job #${job?.id} failed: ${err.message}`);
+void startRagWorker().catch((err) => {
+  console.error('[RAG Worker] Failed to start:', err);
 });

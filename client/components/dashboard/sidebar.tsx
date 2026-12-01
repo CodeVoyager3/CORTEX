@@ -32,7 +32,7 @@ export function Sidebar({ currentView, onNavigate, health }: SidebarProps) {
     { label: 'Database (Prisma)', ok: Boolean(health?.database) },
     { label: 'Pinecone Vector', ok: Boolean(health?.pineconeConfigured) },
     {
-      label: queueBusy > 0 ? `Queue (${queueBusy} active)` : 'Redis Queue',
+      label: queueBusy > 0 ? `Queue (${queueBusy} active)` : 'Postgres Queue',
       ok: Boolean(health?.redis),
     },
   ];

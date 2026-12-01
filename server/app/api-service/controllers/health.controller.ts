@@ -1,12 +1,8 @@
 import type { Request, Response } from 'express';
-import type { Queue } from 'bullmq';
 import { prisma } from '../../../package/db/prisma';
 import { env, githubAppConfigured } from '../../../package/config/env';
-import { createRedisConnection } from '../../../package/queue';
+import type { QueueCounts } from '../../../package/queue';
 import { ragQueue, reviewQueue } from '../queues';
-
-// Dedicated client for health probes (queue producers own their own connections).
-const redis = createRedisConnection(false);
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -24,34 +20,9 @@ async function checkDatabase(): Promise<boolean> {
   }
 }
 
-async function checkRedis(): Promise<boolean> {
+async function safeQueueCounts(queue: typeof ragQueue | typeof reviewQueue): Promise<QueueCounts | null> {
   try {
-    const pong = await withTimeout(redis.ping(), 3000);
-    return pong === 'PONG';
-  } catch {
-    return false;
-  }
-}
-
-interface QueueCounts {
-  waiting: number;
-  active: number;
-  completed: number;
-  failed: number;
-}
-
-async function getQueueCounts(queue: Queue): Promise<QueueCounts | null> {
-  try {
-    const counts = await withTimeout(
-      queue.getJobCounts('waiting', 'active', 'completed', 'failed'),
-      3000,
-    );
-    return {
-      waiting: counts.waiting ?? 0,
-      active: counts.active ?? 0,
-      completed: counts.completed ?? 0,
-      failed: counts.failed ?? 0,
-    };
+    return await withTimeout(queue.getCounts(), 3000);
   } catch {
     return null;
   }
@@ -63,18 +34,22 @@ async function getQueueCounts(queue: Queue): Promise<QueueCounts | null> {
  * so the UI can render precise online/offline states.
  */
 export async function getHealth(_req: Request, res: Response): Promise<void> {
-  const [database, redisOk] = await Promise.all([checkDatabase(), checkRedis()]);
+  const database = await checkDatabase();
 
   let queues: { rag: QueueCounts | null; review: QueueCounts | null } | null = null;
-  if (redisOk) {
-    const [rag, review] = await Promise.all([getQueueCounts(ragQueue), getQueueCounts(reviewQueue)]);
+  if (database) {
+    const [rag, review] = await Promise.all([
+      safeQueueCounts(ragQueue),
+      safeQueueCounts(reviewQueue),
+    ]);
     queues = { rag, review };
   }
 
   res.json({
-    ok: database && redisOk,
+    ok: database,
     database,
-    redis: redisOk,
+    redis: database,
+    queueBackend: 'pg-boss',
     pineconeConfigured: Boolean(env.pineconeApiKey),
     groqConfigured: Boolean(env.groqApiKey),
     githubConfigured: Boolean(env.githubToken) || githubAppConfigured,

@@ -1,14 +1,11 @@
-import Redis from 'ioredis';
-import { env } from '../config/env';
+import { PgBoss, type JobWithMetadata } from 'pg-boss';
+import { assertPresent, env } from '../config/env';
 
 /**
- * Shared queue contract.
+ * Shared queue contract backed by PostgreSQL (`pg-boss` / `SKIP LOCKED`).
  *
- * The webhook-service and API-service (producers) and worker-service (consumer)
- * run in separate processes but must agree on queue names and job payload shapes.
- * Defining both here keeps that contract in one place and makes the jobs
- * type-safe end to end, instead of passing raw GitHub webhook bodies through the
- * queue and re-parsing (and re-validating) them inside each worker.
+ * Replaces BullMQ + Redis so all background job state lives inside the
+ * existing PostgreSQL database with zero idle Redis polling commands.
  */
 
 export const QUEUE_NAMES = {
@@ -16,25 +13,46 @@ export const QUEUE_NAMES = {
   review: 'review-queue',
 } as const;
 
-export const DEFAULT_QUEUE_JOB_OPTIONS = {
-  attempts: 3,
-  backoff: {
-    type: 'exponential' as const,
-    delay: 2000,
-  },
-  removeOnComplete: { count: 100 },
-  removeOnFail: { count: 200 },
-};
+export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
-/**
- * Creates a Redis connection for BullMQ.
- * Workers MUST use `maxRetriesPerRequest: null` (BullMQ blocking connections);
- * producers (Queue) do not.
- */
-export function createRedisConnection(forWorker: boolean): Redis {
-  return forWorker
-    ? new Redis(env.redisUrl, { maxRetriesPerRequest: null })
-    : new Redis(env.redisUrl);
+const DEFAULT_QUEUE_POLICY = {
+  retryLimit: 3,
+  retryDelay: 2,
+  retryBackoff: true,
+  deleteAfterSeconds: 3 * 24 * 3600,
+} as const;
+
+let bossInstance: PgBoss | null = null;
+let initPromise: Promise<PgBoss> | null = null;
+
+export function getBoss(): PgBoss {
+  if (!bossInstance) {
+    bossInstance = new PgBoss({
+      connectionString: assertPresent(env.databaseUrl, 'DATABASE_URL'),
+      schema: 'pgboss',
+    });
+    bossInstance.on('error', (err) => {
+      console.error('[pg-boss] Error:', err);
+    });
+  }
+  return bossInstance;
+}
+
+/** Starts pg-boss once and ensures both CORTEX queues exist. */
+export async function initQueues(): Promise<PgBoss> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      const boss = getBoss();
+      await boss.start();
+      await boss.createQueue(QUEUE_NAMES.rag, DEFAULT_QUEUE_POLICY);
+      await boss.createQueue(QUEUE_NAMES.review, DEFAULT_QUEUE_POLICY);
+      return boss;
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 }
 
 /** A file changed in a push, normalized from the GitHub commit list. */
@@ -43,14 +61,6 @@ export interface ChangedFileRef {
   status: 'added' | 'modified' | 'removed';
 }
 
-/**
- * RAG queue jobs. Discriminated on `kind`:
- *  - `install`: a GitHub App was (re)installed -> full index of the repo.
- *  - `manual`:  a full index requested from the dashboard (re-index button).
- *  - `push`:    a push event -> worker decides full vs incremental from lastIndexedSha.
- * `installationId` is present when the repo is linked to a GitHub App installation
- * and is used to mint an installation-scoped Octokit; absent -> PAT fallback.
- */
 export type RagJobData =
   | { kind: 'install'; installationId?: number; owner: string; repo: string }
   | { kind: 'manual'; installationId?: number; owner: string; repo: string }
@@ -63,10 +73,100 @@ export type RagJobData =
       changedFiles: ChangedFileRef[];
     };
 
-/** Review queue jobs (one per reviewable pull_request event or dashboard trigger). */
 export interface ReviewJobData {
   installationId?: number;
   owner: string;
   repo: string;
   prNumber: number;
+}
+
+export interface EnqueueOptions {
+  jobId?: string;
+  singletonKey?: string;
+}
+
+export interface QueueCounts {
+  waiting: number;
+  active: number;
+  completed: number;
+  failed: number;
+}
+
+export interface NormalizedJobInfo<T = unknown> {
+  id: string;
+  name: string;
+  data: T;
+  state: 'waiting' | 'active' | 'completed' | 'failed';
+  failedReason: string | null;
+  returnValue: unknown;
+}
+
+function mapPgBossState(state: JobWithMetadata['state']): NormalizedJobInfo['state'] {
+  switch (state) {
+    case 'active':
+      return 'active';
+    case 'completed':
+      return 'completed';
+    case 'failed':
+    case 'cancelled':
+      return 'failed';
+    case 'created':
+    case 'retry':
+    default:
+      return 'waiting';
+  }
+}
+
+export function createQueueClient<T extends object>(queueName: QueueName) {
+  return {
+    name: queueName,
+
+    async add(
+      _jobName: string,
+      data: T,
+      options?: EnqueueOptions,
+    ): Promise<{ id: string }> {
+      const boss = await initQueues();
+      const singletonKey = options?.singletonKey ?? options?.jobId;
+      const id = await boss.send(
+        queueName,
+        data,
+        singletonKey ? { singletonKey } : undefined,
+      );
+      if (!id) {
+        throw new Error(`Failed to enqueue job on ${queueName} (singleton deduplicated or queue stopped)`);
+      }
+      return { id };
+    },
+
+    async getJob(id: string): Promise<NormalizedJobInfo<T> | null> {
+      const boss = await initQueues();
+      const job = await boss.getJobById<T>(queueName, id);
+      if (!job) return null;
+      return {
+        id: job.id,
+        name: job.name,
+        data: job.data,
+        state: mapPgBossState(job.state),
+        failedReason:
+          job.state === 'failed' && job.output
+            ? JSON.stringify(job.output)
+            : null,
+        returnValue: job.state === 'completed' ? job.output ?? null : null,
+      };
+    },
+
+    async getCounts(): Promise<QueueCounts> {
+      const boss = await initQueues();
+      const stats = await boss.getQueue(queueName);
+      if (!stats) {
+        return { waiting: 0, active: 0, completed: 0, failed: 0 };
+      }
+      const waiting = (stats.queuedCount ?? 0) + (stats.deferredCount ?? 0);
+      const active = stats.activeCount ?? 0;
+      const failed = stats.failedCount ?? 0;
+      const completed = Math.max(0, (stats.totalCount ?? 0) - waiting - active - failed);
+      return { waiting, active, completed, failed };
+    },
+  };
 }
