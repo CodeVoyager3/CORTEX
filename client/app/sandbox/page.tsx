@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   GitBranchDuotone,
   ChevronRightDuotone,
@@ -104,9 +105,13 @@ export default function SandboxPage() {
       <header className="h-13 border-b border-neutral-200 dark:border-neutral-800/80 px-5 flex items-center justify-between shrink-0 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-sm">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-7 h-7 rounded-md bg-orange-500 flex items-center justify-center shadow-sm shadow-orange-500/20">
-              <GitBranchDuotone className="w-3.5 h-3.5 text-white" />
-            </div>
+            <Image
+              src="/logo.png"
+              alt="CORTEX logo"
+              width={28}
+              height={28}
+              className="w-7 h-7 rounded-md object-contain"
+            />
             <span className="font-semibold text-sm tracking-tight">CORTEX</span>
           </Link>
           <div className="hidden sm:flex items-center gap-1 ml-1">

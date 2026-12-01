@@ -1,6 +1,7 @@
 import { SignIn } from "@clerk/nextjs";
 import { ArrowLeftDuotone, GitBranchDuotone } from "@/components/ui/rune-icons";
 import Link from "next/link";
+import Image from "next/image";
 
 export default function LoginPage() {
   return (
@@ -25,9 +26,13 @@ export default function LoginPage() {
 
       {/* Logo */}
       <div className="relative z-10 mb-8 flex flex-col items-center">
-        <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center mb-3">
-          <GitBranchDuotone className="h-5 w-5 text-white" />
-        </div>
+        <Image
+          src="/logo.png"
+          alt="CORTEX logo"
+          width={40}
+          height={40}
+          className="w-10 h-10 rounded-lg object-contain mb-3"
+        />
         <span className="text-white text-xl font-bold tracking-tight font-mono">CORTEX</span>
         <span className="text-neutral-400 text-xs mt-1">Sign in to your workspace</span>
       </div>

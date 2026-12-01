@@ -13,7 +13,7 @@ const stackItems = [
     'Tree-sitter',
     'PostgreSQL',
     'Pinecone',
-    'BullMQ',
+    'pg-boss',
 ]
 
 export default function HeroSection() {
@@ -21,14 +21,31 @@ export default function HeroSection() {
         <>
             <HeroHeader />
             <main className="overflow-hidden">
-                <section className="relative flex min-h-dvh flex-col justify-center pt-20 pb-6 md:pt-24 md:pb-8">
-                    <div className="mx-auto w-full max-w-7xl px-6">
+                <section className="relative flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-6 md:pt-24 md:pb-8">
+                    <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
+                        <Image
+                            src="/background.jpg"
+                            alt=""
+                            fill
+                            priority
+                            className="object-cover object-center opacity-35 dark:opacity-45"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-b from-background/75 via-background/50 to-background" />
+                        <div
+                            className="absolute inset-0"
+                            style={{
+                                background:
+                                    'radial-gradient(ellipse 65% 48% at 50% 34%, color-mix(in oklab, var(--background) 84%, transparent) 0%, transparent 100%)',
+                            }}
+                        />
+                    </div>
+                    <div className="relative z-10 mx-auto w-full max-w-7xl px-6">
                         <div className="text-center sm:mx-auto">
                             <Link
                                 href="#features"
-                                className="group mx-auto flex w-fit items-center gap-3 rounded-full border border-border/60 bg-foreground/5 p-1 pl-4 transition-colors duration-300 hover:border-border">
-                                <span className="text-xs font-medium text-orange-600 dark:text-orange-400 sm:text-sm">AST-Aware</span>
-                                <span className="text-muted-foreground text-xs sm:text-sm">GraphRAG &amp; PR Blast-Radius Review</span>
+                                className="group mx-auto flex w-fit items-center gap-3 rounded-full border border-border/80 bg-background/80 p-1 pl-4 shadow-sm backdrop-blur-md transition-colors duration-300 hover:border-border hover:bg-background/95">
+                                <span className="text-xs font-semibold text-orange-600 dark:text-orange-400 sm:text-sm">AST-Aware</span>
+                                <span className="text-foreground/85 text-xs sm:text-sm">GraphRAG &amp; PR Blast-Radius Review</span>
 
                                 <div className="size-6 overflow-hidden rounded-full duration-500">
                                     <div className="flex w-12 -translate-x-1/2 duration-500 ease-in-out group-hover:translate-x-0">
@@ -42,10 +59,10 @@ export default function HeroSection() {
                                 </div>
                             </Link>
 
-                            <h1 className="mx-auto mt-5 max-w-4xl text-balance text-4xl font-medium tracking-tight sm:text-5xl lg:text-6xl">
+                            <h1 className="mx-auto mt-5 max-w-4xl text-balance text-4xl font-medium tracking-tight drop-shadow-sm sm:text-5xl lg:text-6xl">
                                 Ship safer changes with your AST call graph
                             </h1>
-                            <p className="text-muted-foreground mx-auto mt-3 max-w-2xl text-balance text-sm sm:text-base md:text-lg">
+                            <p className="text-foreground/85 mx-auto mt-3 max-w-2xl text-balance text-sm font-normal drop-shadow-sm sm:text-base md:text-lg">
                                 Trace symbol dependencies across TypeScript, JavaScript, Python, and C++. Query architecture in plain English and catch breaking PR blast radius before merge.
                             </p>
 
@@ -61,7 +78,8 @@ export default function HeroSection() {
                                 <Button
                                     key={2}
                                     asChild
-                                    variant="ghost">
+                                    variant="outline"
+                                    className="bg-background/75 backdrop-blur-md hover:bg-background/95">
                                     <Link href="/sandbox">
                                         <span className="text-nowrap">Try Live Sandbox</span>
                                     </Link>

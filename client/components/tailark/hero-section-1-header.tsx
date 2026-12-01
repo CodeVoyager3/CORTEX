@@ -38,7 +38,7 @@ export const HeroHeader = () => {
         <header>
             <nav
                 data-state={menuState && 'active'}
-                className="bg-background fixed top-0 z-20 w-full border-b max-lg:data-[state=active]:bottom-0"
+                className="bg-background/60 backdrop-blur-xl fixed top-0 z-20 w-full max-lg:data-[state=active]:bottom-0"
             >
                 <div className="mx-auto max-w-7xl px-6">
                     <div className="relative flex flex-wrap items-center justify-between py-4 max-lg:gap-6">

@@ -14,6 +14,7 @@ import {
   SquareArrowOutUpRightDuotone,
 } from '@/components/ui/rune-icons';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { OverviewPanel } from '@/components/dashboard/overview-panel';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
@@ -172,9 +173,13 @@ export default function DashboardPage() {
       <header className="w-full bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800/80 px-5 h-14 flex items-center justify-between shrink-0 z-30">
         <div className="flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2 group">
-            <div className="w-7 h-7 rounded-md bg-orange-500 flex items-center justify-center">
-              <GitBranchDuotone className="w-4 h-4 text-white" />
-            </div>
+            <Image
+              src="/logo.png"
+              alt="CORTEX logo"
+              width={28}
+              height={28}
+              className="w-7 h-7 rounded-md object-contain"
+            />
             <span className="text-neutral-900 dark:text-neutral-100 font-bold text-sm tracking-tight font-mono hidden sm:block">
               CORTEX
             </span>

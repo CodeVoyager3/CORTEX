@@ -20,6 +20,11 @@ export const metadata: Metadata = {
   description:
     "CORTEX uses Multimodal GraphRAG to give your engineering team superpowers — query, explore, and understand any codebase with natural language.",
   keywords: ["engineering", "AI", "GraphRAG", "codebase", "intelligence", "copilot"],
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
   openGraph: {
     title: "CORTEX — Engineering Intelligence Hub",
     description:
