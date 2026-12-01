@@ -17,22 +17,18 @@ apiRouter.use(apiRateLimiter);
 apiRouter.get('/health', getHealth);
 apiRouter.get('/install-url', getInstall);
 
-// Protected API endpoints
-apiRouter.get('/stats', requireApiAuth, getStats);
+// Read-only + Public Demo Sandbox endpoints (tenant-scoped when signed in, demo-only when anonymous)
+apiRouter.get('/stats', getStats);
+apiRouter.get('/repos', listRepos);
+apiRouter.get('/repos/:id', getRepo);
+apiRouter.get('/reviews', listReviews);
+apiRouter.get('/reviews/:id', getReview);
+apiRouter.post('/chat', chat);
+apiRouter.get('/dependencies/symbols', listSymbols);
+apiRouter.get('/dependencies', getDependencies);
 
-// Repositories: list / dashboard-triggered indexing / detail / delete
-apiRouter.get('/repos', requireApiAuth, listRepos);
+// Mutating / private endpoints (require authenticated Clerk session when configured)
 apiRouter.post('/repos/index', requireApiAuth, indexRepo);
-apiRouter.get('/repos/:id', requireApiAuth, getRepo);
 apiRouter.delete('/repos/:id', requireApiAuth, deleteRepo);
-
-// PR reviews: history / detail / dashboard-triggered review
-apiRouter.get('/reviews', requireApiAuth, listReviews);
 apiRouter.post('/reviews', requireApiAuth, createReview);
-apiRouter.get('/reviews/:id', requireApiAuth, getReview);
-
-// Background job status (rag | review), codebase chat, dependency lookup
 apiRouter.get('/jobs/:queue/:id', requireApiAuth, getJob);
-apiRouter.post('/chat', requireApiAuth, chat);
-apiRouter.get('/dependencies/symbols', requireApiAuth, listSymbols);
-apiRouter.get('/dependencies', requireApiAuth, getDependencies);

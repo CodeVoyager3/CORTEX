@@ -62,8 +62,8 @@ export default function HeroSection() {
                                     key={2}
                                     asChild
                                     variant="ghost">
-                                    <Link href="#features">
-                                        <span className="text-nowrap">See how it works</span>
+                                    <Link href="/sandbox">
+                                        <span className="text-nowrap">Try Live Sandbox</span>
                                     </Link>
                                 </Button>
                             </div>

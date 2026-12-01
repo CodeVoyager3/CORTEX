@@ -1,18 +1,31 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { reviewQueue } from '../queues';
+import { buildRepoAccessWhere } from '../middleware/auth';
 
 /** GET /api/reviews - all PR reviews, optionally filtered by ?repoId=. */
 export async function listReviews(req: Request, res: Response): Promise<void> {
   const { repoId } = req.query;
   try {
-    const where = repoId ? { repositoryId: String(repoId) } : undefined;
-
-    const reviews = await prisma.pRReview.findMany({
-      ...(where ? { where } : {}),
-      include: { _count: { select: { issues: true } } },
-      orderBy: { createdAt: 'desc' },
+    const accessibleRepos = await prisma.repository.findMany({
+      where: {
+        AND: [
+          buildRepoAccessWhere(req),
+          ...(repoId ? [{ id: String(repoId) }] : []),
+        ],
+      },
+      select: { id: true },
     });
+    const repoIds = accessibleRepos.map((r) => r.id);
+
+    const reviews =
+      repoIds.length > 0
+        ? await prisma.pRReview.findMany({
+            where: { repositoryId: { in: repoIds } },
+            include: { _count: { select: { issues: true } } },
+            orderBy: { createdAt: 'desc' },
+          })
+        : [];
     res.json(reviews);
   } catch (error) {
     console.error('[api] Error fetching PR reviews:', error);

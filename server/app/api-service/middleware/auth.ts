@@ -3,7 +3,7 @@ import { clerkMiddleware, getAuth } from '@clerk/express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../../../package/config/env';
 
-const clerkEnabled = Boolean(env.clerkSecretKey && env.clerkPublishableKey);
+export const clerkEnabled = Boolean(env.clerkSecretKey && env.clerkPublishableKey);
 
 if (!clerkEnabled) {
   console.warn(
@@ -16,15 +16,38 @@ export const optionalClerkMiddleware = clerkEnabled
   ? clerkMiddleware()
   : (_req: Request, _res: Response, next: NextFunction) => next();
 
-/** Enforces an authenticated Clerk session on protected API routes when Clerk is configured. */
+/** Returns the authenticated Clerk userId if present, or null for anonymous visitors. */
+export function getRequestUserId(req: Request): string | null {
+  if (!clerkEnabled) return null;
+  return getAuth(req)?.userId ?? null;
+}
+
+/**
+ * Prisma `where` filter scoping `Repository` records to the caller:
+ * - Authenticated users see their own repos, legacy unowned repos, and public demo repos.
+ * - Anonymous visitors (when Clerk is enabled) only see `isPublicDemo: true` repos.
+ * - Local permissive mode (Clerk keys unset) sees all repos.
+ */
+export function buildRepoAccessWhere(req: Request): Record<string, unknown> {
+  if (!clerkEnabled) return {};
+  const userId = getRequestUserId(req);
+  if (userId) {
+    return {
+      OR: [{ ownerId: userId }, { ownerId: null }, { isPublicDemo: true }],
+    };
+  }
+  return { isPublicDemo: true };
+}
+
+/** Enforces an authenticated Clerk session on mutating API routes when Clerk is configured. */
 export function requireApiAuth(req: Request, res: Response, next: NextFunction): void {
   if (!clerkEnabled) {
     next();
     return;
   }
 
-  const auth = getAuth(req);
-  if (!auth?.userId) {
+  const userId = getRequestUserId(req);
+  if (!userId) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }

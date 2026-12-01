@@ -3,6 +3,7 @@ import { prisma, upsertRepository, upsertInstallation } from '../../../package/d
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { ragQueue } from '../queues';
+import { buildRepoAccessWhere, getRequestUserId } from '../middleware/auth';
 
 /**
  * Parses user input from the dashboard index form.
@@ -32,18 +33,23 @@ export function parseGithubRepoInput(input: string): { owner: string; name: stri
 }
 
 /** GET /api/repos - all tracked repositories with counts for the dashboard. */
-export async function listRepos(_req: Request, res: Response): Promise<void> {
+export async function listRepos(req: Request, res: Response): Promise<void> {
   try {
     const repos = await prisma.repository.findMany({
+      where: buildRepoAccessWhere(req),
       include: { _count: { select: { chunks: true, reviews: true } } },
       orderBy: { name: 'asc' },
     });
 
-    // Distinct file paths per repo (fileCount) so cards can show real file totals.
-    const fileRows = await prisma.codeChunk.findMany({
-      distinct: ['repositoryId', 'filePath'],
-      select: { repositoryId: true },
-    });
+    const repoIds = repos.map((r) => r.id);
+    const fileRows =
+      repoIds.length > 0
+        ? await prisma.codeChunk.findMany({
+            where: { repositoryId: { in: repoIds } },
+            distinct: ['repositoryId', 'filePath'],
+            select: { repositoryId: true },
+          })
+        : [];
     const fileCounts = new Map<string, number>();
     for (const row of fileRows) {
       fileCounts.set(row.repositoryId, (fileCounts.get(row.repositoryId) ?? 0) + 1);
@@ -56,6 +62,7 @@ export async function listRepos(_req: Request, res: Response): Promise<void> {
         name: repo.name,
         lastIndexedSha: repo.lastIndexedSha,
         installationId: repo.installationId,
+        isPublicDemo: repo.isPublicDemo,
         fileCount: fileCounts.get(repo.id) ?? 0,
         chunkCount: repo._count.chunks,
         reviewCount: repo._count.reviews,
@@ -71,8 +78,8 @@ export async function listRepos(_req: Request, res: Response): Promise<void> {
 export async function getRepo(req: Request<{ id: string }>, res: Response): Promise<void> {
   const { id } = req.params;
   try {
-    const repo = await prisma.repository.findUnique({
-      where: { id },
+    const repo = await prisma.repository.findFirst({
+      where: { AND: [{ id }, buildRepoAccessWhere(req)] },
       include: {
         chunks: {
           take: 10,
@@ -126,7 +133,14 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    const userId = getRequestUserId(req);
     const repo = await upsertRepository(parsed.owner, parsed.name);
+    if (userId && !repo.ownerId) {
+      await prisma.repository.update({
+        where: { id: repo.id },
+        data: { ownerId: userId },
+      });
+    }
 
     let installationId: number | undefined;
     if (repo.installationId) {
@@ -184,6 +198,12 @@ export async function deleteRepo(req: Request<{ id: string }>, res: Response): P
     const repo = await prisma.repository.findUnique({ where: { id } });
     if (!repo) {
       res.status(404).json({ error: 'Repository not found' });
+      return;
+    }
+
+    const userId = getRequestUserId(req);
+    if ((repo.ownerId && userId && repo.ownerId !== userId) || (repo.isPublicDemo && !repo.ownerId)) {
+      res.status(403).json({ error: 'Not authorized to delete this repository' });
       return;
     }
 

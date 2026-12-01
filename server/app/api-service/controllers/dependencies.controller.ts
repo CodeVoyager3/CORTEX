@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { normalizePath, resolveImportSpecifier } from '../../../package/ast/imports';
+import { buildRepoAccessWhere } from '../middleware/auth';
 
 const MAX_MATCHING_CHUNKS = 20;
 const MAX_DEPENDENCIES = 50;
@@ -24,7 +25,22 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       return;
     }
 
-    const scope = repoId ? { repositoryId: repoId } : {};
+    const accessibleRepos = await prisma.repository.findMany({
+      where: {
+        AND: [
+          buildRepoAccessWhere(req),
+          ...(repoId ? [{ id: repoId }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    const allowedRepoIds = accessibleRepos.map((r) => r.id);
+    if (allowedRepoIds.length === 0) {
+      res.json({ found: false, target_entity: symbol, matches: [], dependencies: [] });
+      return;
+    }
+
+    const scope = { repositoryId: { in: allowedRepoIds } };
 
     let matches = await prisma.codeChunk.findMany({
       where: { ...scope, symbolName: symbol },
@@ -162,7 +178,22 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
   try {
     const repoId =
       typeof req.query.repoId === 'string' && req.query.repoId ? req.query.repoId : undefined;
-    const scope = repoId ? { repositoryId: repoId } : {};
+    const accessibleRepos = await prisma.repository.findMany({
+      where: {
+        AND: [
+          buildRepoAccessWhere(req),
+          ...(repoId ? [{ id: repoId }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    const allowedRepoIds = accessibleRepos.map((r) => r.id);
+    if (allowedRepoIds.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const scope = { repositoryId: { in: allowedRepoIds } };
 
     const chunks = await prisma.codeChunk.findMany({
       where: scope,

@@ -3,6 +3,7 @@ import { prisma } from '../../../package/db/prisma';
 import { buildChatPrompt, runChat } from '../../../package/ai/chat';
 import { resolveImportSpecifier } from '../../../package/ast/imports';
 import type { ContextSnippet } from '../../worker-service/services/rag.service';
+import { buildRepoAccessWhere } from '../middleware/auth';
 
 /** Fan-out guards so one chat request stays cheap on multi-repo workspaces. */
 const MAX_REPOS = 10;
@@ -45,7 +46,12 @@ export async function chat(req: Request, res: Response): Promise<void> {
     }
 
     const repos = await prisma.repository.findMany({
-      ...(repoId ? { where: { id: repoId } } : {}),
+      where: {
+        AND: [
+          buildRepoAccessWhere(req),
+          ...(repoId ? [{ id: repoId }] : []),
+        ],
+      },
       select: { id: true },
       take: MAX_REPOS,
     });
