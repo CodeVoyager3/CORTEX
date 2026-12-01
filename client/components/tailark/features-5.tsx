@@ -115,7 +115,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['ast-indexing']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex aspect-square rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
                                 <AstChunkIllustration />
                             </div>
                         </div>
@@ -135,7 +135,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['pr-reviews']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex aspect-square rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
                                 <PrReviewIllustration />
                             </div>
                         </div>
@@ -155,7 +155,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['graph-chat']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex aspect-square rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
                                 <AIInputIllustration />
                             </div>
                         </div>
@@ -175,10 +175,57 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['impacted-tests']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex aspect-square rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
                                 <ImpactedTestsIllustration />
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                {/* Naive AI Review vs CORTEX AST Blast Radius Comparison */}
+                <div className="mt-20 rounded-2xl border border-border/70 bg-card/60 p-6 md:p-8">
+                    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+                        <div>
+                            <p className="font-mono text-xs uppercase tracking-wider text-orange-600 dark:text-orange-400">
+                                Why AST + GraphRAG
+                            </p>
+                            <h3 className="mt-1 text-2xl font-medium tracking-tight text-foreground">
+                                Naive AI Diff Review vs. CORTEX AST Blast Radius
+                            </h3>
+                        </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead>
+                                <tr className="border-b border-border/70 font-mono text-xs text-muted-foreground">
+                                    <th className="pb-3 pr-4">Capability</th>
+                                    <th className="pb-3 pr-4">Naive AI PR Bot</th>
+                                    <th className="pb-3 text-orange-600 dark:text-orange-400">CORTEX v2.0</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/50">
+                                <tr>
+                                    <td className="py-3.5 pr-4 font-medium text-foreground">Internal Function Edits</td>
+                                    <td className="py-3.5 pr-4 text-muted-foreground">Only sees the raw diff hunk</td>
+                                    <td className="py-3.5 text-foreground">Intersects diff line spans against indexed Tree-sitter AST chunks</td>
+                                </tr>
+                                <tr>
+                                    <td className="py-3.5 pr-4 font-medium text-foreground">Downstream Callers</td>
+                                    <td className="py-3.5 pr-4 text-muted-foreground">Guesses callers from memory</td>
+                                    <td className="py-3.5 text-foreground">3-hop recursive PostgreSQL CTE over GIN-indexed calls &amp; imports</td>
+                                </tr>
+                                <tr>
+                                    <td className="py-3.5 pr-4 font-medium text-foreground">PR Output</td>
+                                    <td className="py-3.5 pr-4 text-muted-foreground">Generic prose comment</td>
+                                    <td className="py-3.5 text-foreground">0–100 Risk Score, Mermaid graph, impacted tests &amp; inline suggestions</td>
+                                </tr>
+                                <tr>
+                                    <td className="py-3.5 pr-4 font-medium text-foreground">Architecture Rules</td>
+                                    <td className="py-3.5 pr-4 text-muted-foreground">No deterministic boundary checks</td>
+                                    <td className="py-3.5 text-foreground">Enforces <code>.cortexrc.json</code> import invariants before calling LLM</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>

@@ -27,11 +27,11 @@ type PreviewTab = 'graph' | 'pr' | 'ast';
 
 const astPreviewCode = `// Extracted by Tree-sitter AST worker
 {
-  symbolName: "getProjects",
-  nodeType: "function",
-  filePath: "app/(admin)/admin/github/page.tsx",
-  calledBy: ["dbConnect", "find", "sort", "lean", "map"],
-  imports: ["@/lib/mongodb", "@/models/Project"]
+  symbolName: "calculateBlastRadius",
+  nodeType: "method",
+  filePath: "services/blastRadius.service.ts",
+  calls: ["buildTargetKeys", "$queryRaw"],
+  resolvedImports: ["package/db/prisma", "package/ast/imports"]
 }`;
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -73,15 +73,15 @@ function Words({ text, className }: { text: string; className?: string }) {
 type GNode = { id: string; x: number; y: number; label: string; sub: string };
 
 const CALLERS: GNode[] = [
-  { id: 'c1', x: 20, y: 92, label: 'GitHubProjectsPage', sub: 'admin/github/page.tsx' },
-  { id: 'c2', x: 20, y: 216, label: 'GET /api/projects', sub: 'api/projects/route.ts' },
+  { id: 'c1', x: 20, y: 92, label: 'reviewPullRequest()', sub: 'services/review.service.ts' },
+  { id: 'c2', x: 20, y: 216, label: 'POST /api/chat', sub: 'controllers/chat.controller.ts' },
 ];
-const ROOT = { id: 'root', x: 232, y: 154, label: 'getProjects()', sub: '5 edges' };
+const ROOT = { id: 'root', x: 232, y: 154, label: 'calculateBlastRadius()', sub: '3-hop CTE' };
 const CALLEES: GNode[] = [
-  { id: 'e1', x: 448, y: 28, label: 'dbConnect()', sub: 'lib/mongodb.ts' },
-  { id: 'e2', x: 448, y: 100, label: 'Project.find()', sub: 'models/Project.ts' },
-  { id: 'e3', x: 448, y: 172, label: 'sort()', sub: 'mongoose query' },
-  { id: 'e4', x: 448, y: 244, label: 'lean() → map()', sub: 'serialization' },
+  { id: 'e1', x: 448, y: 28, label: 'buildTargetKeys()', sub: 'package/ast/imports.ts' },
+  { id: 'e2', x: 448, y: 100, label: 'resolveImportSpecifier()', sub: 'package/ast/imports.ts' },
+  { id: 'e3', x: 448, y: 172, label: '$queryRaw CTE', sub: 'GIN calls & imports' },
+  { id: 'e4', x: 448, y: 244, label: 'core.test.js', sub: 'impacted test suite' },
 ];
 
 const NODE_W = 150;
@@ -353,9 +353,8 @@ function Backdrop() {
 
 const STACK = [
   'Tree-sitter AST',
-  'PostgreSQL + Prisma',
+  'PostgreSQL + pg-boss',
   'Pinecone',
-  'BullMQ',
   'TypeScript',
   'JavaScript',
   'Python',
@@ -457,20 +456,21 @@ export default function HeroSection() {
                 className="absolute -inset-1 rounded-full bg-orange-500/40 blur-xl opacity-60 group-hover:opacity-100 transition-opacity"
               />
               <ExpandingArrowButton
-                onClick={() => router.push('/login')}
-                className="relative h-12 min-w-52 w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-full justify-center shadow-[0_8px_30px_-8px_rgba(249,115,22,0.8)]"
+                onClick={() => router.push('/dashboard')}
+                className="relative h-12 min-w-48 w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-full justify-center shadow-[0_8px_30px_-8px_rgba(249,115,22,0.8)]"
                 accentClassName="bg-neutral-950/20 text-white"
               >
                 Index a Repository
               </ExpandingArrowButton>
             </div>
-            <a
-              href="#features"
+            <button
+              type="button"
+              onClick={() => router.push('/sandbox')}
               className="inline-flex items-center justify-center gap-2 bg-neutral-100/80 dark:bg-white/[0.04] backdrop-blur hover:bg-neutral-200/80 dark:hover:bg-white/[0.08] border border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-neutral-200 text-sm font-medium px-5 h-12 rounded-full transition-colors whitespace-nowrap"
             >
-              See How It Works
+              Try Live Sandbox (No Login)
               <ArrowRightDuotone className="w-4 h-4" />
-            </a>
+            </button>
           </motion.div>
 
           {/* proof stats */}
@@ -530,7 +530,7 @@ export default function HeroSection() {
                     </div>
                     <div className="flex items-center gap-2 text-xs font-mono text-neutral-600 dark:text-neutral-400">
                       <TerminalDuotone className="w-3.5 h-3.5 text-orange-500" />
-                      <span>CodeVoyager3/portfolio</span>
+                      <span>CodeVoyager3/CORTEX</span>
                     </div>
                   </div>
 
@@ -597,16 +597,16 @@ export default function HeroSection() {
                           </span>
                         </div>
                         <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                          BullMQ review worker traced downstream impact of{' '}
+                          pg-boss review worker traced 3-hop downstream impact of{' '}
                           <code className="font-mono text-orange-600 dark:text-orange-400">
-                            getProjects()
+                            calculateBlastRadius()
                           </code>{' '}
                           across indexed files:
                         </p>
                         <div className="space-y-2 font-mono text-xs">
                           {[
-                            ['app/(admin)/admin/github/page.tsx', 'GitHubProjectsPage', 'direct'],
-                            ['app/api/projects/route.ts', 'GET handler', 'direct'],
+                            ['services/review.service.ts', 'reviewPullRequest', 'direct'],
+                            ['controllers/chat.controller.ts', 'What-If Simulator', '2nd hop'],
                           ].map(([file, sym, tag]) => (
                             <div
                               key={file}
