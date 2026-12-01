@@ -9,7 +9,12 @@ import { CtaSection } from "@/components/arc/blocks/cta-section/cta-section";
 import { FaqSection, type FaqItem } from "@/components/arc/blocks/faq-section/faq-section";
 import { SiteFooter } from "@/components/arc/blocks/site-footer/site-footer";
 import { SectionReveal } from "@/components/ui/section-reveal";
-import { InteractiveWorkflowsSection, LiveTerminalSection } from "@/components/ui/cult-showcase";
+import {
+  CircuitArchitectureSection,
+  InteractiveWorkflowsSection,
+  LiveTerminalSection,
+  SecurityGateSection,
+} from "@/components/ui/cult-showcase";
 
 const cortexBrandMark = (
   <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-orange-500 text-white">
@@ -162,6 +167,26 @@ export default function LandingPage() {
           <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80 min-h-screen flex flex-col justify-center">
             <SectionReveal>
               <LiveTerminalSection />
+            </SectionReveal>
+          </div>
+        </div>
+
+        <SectionDivider />
+
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80 min-h-screen flex flex-col justify-center">
+            <SectionReveal>
+              <CircuitArchitectureSection />
+            </SectionReveal>
+          </div>
+        </div>
+
+        <SectionDivider />
+
+        <div className="px-4 sm:px-8 lg:px-14">
+          <div className="max-w-6xl mx-auto border-x border-neutral-200 dark:border-neutral-800/80 min-h-screen flex flex-col justify-center">
+            <SectionReveal>
+              <SecurityGateSection />
             </SectionReveal>
           </div>
         </div>

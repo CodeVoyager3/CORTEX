@@ -394,7 +394,7 @@ export default function HeroSection() {
 
       {/* Architectural vertical margin rails sitting on top of the full-width backdrop */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] px-4 sm:px-8 lg:px-14">
-        <div className="mx-auto h-full max-w-6xl border-x border-neutral-200 dark:border-neutral-800/80" />
+        <div className="mx-auto h-full max-w-6xl border-x border-neutral-200 dark:border-neutral-800" />
       </div>
 
       <div className="relative z-10 w-full px-4 sm:px-8 lg:px-14">
@@ -658,40 +658,35 @@ export default function HeroSection() {
               </div>
             </div>
 
-            {/* Floating chips (desktop only) */}
+            {/* Non-overlapping status pills cleanly below the product window */}
             <motion.div
-              initial={{ opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.7, delay: 1.1, ease: EASE }}
-              style={reduced ? undefined : { transform: 'translateZ(60px)' }}
-              className="hidden lg:flex absolute -left-10 -bottom-5 items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-white/15 bg-white/90 dark:bg-neutral-900/85 backdrop-blur-xl px-3.5 py-2.5 shadow-xl animate-cortex-float"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.9, ease: EASE }}
+              className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
-                <CircleCheckDuotone className="w-4 h-4" />
-              </span>
-              <div className="leading-tight">
-                <p className="text-xs font-semibold text-neutral-900 dark:text-white">
-                  Blast radius: 2 callers
-                </p>
-                <p className="text-[10px] font-mono text-neutral-500">verified against AST</p>
+              <div className="flex items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white/90 dark:bg-neutral-900/80 px-3.5 py-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500 shrink-0">
+                  <CircleCheckDuotone className="w-4 h-4" />
+                </span>
+                <div className="leading-tight">
+                  <p className="text-xs font-semibold text-neutral-900 dark:text-white">
+                    Blast radius: 2 callers
+                  </p>
+                  <p className="text-[10px] font-mono text-neutral-500">verified against AST</p>
+                </div>
               </div>
-            </motion.div>
 
-            <motion.div
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.7, delay: 1.3, ease: EASE }}
-              style={reduced ? undefined : { transform: 'translateZ(80px)' }}
-              className="hidden lg:flex absolute -right-5 -top-5 items-center gap-2.5 rounded-xl border border-orange-500/30 bg-white/90 dark:bg-neutral-900/85 backdrop-blur-xl px-3.5 py-2.5 shadow-xl animate-cortex-float [animation-delay:-3s]"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500">
-                <GitBranchDuotone className="w-4 h-4" />
-              </span>
-              <div className="leading-tight">
-                <p className="text-xs font-semibold text-neutral-900 dark:text-white">
-                  1,883 call edges
-                </p>
-                <p className="text-[10px] font-mono text-neutral-500">resolved in PostgreSQL</p>
+              <div className="flex items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white/90 dark:bg-neutral-900/80 px-3.5 py-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500 shrink-0">
+                  <GitBranchDuotone className="w-4 h-4" />
+                </span>
+                <div className="leading-tight">
+                  <p className="text-xs font-semibold text-neutral-900 dark:text-white">
+                    1,883 call edges
+                  </p>
+                  <p className="text-[10px] font-mono text-neutral-500">resolved in PostgreSQL</p>
+                </div>
               </div>
             </motion.div>
           </motion.div>

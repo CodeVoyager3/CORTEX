@@ -30,6 +30,8 @@ import {
   TerminalAnimationWindow,
   type TabContent,
 } from '@/components/ui/terminal-animation';
+import { CircuitBoard } from '@/components/ui/circuit-board';
+import { SecurityCheckpoint } from '@/components/ui/security-checkpoint';
 
 const workflowTabs = [
   {
@@ -337,6 +339,65 @@ export function LiveTerminalSection() {
             </TerminalAnimationContent>
           </TerminalAnimationWindow>
         </TerminalAnimationRoot>
+      </div>
+    </section>
+  );
+}
+
+export function CircuitArchitectureSection() {
+  return (
+    <section className="w-full py-20 px-5 sm:px-8">
+      <div className="max-w-5xl mx-auto space-y-10">
+        <div className="text-center space-y-3 max-w-2xl mx-auto">
+          <div className="inline-flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-3 py-1 text-xs font-mono text-neutral-600 dark:text-neutral-300">
+            <span className="bg-orange-500 h-1.5 w-1.5 rounded-full" />
+            Unified AST Fabric
+          </div>
+          <TextAnimate
+            text="Every file, import, and call edge connected."
+            type="calmInUp"
+            className="text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white justify-center"
+          />
+          <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-400">
+            Tree-sitter parses TypeScript, JavaScript, Python, and C++ into a single queryable
+            dependency fabric backed by PostgreSQL and Pinecone.
+          </p>
+        </div>
+
+        <CircuitBoard />
+      </div>
+    </section>
+  );
+}
+
+export function SecurityGateSection() {
+  return (
+    <section className="w-full py-20 px-5 sm:px-8">
+      <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="lg:col-span-5 space-y-5">
+          <div className="inline-flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-3 py-1 text-xs font-mono text-neutral-600 dark:text-neutral-300">
+            <span className="bg-orange-500 h-1.5 w-1.5 rounded-full" />
+            Verified &amp; Scoped
+          </div>
+          <TextAnimate
+            text="Built to guard every pull request."
+            type="calmInUp"
+            className="text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white"
+          />
+          <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-400 leading-relaxed">
+            Webhook payloads are HMAC-SHA256 verified on raw bytes, API routes enforce Clerk
+            JWTs and rate limits, and feature-branch pushes never overwrite your default index.
+          </p>
+        </div>
+
+        <div className="lg:col-span-7">
+          <SecurityCheckpoint
+            title="CORTEX PR Gate"
+            subtitle="HMAC · Clerk JWT · AST Check"
+            message="Verified webhook signature, isolated default-branch index, and mapped 2 impacted callers + test suites."
+            className="mx-auto"
+          />
+        </div>
       </div>
     </section>
   );
