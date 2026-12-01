@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
 const { parseDiffHunks } = require('../dist/package/ast/diff');
+const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
 const { computeBlastRiskScore } = require('../dist/app/worker-service/services/blastRadius.service');
+const { buildBlastMermaid } = require('../dist/app/worker-service/services/review.service');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
 const { ASTParser } = require('../dist/package/ast/parser');
 
@@ -86,4 +88,43 @@ test('resolveImportsForFile & computeBlastRiskScore behave deterministically', (
     1,
   );
   assert.equal(score, 36);
+});
+
+test('evaluateArchitectureRules flags disallowed cross-layer imports from .cortexrc.json', () => {
+  const cfg = parseCortexRc(JSON.stringify({
+    rules: [
+      {
+        name: 'no-controller-worker',
+        from: 'app/api-service/controllers',
+        disallowImport: 'worker-service',
+        severity: 'high',
+      },
+    ],
+  }));
+
+  const violations = evaluateArchitectureRules(cfg, [
+    {
+      filePath: 'app/api-service/controllers/chat.controller.ts',
+      startLine: 5,
+      imports: ['../../worker-service/services/rag.service'],
+    },
+  ]);
+
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].severity, 'high');
+});
+
+test('buildBlastMermaid emits color-coded mermaid flowchart for impacted nodes', () => {
+  const mermaid = buildBlastMermaid(
+    ['verifyToken'],
+    ['src/auth.ts'],
+    [
+      { id: '1', filePath: 'src/routes/login.ts', symbolName: 'loginHandler', nodeType: 'function', hopDepth: 1, reason: 'direct_call' },
+      { id: '2', filePath: 'src/auth.test.ts', symbolName: 'authTests', nodeType: 'function', hopDepth: 2, reason: 'transitive' },
+    ],
+  );
+  assert.ok(mermaid && mermaid.includes('```mermaid'));
+  assert.ok(mermaid.includes('flowchart LR'));
+  assert.ok(mermaid.includes('loginHandler'));
+  assert.ok(mermaid.includes(':::test'));
 });

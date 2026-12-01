@@ -49,6 +49,7 @@ export const env = {
 
   groqApiKey: str('GROQ_API_KEY'),
   groqModel: str('GROQ_MODEL') ?? 'openai/gpt-oss-120b',
+  geminiApiKey: str('GEMINI_API_KEY'),
 
   githubWebhookSecret: str('GITHUB_WEBHOOK_SECRET'),
   // Static PAT — used as a fallback when GitHub App credentials are not configured.
