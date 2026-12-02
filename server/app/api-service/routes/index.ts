@@ -8,10 +8,11 @@ import { getJob } from '../controllers/jobs.controller';
 import { chat } from '../controllers/chat.controller';
 import { getDependencies, listSymbols } from '../controllers/dependencies.controller';
 import { getDynamicSuggestions } from '../controllers/suggestions.controller';
-import { apiRateLimiter, requireApiAuth } from '../middleware/auth';
+import { apiRateLimiter, optionalClerkMiddleware, requireApiAuth } from '../middleware/auth';
 
 export const apiRouter = Router();
 
+apiRouter.use(optionalClerkMiddleware);
 apiRouter.use(apiRateLimiter);
 
 // Public system health & install URL

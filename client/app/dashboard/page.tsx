@@ -318,7 +318,15 @@ export default function DashboardPage() {
               />
             )}
             {currentView === 'repositories' && (
-              <RepoPanel onActivity={addActivity} />
+              <RepoPanel
+                onActivity={addActivity}
+                onReposChange={(list) => {
+                  setRepos(list);
+                  setActiveRepoId((prev) =>
+                    prev && list.some((r) => r.id === prev) ? prev : (list[0]?.id ?? ''),
+                  );
+                }}
+              />
             )}
           </div>
         </main>

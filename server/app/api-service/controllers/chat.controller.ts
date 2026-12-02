@@ -48,16 +48,26 @@ export async function chat(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const repos = await prisma.repository.findMany({
+    const accessWhere = buildRepoAccessWhere(req);
+    let repos = await prisma.repository.findMany({
       where: {
         AND: [
-          buildRepoAccessWhere(req),
+          accessWhere,
           ...(repoId ? [{ id: repoId }] : []),
         ],
       },
       select: { id: true, lastIndexedSha: true },
       take: MAX_REPOS,
     });
+
+    // If a client holds a stale repoId (e.g. after delete + re-index), fall back to all accessible repos.
+    if (repos.length === 0 && repoId) {
+      repos = await prisma.repository.findMany({
+        where: accessWhere,
+        select: { id: true, lastIndexedSha: true },
+        take: MAX_REPOS,
+      });
+    }
 
     if (repos.length === 0) {
       res.status(400).json({ error: 'No repositories indexed yet. Index a repository first.' });

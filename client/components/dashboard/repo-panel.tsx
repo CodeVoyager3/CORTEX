@@ -37,6 +37,7 @@ type RepoStatus = 'indexed' | 'pending' | 'error';
 
 interface RepoPanelProps {
   onActivity: (item: ActivityItem) => void;
+  onReposChange?: (repos: ApiRepo[]) => void;
 }
 
 const statusConfig = {
@@ -84,7 +85,7 @@ function formatReviewDate(iso: string): string {
   return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function RepoPanel({ onActivity }: RepoPanelProps) {
+export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
   // Repository list
   const [repos, setRepos] = useState<ApiRepo[]>([]);
   const [loadingRepos, setLoadingRepos] = useState(true);
@@ -125,6 +126,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
       setListError(null);
       const data = await listRepos();
       setRepos(data);
+      onReposChange?.(data);
     } catch (err) {
       setListError(err instanceof TypeError
         ? 'Could not reach the API server. Please check backend status.'
