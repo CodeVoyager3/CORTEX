@@ -45,13 +45,26 @@ function shouldSkipPath(relativePath: string): boolean {
   return false;
 }
 
-/** Downloads the repo zipball at `ref` and returns supported source files. */
+const MAX_FILE_BYTES = 200_000;
+const MAX_FILE_LINES = 4_000;
+
+function exceedsLineLimit(content: string, limit: number): boolean {
+  let lines = 1;
+  for (let i = 0; i < content.length; i++) {
+    if (content.charCodeAt(i) === 10 && ++lines > limit) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Downloads the repo zipball at `ref`, extracts supported source files (<= 200KB / 4000 lines), and reads the commit SHA from the zipball root folder. */
 async function downloadRepositoryFiles(
   octokit: Octokit,
   owner: string,
   repoName: string,
   ref: string,
-): Promise<RepoFile[]> {
+): Promise<{ files: RepoFile[]; headSha: string | null }> {
   console.log(`[RAG Worker] Downloading zipball ${owner}/${repoName}@${ref.substring(0, 7)}`);
 
   const response = await octokit.rest.repos.downloadZipballArchive({ owner, repo: repoName, ref });
@@ -59,24 +72,40 @@ async function downloadRepositoryFiles(
   const zipBuffer = Buffer.from(response.data as ArrayBuffer);
   const zip = new AdmZip(zipBuffer);
   const files: RepoFile[] = [];
+  let headSha: string | null = null;
 
   for (const entry of zip.getEntries()) {
-    if (entry.isDirectory) continue;
-
     // GitHub zipballs prefix paths with "{owner}-{repo}-{sha}/..."
+    if (!headSha) {
+      const rootFolder = entry.entryName.split('/')[0] ?? '';
+      const shaMatch = rootFolder.match(/-([0-9a-f]{7,40})$/i);
+      if (shaMatch?.[1]) {
+        headSha = shaMatch[1];
+      }
+    }
+
+    if (entry.isDirectory) continue;
+    if (entry.header.size > MAX_FILE_BYTES) continue;
+
     const relativePath = entry.entryName.split('/').slice(1).join('/');
     if (!relativePath || shouldSkipPath(relativePath)) continue;
     if (!SUPPORTED_EXTENSIONS.has(getExtension(relativePath))) continue;
 
     try {
-      files.push({ path: relativePath, content: entry.getData().toString('utf-8') });
+      const content = entry.getData().toString('utf-8');
+      if (content.length > MAX_FILE_BYTES || exceedsLineLimit(content, MAX_FILE_LINES)) {
+        continue;
+      }
+      files.push({ path: relativePath, content });
     } catch (err) {
       console.warn(`[RAG Worker] Skipping ${relativePath}: ${(err as Error).message}`);
     }
   }
 
-  console.log(`[RAG Worker] Extracted ${files.length} supported source files from zipball`);
-  return files;
+  console.log(
+    `[RAG Worker] Extracted ${files.length} supported source files from zipball (sha=${headSha?.slice(0, 7) ?? 'unknown'})`,
+  );
+  return { files, headSha };
 }
 
 /** Points a Repository at its Installation (best-effort; App installs only). */
@@ -96,22 +125,11 @@ async function linkInstallation(
   });
 }
 
-/** Fetches the current HEAD sha of a repo's default branch. */
-async function resolveDefaultBranchHead(
-  octokit: Octokit,
-  owner: string,
-  repoName: string,
-): Promise<{ ref: string; sha: string }> {
-  const { data: repo } = await octokit.rest.repos.get({ owner, repo: repoName });
-  const ref = repo.default_branch;
-  const { data: commit } = await octokit.rest.repos.getCommit({ owner, repo: repoName, ref });
-  return { ref, sha: commit.sha };
-}
-
 /**
  * Full-index workflow shared by `install` (GitHub App installed) and `manual`
- * (dashboard "Index Repository") jobs: resolve the default branch head,
- * download the zipball, parse + embed every supported file, stamp the SHA.
+ * (dashboard "Index Repository") jobs: resolve default branch, download the
+ * zipball (extracting the commit SHA directly from the archive root folder),
+ * and run two-phase AST + Pinecone indexing.
  */
 async function runFullIndex(
   label: 'install' | 'manual',
@@ -133,13 +151,19 @@ async function runFullIndex(
   }
 
   const octokit = getOctokit(effectiveInstallationId);
-  const { ref, sha } = await resolveDefaultBranchHead(octokit, owner, repoName);
-
-  const repo = await upsertRepository(owner, repoName);
+  const [{ data: repoMeta }, repo] = await Promise.all([
+    octokit.rest.repos.get({ owner, repo: repoName }),
+    upsertRepository(owner, repoName),
+  ]);
   await linkInstallation(repo.id, effectiveInstallationId);
 
-  const files = await downloadRepositoryFiles(octokit, owner, repoName, ref);
-  await ragService.indexFullRepository(owner, repoName, files, sha);
+  const { files, headSha } = await downloadRepositoryFiles(
+    octokit,
+    owner,
+    repoName,
+    repoMeta.default_branch,
+  );
+  await ragService.indexFullRepository(owner, repoName, files, headSha ?? repoMeta.default_branch);
   console.log(`[RAG Worker] Full index complete for ${owner}/${repoName}`);
 }
 
@@ -168,7 +192,7 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
   // First push / never indexed -> full zipball index.
   if (!repo.lastIndexedSha) {
     console.log('[RAG Worker] No lastIndexedSha - running full repository index');
-    const files = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
+    const { files } = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
     await ragService.indexFullRepository(owner, repoName, files, headSha);
     console.log(`[RAG Worker] Full index complete for ${owner}/${repoName}`);
     return;

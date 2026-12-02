@@ -15,12 +15,220 @@ export interface CodeChunk {
   calls: string[];
 }
 
+type LangKey = 'js' | 'ts' | 'tsx' | 'py' | 'cpp';
+
+const SYMBOL_QUERY_STRINGS: Record<LangKey, string> = {
+  js: `
+    (function_declaration name: (identifier) @name) @function
+    (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
+    (method_definition name: (property_identifier) @name) @method
+    (class_declaration name: (identifier) @name) @class
+  `,
+  ts: `
+    (function_declaration name: (identifier) @name) @function
+    (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
+    (method_definition name: (property_identifier) @name) @method
+    (class_declaration name: (type_identifier) @name) @class
+  `,
+  tsx: `
+    (function_declaration name: (identifier) @name) @function
+    (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
+    (method_definition name: (property_identifier) @name) @method
+    (class_declaration name: (type_identifier) @name) @class
+  `,
+  py: `
+    (function_definition name: (identifier) @name) @function
+    (class_definition name: (identifier) @name) @class
+  `,
+  cpp: `
+    (function_definition declarator: (function_declarator declarator: (identifier) @name)) @function
+    (class_specifier name: (type_identifier) @name) @class
+  `,
+};
+
+const CALL_QUERY_STRINGS: Record<LangKey, string> = {
+  js: `
+    (call_expression function: (identifier) @callee)
+    (call_expression
+      function: (member_expression property: (property_identifier) @callee))
+  `,
+  ts: `
+    (call_expression function: (identifier) @callee)
+    (call_expression
+      function: (member_expression property: (property_identifier) @callee))
+  `,
+  tsx: `
+    (call_expression function: (identifier) @callee)
+    (call_expression
+      function: (member_expression property: (property_identifier) @callee))
+  `,
+  py: `
+    (call function: (identifier) @callee)
+    (call function: (attribute attribute: (identifier) @callee))
+  `,
+  cpp: `
+    (call_expression function: (identifier) @callee)
+    (call_expression
+      function: (field_expression field: (field_identifier) @callee))
+  `,
+};
+
+const IMPORT_QUERY_STRINGS: Record<LangKey, string> = {
+  js: `
+    (import_statement source: (string (string_fragment) @module))
+    (call_expression
+      function: (identifier) @require (#eq? @require "require")
+      arguments: (arguments (string (string_fragment) @module)))
+  `,
+  ts: `
+    (import_statement source: (string (string_fragment) @module))
+    (call_expression
+      function: (identifier) @require (#eq? @require "require")
+      arguments: (arguments (string (string_fragment) @module)))
+  `,
+  tsx: `
+    (import_statement source: (string (string_fragment) @module))
+    (call_expression
+      function: (identifier) @require (#eq? @require "require")
+      arguments: (arguments (string (string_fragment) @module)))
+  `,
+  py: `
+    (import_statement name: (dotted_name) @module)
+    (import_from_statement module_name: (dotted_name) @module)
+    (import_from_statement module_name: (relative_import) @module)
+  `,
+  cpp: `
+    (preproc_include path: (system_lib_string) @module)
+    (preproc_include path: (string_literal) @module)
+  `,
+};
+
 export class ASTParser {
   private parser: Parser;
+  private symbolQueries = new Map<LangKey, Parser.Query>();
+  private callQueries = new Map<LangKey, Parser.Query>();
+  private importQueries = new Map<LangKey, Parser.Query>();
 
   constructor() {
     console.log('Booting up Multi-Language AST Parser...');
     this.parser = new Parser();
+  }
+
+  private getLanguageConfig(extension: string): { langKey: LangKey; language: any } | null {
+    switch (extension) {
+      case '.js':
+      case '.jsx':
+        return { langKey: 'js', language: JavaScript };
+      case '.ts':
+        return { langKey: 'ts', language: TypeScript.typescript };
+      case '.tsx':
+        return { langKey: 'tsx', language: TypeScript.tsx };
+      case '.py':
+        return { langKey: 'py', language: Python };
+      case '.cpp':
+      case '.cc':
+      case '.cxx':
+        return { langKey: 'cpp', language: Cpp };
+      default:
+        return null;
+    }
+  }
+
+  private resolveLangKey(language: any): LangKey | null {
+    if (language === JavaScript) return 'js';
+    if (language === TypeScript.typescript) return 'ts';
+    if (language === TypeScript.tsx) return 'tsx';
+    if (language === Python) return 'py';
+    if (language === Cpp) return 'cpp';
+    return null;
+  }
+
+  private getSymbolQuery(langKey: LangKey, language: any): Parser.Query {
+    let q = this.symbolQueries.get(langKey);
+    if (!q) {
+      q = new Parser.Query(language, SYMBOL_QUERY_STRINGS[langKey]);
+      this.symbolQueries.set(langKey, q);
+    }
+    return q;
+  }
+
+  private getCallQuery(langKey: LangKey, language: any): Parser.Query {
+    let q = this.callQueries.get(langKey);
+    if (!q) {
+      q = new Parser.Query(language, CALL_QUERY_STRINGS[langKey]);
+      this.callQueries.set(langKey, q);
+    }
+    return q;
+  }
+
+  private getImportQuery(langKey: LangKey, language: any): Parser.Query {
+    let q = this.importQueries.get(langKey);
+    if (!q) {
+      q = new Parser.Query(language, IMPORT_QUERY_STRINGS[langKey]);
+      this.importQueries.set(langKey, q);
+    }
+    return q;
+  }
+
+  /**
+   * Strips method bodies from a class node so `@class` chunks store only
+   * the class header, fields, and method signatures — preventing double-embedding
+   * of methods that are already captured individually as `@method` chunks.
+   */
+  private buildClassSkeleton(
+    classNode: Parser.SyntaxNode,
+    fileContent: string,
+    langKey: LangKey,
+  ): string {
+    const bodyRanges: Array<{ start: number; end: number; placeholder: string }> = [];
+    const stack: Parser.SyntaxNode[] = [...classNode.namedChildren];
+
+    while (stack.length > 0) {
+      const curr = stack.pop()!;
+      if (
+        (langKey === 'js' || langKey === 'ts' || langKey === 'tsx') &&
+        curr.type === 'method_definition'
+      ) {
+        const body = curr.childForFieldName('body');
+        if (body) {
+          bodyRanges.push({ start: body.startIndex, end: body.endIndex, placeholder: '{ /* ... */ }' });
+        }
+        continue;
+      }
+      if (langKey === 'py' && curr.type === 'function_definition') {
+        const body = curr.childForFieldName('body');
+        if (body) {
+          bodyRanges.push({ start: body.startIndex, end: body.endIndex, placeholder: '...' });
+        }
+        continue;
+      }
+      if (langKey === 'cpp' && curr.type === 'function_definition') {
+        const body = curr.childForFieldName('body');
+        if (body) {
+          bodyRanges.push({ start: body.startIndex, end: body.endIndex, placeholder: '{ /* ... */ }' });
+        }
+        continue;
+      }
+      for (const child of curr.namedChildren) {
+        stack.push(child);
+      }
+    }
+
+    if (bodyRanges.length === 0) {
+      return fileContent.slice(classNode.startIndex, classNode.endIndex);
+    }
+
+    bodyRanges.sort((a, b) => a.start - b.start);
+
+    let result = '';
+    let cursor = classNode.startIndex;
+    for (const range of bodyRanges) {
+      if (range.start < cursor) continue;
+      result += fileContent.slice(cursor, range.start) + range.placeholder;
+      cursor = range.end;
+    }
+    result += fileContent.slice(cursor, classNode.endIndex);
+    return result;
   }
 
   /**
@@ -33,66 +241,20 @@ export class ASTParser {
   public parseFile(filePath: string, fileContent: string, extension: string): CodeChunk[] {
     const chunks: CodeChunk[] = [];
 
-    // Step 1: Set the correct language based on the extension
-    let language: any;
-    let queryString = '';
-
-    switch (extension) {
-      case '.js':
-      case '.jsx':
-        language = JavaScript;
-        queryString = `
-          (function_declaration name: (identifier) @name) @function
-          (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
-          (method_definition name: (property_identifier) @name) @method
-          (class_declaration name: (identifier) @name) @class
-        `;
-        break;
-      case '.ts':
-        language = TypeScript.typescript;
-        queryString = `
-          (function_declaration name: (identifier) @name) @function
-          (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
-          (method_definition name: (property_identifier) @name) @method
-          (class_declaration name: (type_identifier) @name) @class
-        `;
-        break;
-      case '.tsx':
-        language = TypeScript.tsx;
-        queryString = `
-          (function_declaration name: (identifier) @name) @function
-          (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
-          (method_definition name: (property_identifier) @name) @method
-          (class_declaration name: (type_identifier) @name) @class
-        `;
-        break;
-      case '.py':
-        language = Python;
-        queryString = `
-          (function_definition name: (identifier) @name) @function
-          (class_definition name: (identifier) @name) @class
-        `;
-        break;
-      case '.cpp':
-      case '.cc':
-      case '.cxx':
-        language = Cpp;
-        queryString = `
-          (function_definition declarator: (function_declarator declarator: (identifier) @name)) @function
-          (class_specifier name: (type_identifier) @name) @class
-        `;
-        break;
-      default:
-        console.warn(`Unsupported extension: ${extension}`);
-        return [];
+    const config = this.getLanguageConfig(extension);
+    if (!config) {
+      console.warn(`Unsupported extension: ${extension}`);
+      return [];
     }
+
+    const { langKey, language } = config;
 
     // Step 2: Parse the syntax tree
     this.parser.setLanguage(language);
     const tree = this.parser.parse(fileContent);
 
-    // Step 3: Run the query against the AST
-    const query = new Parser.Query(language, queryString);
+    // Step 3: Run the cached query against the AST
+    const query = this.getSymbolQuery(langKey, language);
     const matches = query.matches(tree.rootNode);
 
     // Step 4: Extract imports once for the whole file (blast radius context)
@@ -100,9 +262,6 @@ export class ASTParser {
 
     // Step 5: Loop through matches and build CodeChunk objects
     for (const match of matches) {
-      // Each match has an array of captures — we need two:
-      //   • The "outer" capture (@function / @method / @class) → gives us the full node boundaries
-      //   • The @name capture → gives us the symbol name
       let outerNode: Parser.SyntaxNode | null = null;
       let nameNode: Parser.SyntaxNode | null = null;
       let nodeType = '';
@@ -110,32 +269,39 @@ export class ASTParser {
       for (const capture of match.captures) {
         if (['function', 'method', 'class'].includes(capture.name)) {
           outerNode = capture.node;
-          nodeType = capture.name;   // 'function' | 'method' | 'class'
+          nodeType = capture.name; // 'function' | 'method' | 'class'
         } else if (capture.name === 'name') {
           nameNode = capture.node;
         }
       }
 
-      // Skip malformed matches that are missing either piece
       if (!outerNode || !nameNode) continue;
 
-      // Step 6: Pull line numbers from Tree-Sitter positions (0-indexed → convert to 1-indexed)
+      // Step 6: Pull line numbers from Tree-Sitter positions (0-indexed -> 1-indexed)
       const startLine = outerNode.startPosition.row + 1;
-      const endLine   = outerNode.endPosition.row   + 1;
+      const endLine = outerNode.endPosition.row + 1;
 
-      // Step 7: Slice the raw source text for this node
-      const content = fileContent.slice(outerNode.startIndex, outerNode.endIndex);
+      // Skip trivial 1-2 line getters/helpers unless they are top-level functions
+      if (endLine - startLine < 2 && nodeType !== 'function') {
+        continue;
+      }
+
+      // Step 7: Slice source text (deduplicating method bodies for @class chunks)
+      const content =
+        nodeType === 'class'
+          ? this.buildClassSkeleton(outerNode, fileContent, langKey)
+          : fileContent.slice(outerNode.startIndex, outerNode.endIndex);
 
       // Step 8: Collect callee symbols from this node's subtree (blast-radius edges)
       const calls = this.extractCalls(outerNode, language, nameNode.text);
 
       chunks.push({
-        type:      nodeType,
-        name:      nameNode.text,
+        type: nodeType,
+        name: nameNode.text,
         content,
         startLine,
         endLine,
-        imports,    // every chunk carries the file's import context
+        imports,
         calls,
       });
     }
@@ -153,33 +319,13 @@ export class ASTParser {
     language: any,
     selfName: string,
   ): string[] {
-    let callQueryString = '';
-
-    if (language === JavaScript || language === TypeScript.typescript || language === TypeScript.tsx) {
-      callQueryString = `
-        (call_expression function: (identifier) @callee)
-        (call_expression
-          function: (member_expression property: (property_identifier) @callee))
-      `;
-    } else if (language === Python) {
-      callQueryString = `
-        (call function: (identifier) @callee)
-        (call function: (attribute attribute: (identifier) @callee))
-      `;
-    } else if (language === Cpp) {
-      callQueryString = `
-        (call_expression function: (identifier) @callee)
-        (call_expression
-          function: (field_expression field: (field_identifier) @callee))
-      `;
-    } else {
-      return [];
-    }
+    const langKey = this.resolveLangKey(language);
+    if (!langKey) return [];
 
     const callees = new Set<string>();
 
     try {
-      const callQuery = new Parser.Query(language, callQueryString);
+      const callQuery = this.getCallQuery(langKey, language);
       const callMatches = callQuery.matches(node);
 
       for (const match of callMatches) {
@@ -203,51 +349,17 @@ export class ASTParser {
    * about every external file a module depends on.
    */
   public extractImports(tree: Parser.Tree, language: any): string[] {
+    const langKey = this.resolveLangKey(language);
+    if (!langKey) return [];
+
     const importedModules: string[] = [];
 
-    // Build a language-appropriate query for import statements
-    let importQueryString = '';
-
-    // Determine the language by checking known language objects
-    if (language === JavaScript || language === TypeScript.typescript || language === TypeScript.tsx) {
-      // JS / TS: covers:
-      //   import foo from './foo'         → import_statement + source: string
-      //   import { bar } from './bar'     → import_statement + source: string
-      //   const x = require('./x')        → call_expression with callee "require"
-      importQueryString = `
-        (import_statement source: (string (string_fragment) @module))
-        (call_expression
-          function: (identifier) @require (#eq? @require "require")
-          arguments: (arguments (string (string_fragment) @module)))
-      `;
-    } else if (language === Python) {
-      // Python: covers:
-      //   import os                       → import_statement, name: dotted_name
-      //   from pathlib import Path        → import_from_statement, module_name: dotted_name
-      importQueryString = `
-        (import_statement name: (dotted_name) @module)
-        (import_from_statement module_name: (dotted_name) @module)
-        (import_from_statement module_name: (relative_import) @module)
-      `;
-    } else if (language === Cpp) {
-      // C++: covers:
-      //   #include <vector>               → preproc_include, path: system_lib_string
-      //   #include "myfile.h"             → preproc_include, path: string_literal
-      importQueryString = `
-        (preproc_include path: (system_lib_string) @module)
-        (preproc_include path: (string_literal) @module)
-      `;
-    } else {
-      return [];
-    }
-
     try {
-      const importQuery = new Parser.Query(language, importQueryString);
+      const importQuery = this.getImportQuery(langKey, language);
       const importMatches = importQuery.matches(tree.rootNode);
 
       for (const match of importMatches) {
         for (const capture of match.captures) {
-          // Skip the helper @require capture — only collect actual @module names
           if (capture.name === 'module') {
             const moduleText = capture.node.text.trim();
             if (moduleText && !importedModules.includes(moduleText)) {
