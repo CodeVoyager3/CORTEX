@@ -86,7 +86,7 @@ export default function SandboxPage() {
   }, []);
 
   return (
-    <div className="flex flex-col h-screen bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 overflow-hidden">
+    <div className="flex flex-col min-h-dvh h-dvh bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 overflow-hidden">
       {/* Public Demo Banner */}
       <div className="bg-orange-500/10 border-b border-orange-500/20 px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
         <span className="text-orange-700 dark:text-orange-300 font-medium">
@@ -102,7 +102,7 @@ export default function SandboxPage() {
       </div>
 
       {/* Top Header */}
-      <header className="h-13 border-b border-neutral-200 dark:border-neutral-800/80 px-5 flex items-center justify-between shrink-0 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-sm">
+      <header className="h-13 border-b border-neutral-200 dark:border-neutral-800/80 px-3.5 sm:px-5 flex items-center justify-between shrink-0 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-sm">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5 group">
             <Image
@@ -165,11 +165,11 @@ export default function SandboxPage() {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar currentView={currentView} onNavigate={setCurrentView} health={health} />
         <main className="flex-1 flex flex-col overflow-hidden">
-          <div className="md:hidden border-b border-neutral-200 dark:border-neutral-800/80 px-3 shrink-0 bg-white dark:bg-neutral-950">
+          <div className="lg:hidden border-b border-neutral-200 dark:border-neutral-800/80 px-2 sm:px-4 shrink-0 bg-white dark:bg-neutral-950 overflow-x-auto scrollbar-hide">
             <Tabs value={currentView} onValueChange={(v) => setCurrentView(v as NavView)} variant="underline">
-              <TabsList className="border-b-0">
+              <TabsList className="border-b-0 w-max min-w-full justify-start">
                 {(Object.entries(viewLabels) as [NavView, string][]).map(([view, label]) => (
-                  <TabsTrigger key={view} value={view} className="text-xs px-3 py-2.5">
+                  <TabsTrigger key={view} value={view} className="text-xs px-3 py-2.5 whitespace-nowrap">
                     {label}
                   </TabsTrigger>
                 ))}

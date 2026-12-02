@@ -83,14 +83,15 @@ export const HeroHeader = () => {
                             </ul>
                         </div>
 
-                        <div className="in-data-[state=active]:block lg:in-data-[state=active]:flex mb-6 hidden w-full flex-wrap items-center justify-end max-lg:space-y-8 md:flex-nowrap lg:m-0 lg:flex lg:w-fit lg:gap-6">
-                            <div className="lg:hidden">
-                                <ul>
+                        <div className="in-data-[state=active]:block lg:in-data-[state=active]:flex mb-6 hidden w-full max-h-[calc(100dvh-5rem)] overflow-y-auto flex-wrap items-center justify-end max-lg:space-y-6 max-lg:pt-4 md:flex-nowrap lg:m-0 lg:flex lg:w-fit lg:max-h-none lg:overflow-visible lg:gap-6">
+                            <div className="w-full lg:hidden">
+                                <ul className="divide-y divide-border/50">
                                     {menuItems.map((item, index) => (
                                         <li key={index}>
                                             <Link
                                                 href={item.href}
-                                                className="text-foreground block py-3 text-2xl font-medium"
+                                                onClick={() => setMenuState(false)}
+                                                className="text-foreground block py-3.5 text-lg font-medium"
                                             >
                                                 <span>{item.name}</span>
                                             </Link>
@@ -98,22 +99,29 @@ export const HeroHeader = () => {
                                     ))}
                                 </ul>
                             </div>
-                            <div className="flex w-full flex-col items-center space-y-3 sm:flex-row sm:gap-2.5 sm:space-y-0 md:w-fit">
-                                <ThemeToggle
-                                    variant="circle"
-                                    className="size-8 rounded-full border border-border/70 bg-foreground/5 text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground"
-                                    iconClassName="size-4"
-                                />
+                            <div className="flex w-full flex-col items-stretch gap-2.5 sm:flex-row sm:items-center md:w-fit">
+                                <div className="flex items-center justify-between sm:justify-start">
+                                    <span className="text-xs text-muted-foreground sm:hidden">Theme</span>
+                                    <ThemeToggle
+                                        variant="circle"
+                                        className="size-8 rounded-full border border-border/70 bg-foreground/5 text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground"
+                                        iconClassName="size-4"
+                                    />
+                                </div>
                                 <Button
                                     asChild
                                     size="sm"
                                     variant="outline"
+                                    className="w-full sm:w-auto"
+                                    onClick={() => setMenuState(false)}
                                 >
                                     <Link href="/login">Sign in</Link>
                                 </Button>
                                 <Button
                                     asChild
                                     size="sm"
+                                    className="w-full sm:w-auto"
+                                    onClick={() => setMenuState(false)}
                                 >
                                     <Link href="/dashboard">Open Dashboard</Link>
                                 </Button>

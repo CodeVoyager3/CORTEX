@@ -121,16 +121,18 @@ export function CopilotPanel({
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       {/* Header */}
-      <div className="px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex items-center gap-3 shrink-0 bg-white dark:bg-neutral-950">
-        <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center">
-          <SparklesDuotone className="w-4 h-4 text-orange-500 dark:text-orange-400" />
-        </div>
-        <div>
-          <h1 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">Copilot Chat</h1>
-          <p className="text-neutral-400 dark:text-neutral-500 text-xs">Powered by GraphRAG · Ask anything about the codebase</p>
+      <div className="px-4 sm:px-6 lg:px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-white dark:bg-neutral-950">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center shrink-0">
+            <SparklesDuotone className="w-4 h-4 text-orange-500 dark:text-orange-400" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">Copilot Chat</h1>
+            <p className="text-neutral-400 dark:text-neutral-500 text-xs truncate">Powered by GraphRAG · Ask anything about the codebase</p>
+          </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5 text-xs">
             <button
               type="button"
@@ -168,7 +170,7 @@ export function CopilotPanel({
       </div>
 
       {mode === 'simulate' && (
-        <div className="px-7 py-2.5 border-b border-orange-500/20 bg-orange-500/5 flex flex-wrap items-center gap-3 shrink-0">
+        <div className="px-4 sm:px-6 lg:px-7 py-2.5 border-b border-orange-500/20 bg-orange-500/5 flex flex-wrap items-center gap-3 shrink-0">
           <span className="text-xs font-medium text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
             <GitBranchDuotone className="w-3.5 h-3.5" />
             Target Symbol:
@@ -227,7 +229,7 @@ export function CopilotPanel({
                 </div>
               )}
 
-              <div className={`max-w-2xl group ${msg.role === 'user' ? '' : 'flex-1'}`}>
+              <div className={`min-w-0 max-w-2xl group ${msg.role === 'user' ? '' : 'flex-1'}`}>
                 <div className={`flex items-center gap-2 mb-1 ${msg.role === 'user' ? 'justify-end' : ''}`}>
                   <span className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
                     {msg.role === 'user' ? 'You' : 'CORTEX'}
@@ -236,7 +238,7 @@ export function CopilotPanel({
                 </div>
 
                 <div
-                  className={`relative rounded-2xl px-4 py-3 ${
+                  className={`relative rounded-2xl px-4 py-3 min-w-0 break-words overflow-x-auto ${
                     msg.role === 'user'
                       ? 'bg-orange-500 text-white border border-orange-400'
                       : 'bg-white dark:bg-neutral-900/80 border border-neutral-100 dark:border-neutral-800/60 text-neutral-800 dark:text-neutral-200'
@@ -282,7 +284,7 @@ export function CopilotPanel({
                   )}
 
                   {msg.role === 'bot' && (
-                    <div className="mt-2 flex justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <div className="mt-2 flex justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <CopyButton
                         value={msg.content}
                         showLabel
@@ -320,7 +322,7 @@ export function CopilotPanel({
       </div>
 
       {/* Input bar */}
-      <div className="px-6 py-4 border-t border-neutral-200 dark:border-neutral-800/80 shrink-0 bg-white dark:bg-neutral-950">
+      <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-neutral-200 dark:border-neutral-800/80 shrink-0 bg-white dark:bg-neutral-950">
         <div className="max-w-3xl mx-auto">
           <PlaceholdersAndVanishInput
             placeholders={

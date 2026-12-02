@@ -325,7 +325,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       {/* Header */}
-      <div className="px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex items-center gap-3 shrink-0 bg-white dark:bg-neutral-950">
+      <div className="px-4 sm:px-6 lg:px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex flex-wrap items-center gap-3 shrink-0 bg-white dark:bg-neutral-950">
         <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 flex items-center justify-center">
           <Database className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
         </div>
@@ -342,7 +342,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
         <div className="grid grid-cols-1 xl:grid-cols-3 min-h-full">
 
           {/* Left: ingestion form */}
-          <div className="xl:border-r border-b xl:border-b-0 border-neutral-100 dark:border-neutral-800/60 px-6 py-6 flex flex-col gap-6 bg-neutral-50/50 dark:bg-neutral-900/20">
+          <div className="xl:border-r border-b xl:border-b-0 border-neutral-100 dark:border-neutral-800/60 px-4 sm:px-6 py-5 sm:py-6 flex flex-col gap-6 bg-neutral-50/50 dark:bg-neutral-900/20">
             {/* GitHub App Installation Banner */}
             {installUrl && (
               <div className="p-4 rounded-xl bg-gradient-to-br from-neutral-900 to-neutral-800 text-white dark:from-neutral-900/90 dark:to-neutral-950/80 border border-neutral-700/60 dark:border-neutral-800 shadow-md">
@@ -523,7 +523,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-neutral-800 dark:text-neutral-200 font-semibold text-sm">{repo.owner}/{repo.name}</h3>
+                            <h3 className="text-neutral-800 dark:text-neutral-200 font-semibold text-sm break-words">{repo.owner}/{repo.name}</h3>
                             <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border font-medium ${cfg.color} ${cfg.bg} ${cfg.border}`}>
                               <StatusIcon className={`w-3 h-3 ${status === 'pending' ? 'animate-spin' : ''}`} />
                               {cfg.label}
@@ -546,7 +546,7 @@ export function RepoPanel({ onActivity }: RepoPanelProps) {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex-shrink-0">
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleExpand(repo); }}
                             title={expanded ? 'Collapse' : 'Details & PR review'}

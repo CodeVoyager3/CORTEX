@@ -79,10 +79,29 @@ export default function FeaturesSection() {
     return (
         <section id="features" className="py-16 md:py-20">
             <div className="mx-auto max-w-7xl px-6">
-                <h2 className="text-muted-foreground max-w-4xl text-balance text-4xl font-medium tracking-tight">
+                <h2 className="text-muted-foreground max-w-4xl text-balance text-3xl font-medium tracking-tight sm:text-4xl">
                     <span className="text-foreground">Built for the full code lifecycle.</span> <br /> From AST ingestion to pull request guardrails.
                 </h2>
-                <div className="mt-16 grid gap-6 md:mt-32 lg:grid-cols-[auto_1fr]">
+
+                {/* Mobile & tablet horizontal feature jumper */}
+                <div className="lg:hidden sticky top-16 z-10 -mx-6 mt-6 flex gap-2 overflow-x-auto border-b border-border/50 bg-background/85 px-6 py-3 backdrop-blur-md">
+                    {features.map((feature) => (
+                        <button
+                            key={feature.id}
+                            type="button"
+                            onClick={() => scrollToFeature(feature.id)}
+                            className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                activeId === feature.id
+                                    ? 'border-orange-500/40 bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                                    : 'border-border/60 bg-background/60 text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            {feature.label}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="mt-10 grid gap-6 md:mt-24 lg:mt-32 lg:grid-cols-[auto_1fr]">
                     <div className="sticky top-24 h-fit w-56 max-lg:hidden">
                         <div className="text-muted-foreground text-sm">Capabilities</div>
                         <div className="-ml-4 mt-4 flex flex-col *:justify-start">
@@ -115,7 +134,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['ast-indexing']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[220px] rounded-3xl border p-4 sm:p-6 md:col-span-3">
                                 <AstChunkIllustration />
                             </div>
                         </div>
@@ -135,7 +154,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['pr-reviews']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[220px] rounded-3xl border p-4 sm:p-6 md:col-span-3">
                                 <PrReviewIllustration />
                             </div>
                         </div>
@@ -155,7 +174,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['graph-chat']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[220px] rounded-3xl border p-4 sm:p-6 md:col-span-3">
                                 <AIInputIllustration />
                             </div>
                         </div>
@@ -175,7 +194,7 @@ export default function FeaturesSection() {
                                 </div>
                                 <FeatureList items={featureHighlights['impacted-tests']} />
                             </div>
-                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[260px] rounded-3xl border p-6 md:col-span-3">
+                            <div className="border-border/50 bg-foreground/2 relative flex min-h-[220px] rounded-3xl border p-4 sm:p-6 md:col-span-3">
                                 <ImpactedTestsIllustration />
                             </div>
                         </div>

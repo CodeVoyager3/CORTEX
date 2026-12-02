@@ -133,7 +133,7 @@ export function DependencyPanel({
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       {/* Header */}
-      <div className="px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex items-center justify-between shrink-0 bg-white dark:bg-neutral-950">
+      <div className="px-4 sm:px-6 lg:px-7 py-4 border-b border-neutral-100 dark:border-neutral-800/60 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-white dark:bg-neutral-950">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center">
             <GitBranch className="w-4 h-4 text-orange-500 dark:text-orange-400" />
@@ -165,10 +165,10 @@ export function DependencyPanel({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-hide bg-white dark:bg-neutral-950">
-        <div className="grid grid-cols-1 xl:grid-cols-3 h-full">
+      <div className="flex-1 overflow-y-auto xl:overflow-hidden scrollbar-hide bg-white dark:bg-neutral-950">
+        <div className="grid grid-cols-1 xl:grid-cols-3 min-h-full xl:h-full">
           {/* Left panel */}
-          <div className="xl:border-r border-neutral-100 dark:border-neutral-800/60 px-6 py-6 flex flex-col gap-6 bg-neutral-50/50 dark:bg-neutral-900/20">
+          <div className="xl:border-r border-neutral-100 dark:border-neutral-800/60 px-4 sm:px-6 py-5 sm:py-6 flex flex-col gap-6 bg-neutral-50/50 dark:bg-neutral-900/20 xl:overflow-y-auto">
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 block mb-2">
                 Entity Name
@@ -402,23 +402,88 @@ export function DependencyPanel({
                 ) : viewMode === 'graph' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                     <div className={primaryMatch?.content && showCodeDrawer ? 'lg:col-span-2 space-y-2' : 'lg:col-span-3 space-y-2'}>
-                      <DependencyFlowCanvas
-                        rootEntity={result.entity}
-                        callers={result.callers ?? []}
-                        dependencies={result.dependencies}
-                        onSelectSymbol={(sym) => handleSearch(sym)}
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
-                        <span>Click any caller or dependency node in the canvas to traverse its AST edges.</span>
+                      {/* Mobile Vertical Blast-Radius Flow (< 640px) */}
+                      <div className="sm:hidden space-y-3">
+                        {result.callers && result.callers.length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                              Incoming Callers ({result.callers.length})
+                            </p>
+                            <div className="space-y-1.5 pl-3 border-l-2 border-neutral-200 dark:border-neutral-800">
+                              {result.callers.map((caller, idx) => (
+                                <button
+                                  key={`m-caller-${caller}-${idx}`}
+                                  type="button"
+                                  onClick={() => handleSearch(caller)}
+                                  className="w-full text-left px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/60 text-xs font-mono text-neutral-800 dark:text-neutral-200 break-words hover:border-orange-400 transition-colors"
+                                >
+                                  {caller}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="px-3.5 py-2.5 rounded-lg border-2 border-orange-500/70 bg-orange-50/70 dark:bg-orange-950/30">
+                          <p className="text-[10px] font-mono uppercase tracking-wider text-orange-600 dark:text-orange-400">
+                            Target Symbol
+                          </p>
+                          <p className="text-xs font-mono font-semibold text-neutral-950 dark:text-neutral-50 break-words mt-0.5">
+                            {result.entity}
+                          </p>
+                        </div>
+
+                        {result.dependencies.length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                              Outgoing Dependencies ({result.dependencies.length})
+                            </p>
+                            <div className="space-y-1.5 pl-3 border-l-2 border-orange-300 dark:border-orange-800">
+                              {result.dependencies.map((dep, idx) => (
+                                <button
+                                  key={`m-dep-${dep}-${idx}`}
+                                  type="button"
+                                  onClick={() => handleSearch(dep)}
+                                  className="w-full text-left px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/60 text-xs font-mono text-neutral-800 dark:text-neutral-200 break-words hover:border-orange-400 transition-colors"
+                                >
+                                  {dep}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {primaryMatch?.content && (
                           <button
                             type="button"
                             onClick={() => setShowCodeDrawer((v) => !v)}
-                            className="text-orange-600 dark:text-orange-400 hover:underline"
+                            className="text-[11px] font-mono text-orange-600 dark:text-orange-400 hover:underline"
                           >
                             {showCodeDrawer ? 'Hide AST Code Drawer' : 'Show AST Code Drawer'}
                           </button>
                         )}
+                      </div>
+
+                      {/* Desktop / Tablet Interactive Canvas (>= 640px) */}
+                      <div className="hidden sm:block space-y-2">
+                        <DependencyFlowCanvas
+                          rootEntity={result.entity}
+                          callers={result.callers ?? []}
+                          dependencies={result.dependencies}
+                          onSelectSymbol={(sym) => handleSearch(sym)}
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
+                          <span>Click any caller or dependency node in the canvas to traverse its AST edges.</span>
+                          {primaryMatch?.content && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCodeDrawer((v) => !v)}
+                              className="text-orange-600 dark:text-orange-400 hover:underline"
+                            >
+                              {showCodeDrawer ? 'Hide AST Code Drawer' : 'Show AST Code Drawer'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -487,7 +552,7 @@ export function DependencyPanel({
                                   e.stopPropagation();
                                   handleSearch(dep);
                                 }}
-                                className="opacity-0 group-hover:opacity-100 text-neutral-400 dark:text-neutral-500 hover:text-orange-500 dark:hover:text-orange-400 text-xs transition-all px-2 py-0.5 rounded-md hover:bg-orange-50 dark:hover:bg-orange-500/10 shrink-0 flex items-center gap-1"
+                                className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-neutral-400 dark:text-neutral-500 hover:text-orange-500 dark:hover:text-orange-400 text-xs transition-all px-2 py-0.5 rounded-md hover:bg-orange-50 dark:hover:bg-orange-500/10 shrink-0 flex items-center gap-1"
                               >
                                 Explore
                                 <ArrowRight className="w-3 h-3" />

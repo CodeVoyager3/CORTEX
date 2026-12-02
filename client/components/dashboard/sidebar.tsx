@@ -38,7 +38,7 @@ export function Sidebar({ currentView, onNavigate, health }: SidebarProps) {
   ];
 
   return (
-    <aside className="hidden md:flex flex-col h-full w-60 bg-neutral-50 dark:bg-neutral-900/40 border-r border-neutral-200 dark:border-neutral-800/80 shrink-0 overflow-hidden">
+    <aside className="hidden lg:flex flex-col h-full w-60 bg-neutral-50 dark:bg-neutral-900/40 border-r border-neutral-200 dark:border-neutral-800/80 shrink-0 overflow-hidden">
       {/* Main navigation */}
       <div className="flex-1 overflow-y-auto scrollbar-hide py-4 px-3 space-y-6">
         <div className="space-y-1">

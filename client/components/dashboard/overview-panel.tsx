@@ -84,7 +84,7 @@ export function OverviewPanel({
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       {/* Header */}
-      <div className="px-7 py-5 border-b border-neutral-200 dark:border-neutral-800/80 flex items-start justify-between shrink-0">
+      <div className="px-4 sm:px-6 lg:px-7 py-4 sm:py-5 border-b border-neutral-200 dark:border-neutral-800/80 flex flex-wrap items-start justify-between gap-2 shrink-0">
         <div>
           <h1 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 tracking-tight">
             Overview
@@ -107,7 +107,7 @@ export function OverviewPanel({
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto scrollbar-hide px-7 py-6 space-y-8">
+      <div className="flex-1 overflow-y-auto scrollbar-hide px-4 sm:px-6 lg:px-7 py-5 sm:py-6 space-y-8">
         {/* Stats */}
         <section>
           <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-3">

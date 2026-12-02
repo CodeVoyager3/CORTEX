@@ -160,7 +160,7 @@ export default function DashboardPage() {
     currentView !== 'overview' ? ['overview', currentView] : ['overview'];
 
   return (
-    <div className="min-h-screen h-screen bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col overflow-hidden font-sans">
+    <div className="min-h-dvh h-dvh bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col overflow-hidden font-sans">
       <CommandPalette
         items={commandItems}
         open={paletteOpen}
@@ -170,7 +170,7 @@ export default function DashboardPage() {
       />
 
       {/* Top Nav */}
-      <header className="w-full bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800/80 px-5 h-14 flex items-center justify-between shrink-0 z-30">
+      <header className="w-full bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800/80 px-3.5 sm:px-5 h-14 flex items-center justify-between shrink-0 z-30">
         <div className="flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2 group">
             <Image
@@ -266,12 +266,12 @@ export default function DashboardPage() {
         <Sidebar currentView={currentView} onNavigate={setCurrentView} health={health} />
 
         <main className="flex-1 flex flex-col overflow-hidden">
-          {/* Mobile-only beUI Tabs */}
-          <div className="md:hidden border-b border-neutral-200 dark:border-neutral-800/80 px-3 shrink-0 bg-white dark:bg-neutral-950">
+          {/* Mobile & tablet Tabs */}
+          <div className="lg:hidden border-b border-neutral-200 dark:border-neutral-800/80 px-2 sm:px-4 shrink-0 bg-white dark:bg-neutral-950 overflow-x-auto scrollbar-hide">
             <Tabs value={currentView} onValueChange={(v) => setCurrentView(v as NavView)} variant="underline">
-              <TabsList className="border-b-0">
+              <TabsList className="border-b-0 w-max min-w-full justify-start">
                 {(Object.entries(viewLabels) as [NavView, string][]).map(([view, label]) => (
-                  <TabsTrigger key={view} value={view} className="text-xs px-3 py-2.5">
+                  <TabsTrigger key={view} value={view} className="text-xs px-3 py-2.5 whitespace-nowrap">
                     {label}
                   </TabsTrigger>
                 ))}
