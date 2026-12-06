@@ -28,15 +28,27 @@ function isTestNode(label: string): boolean {
 }
 
 /** Parses `"symbolName (path/to/file.ts)"` or `"path/to/file.ts"` cleanly. */
-function parseNodeRef(raw: string): { symbol: string; sub?: string; clickable: boolean } {
+function parseNodeRef(raw: string): { symbol: string; displayTitle: string; sub?: string; clickable: boolean } {
   const match = raw.match(/^([^\s(]+)\s+\(([^)]+)\)$/);
   if (match && match[1]) {
-    return { symbol: match[1], sub: match[2], clickable: true };
+    return { symbol: match[1], displayTitle: match[1], sub: match[2], clickable: true };
   }
   const looksLikeFile = raw.includes('/') && !raw.includes(' ');
+  if (looksLikeFile) {
+    const lastSlash = raw.lastIndexOf('/');
+    const fileName = raw.slice(lastSlash + 1);
+    const dir = raw.slice(0, lastSlash);
+    return {
+      symbol: raw,
+      displayTitle: fileName || raw,
+      sub: dir || undefined,
+      clickable: false,
+    };
+  }
   return {
     symbol: raw,
-    clickable: !looksLikeFile,
+    displayTitle: raw,
+    clickable: true,
   };
 }
 
@@ -151,7 +163,13 @@ export function DependencyFlowCanvas({
       position: { x: 320, y: centerY },
       sourcePosition: Position.Right,
       targetPosition: Position.Left,
-      data: { label: rootEntity },
+      data: {
+        label: (
+          <div className="truncate max-w-[200px]" title={rootEntity}>
+            {rootEntity}
+          </div>
+        ),
+      },
       style: {
         background: 'rgba(249, 115, 22, 0.16)',
         border: '1.5px solid #f97316',
@@ -162,6 +180,8 @@ export function DependencyFlowCanvas({
         fontWeight: 700,
         color: 'var(--foreground)',
         boxShadow: '0 8px 24px rgba(249,115,22,0.18)',
+        maxWidth: 235,
+        overflow: 'hidden',
       },
     });
 
@@ -176,13 +196,13 @@ export function DependencyFlowCanvas({
         targetPosition: Position.Left,
         data: {
           symbol: parsed.clickable ? parsed.symbol : undefined,
-          label: parsed.sub ? (
-            <div className="text-left leading-tight">
-              <div className="font-semibold truncate max-w-[205px]">{parsed.symbol}</div>
-              <div className="text-[10px] opacity-65 truncate max-w-[205px] mt-0.5">{parsed.sub}</div>
+          label: (
+            <div className="text-left leading-tight overflow-hidden" title={rawCaller}>
+              <div className="font-semibold truncate">{parsed.displayTitle}</div>
+              {parsed.sub && (
+                <div className="text-[10px] opacity-65 truncate mt-0.5">{parsed.sub}</div>
+              )}
             </div>
-          ) : (
-            parsed.symbol
           ),
         },
         style: {
@@ -194,7 +214,8 @@ export function DependencyFlowCanvas({
           fontSize: 11,
           color: 'var(--foreground)',
           cursor: parsed.clickable ? 'pointer' : 'default',
-          maxWidth: 240,
+          width: 235,
+          overflow: 'hidden',
         },
       });
       builtEdges.push({
@@ -218,13 +239,13 @@ export function DependencyFlowCanvas({
         targetPosition: Position.Left,
         data: {
           symbol: parsed.clickable ? parsed.symbol : undefined,
-          label: parsed.sub ? (
-            <div className="text-left leading-tight">
-              <div className="font-semibold truncate max-w-[215px]">{parsed.symbol}</div>
-              <div className="text-[10px] opacity-65 truncate max-w-[215px] mt-0.5">{parsed.sub}</div>
+          label: (
+            <div className="text-left leading-tight overflow-hidden" title={dep}>
+              <div className="font-semibold truncate">{parsed.displayTitle}</div>
+              {parsed.sub && (
+                <div className="text-[10px] opacity-65 truncate mt-0.5">{parsed.sub}</div>
+              )}
             </div>
-          ) : (
-            parsed.symbol
           ),
         },
         style: {
@@ -236,7 +257,8 @@ export function DependencyFlowCanvas({
           fontSize: 11,
           color: 'var(--foreground)',
           cursor: parsed.clickable ? 'pointer' : 'default',
-          maxWidth: 250,
+          width: 245,
+          overflow: 'hidden',
         },
       });
       builtEdges.push({
