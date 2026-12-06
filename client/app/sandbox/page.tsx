@@ -115,13 +115,13 @@ export default function SandboxPage() {
             <span className="font-semibold text-sm tracking-tight">CORTEX</span>
           </Link>
           <div className="hidden sm:flex items-center gap-1 ml-1">
-            <ChevronRightDuotone className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600" />
+            <ChevronRightDuotone className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-300" />
             <span className="text-xs px-2 py-1 rounded-md text-neutral-800 dark:text-neutral-200 font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
               {viewLabels[currentView]}
             </span>
             {repos.length > 0 && (
               <div className="flex items-center gap-1 ml-2">
-                <span className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500">Repo:</span>
+                <span className="text-[11px] font-mono text-neutral-600 dark:text-neutral-300">Repo:</span>
                 <select
                   value={activeRepoId}
                   onChange={(e) => setActiveRepoId(e.target.value)}
@@ -149,7 +149,7 @@ export default function SandboxPage() {
           </AnimatedBadge>
           <ThemeToggle
             variant="circle"
-            className="w-8 h-8 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400"
+            className="w-8 h-8 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-200"
             iconClassName="w-3.5 h-3.5"
           />
           <Link

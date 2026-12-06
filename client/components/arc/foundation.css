@@ -17,8 +17,8 @@
   --surface-raised: var(--neutral-0);
   --surface-muted: var(--neutral-2);
   --foreground: var(--neutral-11);
-  --text-secondary: var(--neutral-8);
-  --text-muted: var(--neutral-7);
+  --text-secondary: var(--neutral-9);
+  --text-muted: var(--neutral-8);
   --border: oklch(93.5% 0 0);
   --border-subtle: oklch(96.5% 0 0);
   --border-strong: oklch(82% 0 0);
@@ -119,8 +119,8 @@
   /* Keep muted surfaces and hover states distinct from the base surface in dark mode. */
   --surface-muted: oklch(26% 0 0);
   --foreground: oklch(96% 0 0);
-  --text-secondary: oklch(77% 0 0);
-  --text-muted: oklch(64% 0 0);
+  --text-secondary: oklch(84% 0 0);
+  --text-muted: oklch(72% 0 0);
   --border: oklch(29% 0 0);
   --border-subtle: oklch(25% 0 0);
   --border-strong: oklch(40% 0 0);

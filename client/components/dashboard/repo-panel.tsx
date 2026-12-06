@@ -74,7 +74,7 @@ const severityCls: Record<string, string> = {
   critical: 'text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20',
   high: 'text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-500/10 border-orange-200 dark:border-orange-500/20',
   medium: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20',
-  low: 'text-neutral-500 dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/40 border-neutral-200 dark:border-neutral-700',
+  low: 'text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-800/40 border-neutral-200 dark:border-neutral-700',
 };
 
 const githubUrl = (repo: ApiRepo) => `https://github.com/${repo.owner}/${repo.name}`;
@@ -356,9 +356,9 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
         </div>
         <div>
           <h1 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">Repositories</h1>
-          <p className="text-neutral-400 dark:text-neutral-500 text-xs">Index and manage your codebase repositories</p>
+          <p className="text-neutral-600 dark:text-neutral-300 text-xs">Index and manage your codebase repositories</p>
         </div>
-        <div className="ml-auto text-neutral-400 dark:text-neutral-500 text-xs border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900">
+        <div className="ml-auto text-neutral-600 dark:text-neutral-300 text-xs border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900">
           {repos.filter((r) => r.lastIndexedSha).length} indexed
         </div>
       </div>
@@ -385,7 +385,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                           Active
                         </span>
                       </div>
-                      <p className="text-[11px] text-neutral-600 dark:text-neutral-400 mt-1 leading-relaxed">
+                      <p className="text-[11px] text-neutral-700 dark:text-neutral-200 mt-1 leading-relaxed">
                         {installOwners.length > 0
                           ? `Connected to ${installOwners.join(', ')}. Automated PR reviews & push sync are active.`
                           : 'Automated PR reviews and blast-radius analysis are active on your repositories.'}
@@ -435,12 +435,12 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
             )}
 
             <div>
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-3">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-3">
                 Index a Repository
               </h2>
               <form onSubmit={handleIngest} className="flex flex-col gap-3">
                 <div>
-                  <label htmlFor="repo-path" className="text-neutral-500 dark:text-neutral-400 text-xs font-medium block mb-1.5">
+                  <label htmlFor="repo-path" className="text-neutral-600 dark:text-neutral-300 text-xs font-medium block mb-1.5">
                     GitHub repository URL or owner/repo
                   </label>
                   <input
@@ -470,7 +470,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
               {(indexState === 'success' || indexState === 'error') && (
                 <button
                   onClick={handleReset}
-                  className="mt-1 text-[11px] text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+                  className="mt-1 text-[11px] text-neutral-600 dark:text-neutral-300 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
                 >
                   Dismiss
                 </button>
@@ -482,7 +482,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                     ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20'
                     : ingestStatus.type === 'error'
                     ? 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-500/20'
-                    : 'bg-neutral-50 dark:bg-neutral-900/60 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
+                    : 'bg-neutral-50 dark:bg-neutral-900/60 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                 }`}>
                   {ingestStatus.type === 'success'
                     ? <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -497,7 +497,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
 
             {/* Tips */}
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                 Quick Tips
               </p>
               {[
@@ -506,7 +506,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                 'Once indexed, use Copilot Chat to query the repo',
                 'Re-index any time to pick up new changes',
               ].map((tip, i) => (
-                <div key={i} className="flex items-start gap-2 text-neutral-400 dark:text-neutral-500 text-xs">
+                <div key={i} className="flex items-start gap-2 text-neutral-600 dark:text-neutral-300 text-xs">
                   <span className="text-orange-500 mt-0.5 flex-shrink-0">•</span>
                   {tip}
                 </div>
@@ -515,7 +515,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
 
             <div className="flex gap-2.5 p-3 rounded-xl bg-orange-50 dark:bg-orange-500/5 border border-orange-100 dark:border-orange-500/15 mt-auto">
               <Info className="w-4 h-4 text-orange-500 dark:text-orange-400/60 flex-shrink-0 mt-0.5" />
-              <p className="text-neutral-500 dark:text-neutral-400 text-xs leading-relaxed">
+              <p className="text-neutral-600 dark:text-neutral-300 text-xs leading-relaxed">
                 GraphRAG builds a rich knowledge graph from your code — functions, classes, imports, call chains, and semantic clusters.
               </p>
             </div>
@@ -524,10 +524,10 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
           {/* Right: repo list */}
           <div className="xl:col-span-2 px-6 py-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                 Indexed Repositories
               </h2>
-              <span className="text-neutral-400 dark:text-neutral-500 text-xs">{repos.length} total</span>
+              <span className="text-neutral-600 dark:text-neutral-300 text-xs">{repos.length} total</span>
             </div>
 
             {listError && (
@@ -550,16 +550,16 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
 
             {loadingRepos ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
-                <Loader2 className="w-6 h-6 text-neutral-300 dark:text-neutral-600 animate-spin" />
-                <p className="text-neutral-400 dark:text-neutral-500 text-sm">Loading repositories…</p>
+                <Loader2 className="w-6 h-6 text-neutral-600 dark:text-neutral-300 animate-spin" />
+                <p className="text-neutral-600 dark:text-neutral-300 text-sm">Loading repositories…</p>
               </div>
             ) : repos.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 gap-4">
                 <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 flex items-center justify-center">
                   <Database className="w-7 h-7 text-emerald-300 dark:text-emerald-500/40" />
                 </div>
-                <p className="text-neutral-400 dark:text-neutral-500 text-sm">No repositories indexed yet</p>
-                <p className="text-neutral-300 dark:text-neutral-600 text-xs">Use the form on the left to add your first repo</p>
+                <p className="text-neutral-600 dark:text-neutral-300 text-sm">No repositories indexed yet</p>
+                <p className="text-neutral-600 dark:text-neutral-300 text-xs">Use the form on the left to add your first repo</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -579,7 +579,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                     >
                       <div className="flex items-start gap-4 p-4">
                         <div className="w-10 h-10 rounded-xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-700 flex items-center justify-center flex-shrink-0">
-                          <Globe className="w-5 h-5 text-neutral-400 dark:text-neutral-500" />
+                          <Globe className="w-5 h-5 text-neutral-600 dark:text-neutral-300" />
                         </div>
 
                         <div className="flex-1 min-w-0">
@@ -590,17 +590,17 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                               {cfg.label}
                             </span>
                           </div>
-                          <p className="text-neutral-400 dark:text-neutral-500 text-xs font-mono mt-1 truncate">{githubUrl(repo)}</p>
+                          <p className="text-neutral-600 dark:text-neutral-300 text-xs font-mono mt-1 truncate">{githubUrl(repo)}</p>
                           <div className="flex items-center gap-4 mt-2 flex-wrap">
-                            <div className="flex items-center gap-1 text-neutral-400 dark:text-neutral-500 text-[11px]">
+                            <div className="flex items-center gap-1 text-neutral-600 dark:text-neutral-300 text-[11px]">
                               <Clock className="w-3 h-3" />
                               <span>{repo.lastIndexedSha ? `sha ${repo.lastIndexedSha.slice(0, 7)}` : 'Not indexed yet'}</span>
                             </div>
-                            <div className="flex items-center gap-1 text-neutral-400 dark:text-neutral-500 text-[11px]">
+                            <div className="flex items-center gap-1 text-neutral-600 dark:text-neutral-300 text-[11px]">
                               <GitBranch className="w-3 h-3" />
                               <span>{repo.fileCount} files · {repo.chunkCount} chunks</span>
                             </div>
-                            <div className="flex items-center gap-1 text-neutral-400 dark:text-neutral-500 text-[11px]">
+                            <div className="flex items-center gap-1 text-neutral-600 dark:text-neutral-300 text-[11px]">
                               <GitPullRequest className="w-3 h-3" />
                               <span>{repo.reviewCount} reviews</span>
                             </div>
@@ -611,7 +611,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleExpand(repo); }}
                             title={expanded ? 'Collapse' : 'Details & PR review'}
-                            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-300 dark:text-neutral-600 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
                           >
                             {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                           </button>
@@ -620,7 +620,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-300 dark:text-neutral-600 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
@@ -645,7 +645,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                           className="px-4 pb-4 pt-3 border-t border-neutral-100 dark:border-neutral-800/60 animate-fade-in cursor-default"
                         >
                           {detailLoading ? (
-                            <div className="flex items-center gap-2 py-3 text-neutral-400 dark:text-neutral-500 text-xs">
+                            <div className="flex items-center gap-2 py-3 text-neutral-600 dark:text-neutral-300 text-xs">
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               Loading repository details…
                             </div>
@@ -653,7 +653,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                             <>
                               {/* PR review trigger */}
                               <form onSubmit={(e) => handleReview(repo, e)} className="flex flex-wrap items-center gap-2 mb-4">
-                                <div className="flex items-center gap-1.5 text-neutral-400 dark:text-neutral-500">
+                                <div className="flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
                                   <GitPullRequest className="w-3.5 h-3.5" />
                                   <span className="text-[11px] font-semibold uppercase tracking-wider">Review a PR</span>
                                 </div>
@@ -682,7 +682,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                                       ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20'
                                       : reviewState === 'error'
                                       ? 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-500/20'
-                                      : 'bg-neutral-50 dark:bg-neutral-900/60 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
+                                      : 'bg-neutral-50 dark:bg-neutral-900/60 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                                   }`}>
                                     {reviewState === 'success'
                                       ? <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
@@ -696,11 +696,11 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                               </form>
 
                               {/* Reviews list */}
-                              <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-2">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-2">
                                 Recent Reviews
                               </p>
                               {detail.reviews.length === 0 ? (
-                                <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-400 dark:text-neutral-500 text-xs">
+                                <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-600 dark:text-neutral-300 text-xs">
                                   <Info className="w-3.5 h-3.5 flex-shrink-0" />
                                   No reviews yet — run one on any open PR of this repository.
                                 </div>
@@ -713,24 +713,24 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                                         onClick={() => setExpandedReviewId(expandedReviewId === review.id ? null : review.id)}
                                         className="w-full flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-neutral-900/40 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-left"
                                       >
-                                        <GitPullRequest className="w-3.5 h-3.5 text-neutral-400 dark:text-neutral-500 flex-shrink-0" />
+                                        <GitPullRequest className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-300 flex-shrink-0" />
                                         <span className="text-neutral-700 dark:text-neutral-300 text-xs font-medium">PR #{review.prNumber}</span>
                                         <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${reviewStatusCls[review.status] ?? reviewStatusCls.pending}`}>
                                           {review.status}
                                         </span>
-                                        <span className="text-neutral-400 dark:text-neutral-500 text-[11px] ml-auto">
+                                        <span className="text-neutral-600 dark:text-neutral-300 text-[11px] ml-auto">
                                           {review.issues.length} issue{review.issues.length === 1 ? '' : 's'}
                                         </span>
-                                        <span className="text-neutral-300 dark:text-neutral-600 text-[11px]">·</span>
-                                        <span className="text-neutral-400 dark:text-neutral-500 text-[11px]">{formatReviewDate(review.createdAt)}</span>
+                                        <span className="text-neutral-600 dark:text-neutral-300 text-[11px]">·</span>
+                                        <span className="text-neutral-600 dark:text-neutral-300 text-[11px]">{formatReviewDate(review.createdAt)}</span>
                                         {expandedReviewId === review.id
-                                          ? <ChevronDown className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
-                                          : <ChevronRight className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />}
+                                          ? <ChevronDown className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-300 flex-shrink-0" />
+                                          : <ChevronRight className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-300 flex-shrink-0" />}
                                       </button>
                                       {expandedReviewId === review.id && (
                                         <div className="px-3 py-2.5 border-t border-neutral-100 dark:border-neutral-800/60 bg-neutral-50/50 dark:bg-neutral-800/20 space-y-1.5 animate-fade-in">
                                           {review.issues.length === 0 ? (
-                                            <p className="text-neutral-400 dark:text-neutral-500 text-xs">No issues recorded for this review.</p>
+                                            <p className="text-neutral-600 dark:text-neutral-300 text-xs">No issues recorded for this review.</p>
                                           ) : (
                                             review.issues.map((issue) => (
                                               <div key={issue.id} className="flex items-start gap-2">
@@ -738,7 +738,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                                                   {issue.severity}
                                                 </span>
                                                 <div className="min-w-0">
-                                                  <code className="text-neutral-500 dark:text-neutral-400 text-[11px] font-mono">{issue.filePath}:{issue.lineNumber}</code>
+                                                  <code className="text-neutral-600 dark:text-neutral-300 text-[11px] font-mono">{issue.filePath}:{issue.lineNumber}</code>
                                                   <p className="text-neutral-600 dark:text-neutral-300 text-xs leading-relaxed">{issue.description}</p>
                                                 </div>
                                               </div>
@@ -754,7 +754,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                               {/* Sample of indexed symbols */}
                               {detail.repo.chunks.length > 0 && (
                                 <div className="mt-4">
-                                  <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-2">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-2">
                                     Indexed Symbols (sample)
                                   </p>
                                   <div className="flex flex-wrap gap-1.5">
@@ -762,9 +762,9 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                                       <span
                                         key={chunk.id}
                                         title={chunk.filePath}
-                                        className="px-2 py-1 rounded-lg bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-500 dark:text-neutral-400 text-[11px] font-mono"
+                                        className="px-2 py-1 rounded-lg bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-600 dark:text-neutral-300 text-[11px] font-mono"
                                       >
-                                        {chunk.symbolName} <span className="text-neutral-300 dark:text-neutral-600">· {chunk.nodeType}</span>
+                                        {chunk.symbolName} <span className="text-neutral-600 dark:text-neutral-300">· {chunk.nodeType}</span>
                                       </span>
                                     ))}
                                   </div>
@@ -772,7 +772,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                               )}
                             </>
                           ) : (
-                            <div className="flex items-center gap-2 py-3 text-neutral-400 dark:text-neutral-500 text-xs">
+                            <div className="flex items-center gap-2 py-3 text-neutral-600 dark:text-neutral-300 text-xs">
                               <AlertCircle className="w-3.5 h-3.5" />
                               Could not load repository details. Try again later.
                             </div>
@@ -784,7 +784,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                 })}
 
                 <button
-                  className="w-full flex items-center justify-center gap-2 py-3 border border-dashed border-neutral-200 dark:border-neutral-700 hover:border-orange-300 dark:hover:border-orange-500/30 rounded-xl text-neutral-400 dark:text-neutral-500 hover:text-orange-500 dark:hover:text-orange-400 text-sm transition-all duration-200"
+                  className="w-full flex items-center justify-center gap-2 py-3 border border-dashed border-neutral-200 dark:border-neutral-700 hover:border-orange-300 dark:hover:border-orange-500/30 rounded-xl text-neutral-600 dark:text-neutral-300 hover:text-orange-500 dark:hover:text-orange-400 text-sm transition-all duration-200"
                   onClick={() => document.getElementById('repo-path')?.focus()}
                 >
                   <Plus className="w-4 h-4" />

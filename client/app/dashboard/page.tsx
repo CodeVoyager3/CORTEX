@@ -189,13 +189,13 @@ export default function DashboardPage() {
           <div className="flex items-center gap-1 ml-2">
             {breadcrumbs.map((crumb, i) => (
               <div key={crumb} className="flex items-center gap-1">
-                {i > 0 && <ChevronRightDuotone className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600" />}
+                {i > 0 && <ChevronRightDuotone className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-300" />}
                 <button
                   onClick={() => setCurrentView(crumb)}
                   className={`text-xs px-2 py-1 rounded-md transition-colors ${
                     i === breadcrumbs.length - 1
                       ? 'text-neutral-800 dark:text-neutral-200 font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800'
-                      : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
+                      : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-700 dark:hover:text-neutral-300'
                   }`}
                 >
                   {viewLabels[crumb]}
@@ -204,7 +204,7 @@ export default function DashboardPage() {
             ))}
             {repos.length > 0 && (
               <div className="flex items-center gap-1 ml-2">
-                <span className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500">Repo:</span>
+                <span className="text-[11px] font-mono text-neutral-600 dark:text-neutral-300">Repo:</span>
                 <select
                   value={activeRepoId}
                   onChange={(e) => setActiveRepoId(e.target.value)}
@@ -225,7 +225,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setPaletteOpen(true)}
-            className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs text-neutral-500 dark:text-neutral-400 transition-colors"
+            className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs text-neutral-600 dark:text-neutral-300 transition-colors"
             title="Open Command Palette (⌘K)"
           >
             <SearchDuotone className="w-3.5 h-3.5" />
@@ -245,7 +245,7 @@ export default function DashboardPage() {
 
           <ThemeToggle
             variant="circle"
-            className="w-8 h-8 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400"
+            className="w-8 h-8 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-200"
             iconClassName="w-3.5 h-3.5"
           />
 

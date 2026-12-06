@@ -89,7 +89,7 @@ export function OverviewPanel({
           <h1 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 tracking-tight">
             Overview
           </h1>
-          <p className="text-neutral-500 dark:text-neutral-400 text-xs mt-0.5 font-mono">
+          <p className="text-neutral-600 dark:text-neutral-300 text-xs mt-0.5 font-mono">
             {currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
             {' · '}
             <span className={backendOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}>
@@ -99,7 +99,7 @@ export function OverviewPanel({
         </div>
         <button
           onClick={() => void loadStats()}
-          className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors text-xs border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 rounded-md bg-white dark:bg-neutral-900"
+          className="flex items-center gap-2 text-neutral-700 dark:text-neutral-200 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors text-xs border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 rounded-md bg-white dark:bg-neutral-900"
         >
           <RefreshCwDuotone className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
@@ -110,7 +110,7 @@ export function OverviewPanel({
       <div className="flex-1 overflow-y-auto scrollbar-hide px-4 sm:px-6 lg:px-7 py-5 sm:py-6 space-y-8">
         {/* Stats */}
         <section>
-          <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-3">
+          <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-3">
             Index Summary
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -178,7 +178,7 @@ export function OverviewPanel({
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Quick queries + shortcuts */}
           <section className="xl:col-span-2 space-y-4">
-            <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+            <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
               {activeRepoLabel ? `Ask Copilot · ${activeRepoLabel}` : 'Ask Copilot'}
             </h2>
             {prompts.length > 0 ? (
@@ -196,7 +196,7 @@ export function OverviewPanel({
                 ))}
               </div>
             ) : (
-              <div className="px-4 py-3 rounded-lg border border-dashed border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500 dark:text-neutral-400 flex items-center justify-between gap-3">
+              <div className="px-4 py-3 rounded-lg border border-dashed border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-300 flex items-center justify-between gap-3">
                 <span>Index a repository to generate AST-grounded Copilot prompts.</span>
                 <button
                   onClick={() => onNavigate('repositories')}
@@ -243,7 +243,7 @@ export function OverviewPanel({
                       <p className="text-neutral-900 dark:text-neutral-100 text-sm font-medium">
                         {item.label}
                       </p>
-                      <p className="text-neutral-500 dark:text-neutral-400 text-xs mt-0.5">
+                      <p className="text-neutral-600 dark:text-neutral-300 text-xs mt-0.5">
                         {item.desc}
                       </p>
                     </div>
@@ -256,7 +256,7 @@ export function OverviewPanel({
           {/* Activity feed */}
           <section>
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+              <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                 Session Activity
               </h2>
             </div>
@@ -268,7 +268,7 @@ export function OverviewPanel({
 
         {/* System Health */}
         <section>
-          <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-3">
+          <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-3">
             System Health
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

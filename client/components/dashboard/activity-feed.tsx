@@ -24,8 +24,8 @@ export function ActivityFeed({ items }: ActivityFeedProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-10 gap-2">
-        <ClockDuotone className="w-8 h-8 text-neutral-200 dark:text-neutral-700" />
-        <p className="text-neutral-400 dark:text-neutral-500 text-sm">No recent activity</p>
+        <ClockDuotone className="w-8 h-8 text-neutral-400 dark:text-neutral-500" />
+        <p className="text-neutral-600 dark:text-neutral-300 text-sm">No recent activity</p>
       </div>
     );
   }
@@ -49,12 +49,12 @@ export function ActivityFeed({ items }: ActivityFeedProps) {
                 {item.query}
               </p>
               {item.entity && (
-                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 font-mono mt-0.5 truncate">
+                <p className="text-[11px] text-neutral-600 dark:text-neutral-300 font-mono mt-0.5 truncate">
                   → {item.entity}
                 </p>
               )}
             </div>
-            <div className="flex-shrink-0 flex items-center gap-1 text-neutral-300 dark:text-neutral-600">
+            <div className="flex-shrink-0 flex items-center gap-1 text-neutral-600 dark:text-neutral-300">
               <ClockDuotone className="w-3 h-3" />
               <span className="text-[11px]">{item.time}</span>
             </div>

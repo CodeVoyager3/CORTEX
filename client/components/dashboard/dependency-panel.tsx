@@ -163,7 +163,7 @@ export function DependencyPanel({
             <h1 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">
               Dependency Explorer
             </h1>
-            <p className="text-neutral-400 dark:text-neutral-500 text-xs">
+            <p className="text-neutral-600 dark:text-neutral-300 text-xs">
               Interactive AST graph & call relationship visualizer
             </p>
           </div>
@@ -191,12 +191,12 @@ export function DependencyPanel({
           {/* Left panel */}
           <div className="xl:border-r border-neutral-100 dark:border-neutral-800/60 px-4 sm:px-6 py-5 sm:py-6 flex flex-col gap-6 bg-neutral-50/50 dark:bg-neutral-900/20 xl:overflow-y-auto">
             <div>
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 block mb-2">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 block mb-2">
                 Entity Name
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-300 dark:text-neutral-600" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600 dark:text-neutral-300" />
                   <input
                     type="text"
                     placeholder="e.g. getProjects, AdminDashboard…"
@@ -219,7 +219,7 @@ export function DependencyPanel({
             {/* Indexed entities chips */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                   Indexed Symbols
                 </p>
                 <span className="text-[10px] text-neutral-400 font-mono">
@@ -242,7 +242,7 @@ export function DependencyPanel({
             {/* History */}
             {history.length > 0 && (
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-2">
                   Recent Searches
                 </p>
                 <div className="space-y-0.5">
@@ -250,9 +250,9 @@ export function DependencyPanel({
                     <button
                       key={h}
                       onClick={() => handleSearch(h)}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800/50 text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 text-sm transition-colors text-left"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800/50 text-neutral-600 dark:text-neutral-300 hover:text-neutral-800 dark:hover:text-neutral-200 text-sm transition-colors text-left"
                     >
-                      <Code2 className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600" />
+                      <Code2 className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-300" />
                       <span className="font-mono text-xs truncate">{h}</span>
                     </button>
                   ))}
@@ -262,7 +262,7 @@ export function DependencyPanel({
 
             <div className="flex gap-2.5 p-3 rounded-xl bg-orange-50 dark:bg-orange-500/5 border border-orange-100 dark:border-orange-500/15 mt-auto">
               <Info className="w-4 h-4 text-orange-500 dark:text-orange-400/60 flex-shrink-0 mt-0.5" />
-              <p className="text-neutral-500 dark:text-neutral-400 text-xs leading-relaxed">
+              <p className="text-neutral-600 dark:text-neutral-300 text-xs leading-relaxed">
                 Click any symbol or dependency node to interactively traverse your AST call graph and blast radius.
               </p>
             </div>
@@ -280,7 +280,7 @@ export function DependencyPanel({
                     <p className="text-neutral-800 dark:text-neutral-200 text-sm font-semibold">
                       Architecture &amp; Blast-Radius Explorer
                     </p>
-                    <p className="text-neutral-400 dark:text-neutral-500 text-xs mt-1 max-w-md">
+                    <p className="text-neutral-600 dark:text-neutral-300 text-xs mt-1 max-w-md">
                       Select any symbol or radar finding below to inspect verified cross-file edges, DB/I/O boundaries, and 3-hop blast radius.
                     </p>
                   </div>
@@ -298,7 +298,7 @@ export function DependencyPanel({
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
+                    <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
                       Index a repository first to populate real AST symbols.
                     </p>
                   )}
@@ -320,7 +320,7 @@ export function DependencyPanel({
                             0 tests
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        <p className="text-[11px] text-neutral-600 dark:text-neutral-300">
                           High fan-in symbols with no test callers.
                         </p>
                         <div className="space-y-1.5">
@@ -359,7 +359,7 @@ export function DependencyPanel({
                             Refactor
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        <p className="text-[11px] text-neutral-600 dark:text-neutral-300">
                           Large or heavily coupled functions (&ge;80L or &ge;6 calls).
                         </p>
                         <div className="space-y-1.5">
@@ -394,11 +394,11 @@ export function DependencyPanel({
                           <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                             Dead Code Candidates
                           </span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-200/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200">
                             0 callers
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        <p className="text-[11px] text-neutral-600 dark:text-neutral-300">
                           Non-entrypoint symbols with zero incoming calls.
                         </p>
                         <div className="space-y-1.5">
@@ -434,7 +434,7 @@ export function DependencyPanel({
             {isLoading && (
               <div className="h-full min-h-[380px] flex flex-col items-center justify-center gap-3">
                 <div className="w-10 h-10 rounded-full border-2 border-orange-200 dark:border-orange-500/30 border-t-orange-500 animate-spin" />
-                <p className="text-neutral-400 dark:text-neutral-500 text-sm font-medium">
+                <p className="text-neutral-600 dark:text-neutral-300 text-sm font-medium">
                   Traversing AST knowledge graph…
                 </p>
               </div>
@@ -463,12 +463,12 @@ export function DependencyPanel({
                         {result.entity}
                       </code>
                       {result.matches && result.matches[0] && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 font-mono">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 font-mono">
                           {result.matches[0].nodeType}
                         </span>
                       )}
                     </div>
-                    <p className="text-neutral-400 dark:text-neutral-500 text-xs mt-0.5 truncate">
+                    <p className="text-neutral-600 dark:text-neutral-300 text-xs mt-0.5 truncate">
                       {result.matches && result.matches[0]
                         ? `${result.matches[0].repository} · ${result.matches[0].filePath}`
                         : result.found
@@ -528,7 +528,7 @@ export function DependencyPanel({
                 {/* Incoming Callers ("Who calls X") */}
                 {result.callers && result.callers.length > 0 && (
                   <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-200 dark:border-neutral-800 space-y-2">
-                    <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                    <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                       Incoming Callers ({result.callers.length})
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -584,7 +584,7 @@ export function DependencyPanel({
                     )}
                   </div>
                 ) : result.dependencies.length === 0 ? (
-                  <div className="flex items-center gap-3 px-4 py-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-400 dark:text-neutral-500 text-sm">
+                  <div className="flex items-center gap-3 px-4 py-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-600 dark:text-neutral-300 text-sm">
                     <Info className="w-4 h-4 flex-shrink-0" />
                     No direct outgoing dependencies found. This entity is a leaf node in the call graph.
                   </div>
@@ -688,7 +688,7 @@ export function DependencyPanel({
                           showBlastRadius={showBlastRadius}
                           onSelectSymbol={(sym) => handleSearch(sym)}
                         />
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-600 dark:text-neutral-300">
                           <span>Click any caller or dependency node in the canvas to traverse its AST edges.</span>
                           {primaryMatch?.content && (
                             <button
@@ -710,7 +710,7 @@ export function DependencyPanel({
                             <p className="text-xs font-mono font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                               AST Slice Preview
                             </p>
-                            <p className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 truncate">
+                            <p className="text-[11px] font-mono text-neutral-600 dark:text-neutral-300 truncate">
                               {primaryMatch.filePath}
                               {primaryMatch.startLine && primaryMatch.endLine
                                 ? `:${primaryMatch.startLine}-${primaryMatch.endLine}`
@@ -739,7 +739,7 @@ export function DependencyPanel({
                 ) : (
                   /* LIST / TREE VIEW */
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-3">
                       Dependency Chain ({result.dependencies.length})
                     </p>
                     <div className="space-y-1.5">
@@ -754,7 +754,7 @@ export function DependencyPanel({
                               onClick={() => toggleDep(dep)}
                               className="w-full flex items-center gap-3 px-4 py-3 bg-white dark:bg-neutral-900/40 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-left group"
                             >
-                              <span className="text-neutral-300 dark:text-neutral-600 font-mono text-xs w-5 text-right">
+                              <span className="text-neutral-600 dark:text-neutral-300 font-mono text-xs w-5 text-right">
                                 {i + 1}
                               </span>
                               <div className="w-6 h-6 rounded-md bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center flex-shrink-0">
@@ -771,22 +771,22 @@ export function DependencyPanel({
                                     handleSearch(targetSym);
                                   }
                                 }}
-                                className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-neutral-400 dark:text-neutral-500 hover:text-orange-500 dark:hover:text-orange-400 text-xs transition-all px-2 py-0.5 rounded-md hover:bg-orange-50 dark:hover:bg-orange-500/10 shrink-0 flex items-center gap-1"
+                                className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-neutral-600 dark:text-neutral-300 hover:text-orange-500 dark:hover:text-orange-400 text-xs transition-all px-2 py-0.5 rounded-md hover:bg-orange-50 dark:hover:bg-orange-500/10 shrink-0 flex items-center gap-1"
                               >
                                 Explore
                                 <ArrowRight className="w-3 h-3" />
                               </button>
                               {expanded ? (
-                                <ChevronDown className="w-4 h-4 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
+                                <ChevronDown className="w-4 h-4 text-neutral-600 dark:text-neutral-300 flex-shrink-0" />
                               ) : (
-                                <ChevronRight className="w-4 h-4 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
+                                <ChevronRight className="w-4 h-4 text-neutral-600 dark:text-neutral-300 flex-shrink-0" />
                               )}
                             </button>
                             {expanded && (
                               <div className="px-4 py-3 bg-neutral-50 dark:bg-neutral-800/20 border-t border-neutral-100 dark:border-neutral-800/40 animate-fade-in flex items-center justify-between">
-                                <p className="text-neutral-400 dark:text-neutral-500 text-xs">
+                                <p className="text-neutral-600 dark:text-neutral-300 text-xs">
                                   Direct AST dependency of{' '}
-                                  <code className="font-mono text-neutral-600 dark:text-neutral-400">
+                                  <code className="font-mono text-neutral-700 dark:text-neutral-200">
                                     {result.entity}
                                   </code>
                                 </p>

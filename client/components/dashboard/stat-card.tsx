@@ -42,8 +42,8 @@ export function StatCard({
 
       <div>
         <p className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">{value}</p>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 font-medium">{label}</p>
-        {sub && <p className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-1">{sub}</p>}
+        <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-0.5 font-medium">{label}</p>
+        {sub && <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1">{sub}</p>}
       </div>
     </div>
   );

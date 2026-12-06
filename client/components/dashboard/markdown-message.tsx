@@ -189,7 +189,7 @@ function renderTextSegment(segment: string, keyPrefix: string): React.ReactNode[
       nodes.push(
         <h4
           key={`${keyPrefix}-h3-${i}`}
-          className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 pt-2"
+          className="text-xs font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 pt-2"
         >
           {renderInline(trimmed.slice(4))}
         </h4>,
@@ -227,7 +227,7 @@ function renderTextSegment(segment: string, keyPrefix: string): React.ReactNode[
       nodes.push(
         <blockquote
           key={`${keyPrefix}-bq-${i}`}
-          className="border-l-2 border-orange-500/70 pl-3 py-0.5 text-neutral-600 dark:text-neutral-400 italic"
+          className="border-l-2 border-orange-500/70 pl-3 py-0.5 text-neutral-700 dark:text-neutral-200 italic"
         >
           {renderInline(trimmed.slice(2))}
         </blockquote>,

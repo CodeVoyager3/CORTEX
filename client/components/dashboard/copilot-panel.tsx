@@ -128,7 +128,7 @@ export function CopilotPanel({
           </div>
           <div className="min-w-0">
             <h1 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">Copilot Chat</h1>
-            <p className="text-neutral-400 dark:text-neutral-500 text-xs truncate">Powered by GraphRAG · Ask anything about the codebase</p>
+            <p className="text-neutral-600 dark:text-neutral-300 text-xs truncate">Powered by GraphRAG · Ask anything about the codebase</p>
           </div>
         </div>
 
@@ -140,7 +140,7 @@ export function CopilotPanel({
               className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                 mode === 'chat'
                   ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
               GraphRAG Chat
@@ -151,7 +151,7 @@ export function CopilotPanel({
               className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                 mode === 'simulate'
                   ? 'bg-orange-500 text-white shadow-xs'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
               What-If Simulator
@@ -160,7 +160,7 @@ export function CopilotPanel({
           {messages.length > 0 && (
             <button
               onClick={() => setMessages([])}
-              className="flex items-center gap-1.5 text-neutral-400 dark:text-neutral-500 hover:text-red-500 dark:hover:text-red-400 transition-colors text-xs border border-neutral-200 dark:border-neutral-700 hover:border-red-200 dark:hover:border-red-500/30 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900"
+              className="flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 hover:text-red-500 dark:hover:text-red-400 transition-colors text-xs border border-neutral-200 dark:border-neutral-700 hover:border-red-200 dark:hover:border-red-500/30 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900"
             >
               <Trash2Duotone className="w-3.5 h-3.5" />
               Clear
@@ -182,7 +182,7 @@ export function CopilotPanel({
             placeholder="e.g. verifyGitHubSignature or analyzeBlastRadius"
             className="flex-1 min-w-[220px] max-w-sm h-7 px-2.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-mono text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-orange-500"
           />
-          <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+          <span className="text-[11px] text-neutral-600 dark:text-neutral-300">
             Runs 3-hop SQL blast radius first, then generates a migration checklist.
           </span>
         </div>
@@ -196,10 +196,10 @@ export function CopilotPanel({
               <SparklesDuotone className="w-8 h-8 text-orange-400 dark:text-orange-400/60" />
             </div>
             <div>
-              <p className="text-neutral-600 dark:text-neutral-400 text-base font-semibold">
+              <p className="text-neutral-700 dark:text-neutral-200 text-base font-semibold">
                 {activeRepoLabel ? `Explore ${activeRepoLabel}` : 'Start exploring your codebase'}
               </p>
-              <p className="text-neutral-400 dark:text-neutral-500 text-sm mt-1">
+              <p className="text-neutral-600 dark:text-neutral-300 text-sm mt-1">
                 {dynamicPrompts.length > 0
                   ? 'AST-synthesized questions tailored to your active repository'
                   : 'Index a repository first, then ask anything about it'}
@@ -210,7 +210,7 @@ export function CopilotPanel({
                 <button
                   key={i}
                   onClick={() => handleSubmit(undefined, p.text)}
-                  className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-full text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:border-orange-200 dark:hover:border-orange-500/30 hover:bg-orange-50 dark:hover:bg-orange-500/5 text-xs transition-all duration-200"
+                  className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-full text-neutral-600 dark:text-neutral-300 hover:text-neutral-800 dark:hover:text-neutral-200 hover:border-orange-200 dark:hover:border-orange-500/30 hover:bg-orange-50 dark:hover:bg-orange-500/5 text-xs transition-all duration-200"
                 >
                   {p.text}
                 </button>
@@ -231,10 +231,10 @@ export function CopilotPanel({
 
               <div className={`min-w-0 max-w-2xl group ${msg.role === 'user' ? '' : 'flex-1'}`}>
                 <div className={`flex items-center gap-2 mb-1 ${msg.role === 'user' ? 'justify-end' : ''}`}>
-                  <span className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
+                  <span className="text-[11px] text-neutral-600 dark:text-neutral-300 font-medium">
                     {msg.role === 'user' ? 'You' : 'CORTEX'}
                   </span>
-                  <span className="text-[11px] text-neutral-300 dark:text-neutral-600">{formatTime(msg.timestamp)}</span>
+                  <span className="text-[11px] text-neutral-600 dark:text-neutral-300">{formatTime(msg.timestamp)}</span>
                 </div>
 
                 <div
@@ -336,7 +336,7 @@ export function CopilotPanel({
             }}
           />
         </div>
-        <p className="text-neutral-400 dark:text-neutral-500 text-[11px] mt-2 text-center font-mono">
+        <p className="text-neutral-600 dark:text-neutral-300 text-[11px] mt-2 text-center font-mono">
           Hybrid GraphRAG · Pinecone + PostgreSQL AST
         </p>
       </div>
