@@ -8,7 +8,7 @@ import FooterSection from '@/components/tailark/footer-1'
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground overflow-x-clip">
       <HeroSection />
       <StatsSection />
       <FeaturesSection />
