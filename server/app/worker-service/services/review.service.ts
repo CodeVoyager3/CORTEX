@@ -134,10 +134,13 @@ function formatCommentBody(
   const issueLines =
     sortedIssues.length > 0
       ? sortedIssues
-        .map(
-          (issue) =>
-            `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`,
-        )
+        .map((issue) => {
+          const base = `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`;
+          if (issue.suggestion && issue.suggestion.trim()) {
+            return `${base}\n\n\`\`\`suggestion\n${issue.suggestion.trimEnd()}\n\`\`\``;
+          }
+          return base;
+        })
         .join('\n')
       : '_No issues detected._';
 
@@ -264,7 +267,22 @@ export class ReviewService {
         console.log(`[Review] PR #${prNumber} skipped LLM (AST pre-filter: 0 logic/symbol changes).`);
       }
 
-      const issues = [...ruleIssues, ...llmIssues];
+      const guardrailIssues: ReviewIssue[] = [];
+      if (blastRadius.length >= 3 && changedFilePaths.length > 0 && changedFilePaths.every((f) => !isTestFile(f))) {
+        const impactedTestFiles = [...new Set(blastRadius.map((b) => b.filePath).filter(isTestFile))];
+        const testHint =
+          impactedTestFiles.length > 0
+            ? ` Impacted tests to update: ${impactedTestFiles.slice(0, 3).join(', ')}.`
+            : ' No test files cover these downstream callers yet.';
+        guardrailIssues.push({
+          filePath: changedFilePaths[0]!,
+          lineNumber: 1,
+          severity: 'high',
+          description: `Untested Blast Radius: Modified high-impact symbol(s) (${changedSymbolNames.slice(0, 3).join(', ') || changedFilePaths[0]}) affecting ${blastRadius.length} downstream node(s) without modifying any test files.${testHint}`,
+        });
+      }
+
+      const issues = [...guardrailIssues, ...ruleIssues, ...llmIssues];
 
       if (issues.length > 0) {
         await prisma.issue.createMany({

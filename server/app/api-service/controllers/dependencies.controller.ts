@@ -1,18 +1,45 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
+import { BUILTIN_CALLEE_IGNORE } from '../../../package/ast/parser';
 import { normalizePath, resolveImportSpecifier } from '../../../package/ast/imports';
+import {
+  blastRadiusService,
+  computeBlastRiskScore,
+} from '../../worker-service/services/blastRadius.service';
 import { buildRepoAccessWhere } from '../middleware/auth';
 
 const MAX_MATCHING_CHUNKS = 20;
 const MAX_DEPENDENCIES = 50;
 
+function isTestFilePath(filePath: string): boolean {
+  return /(\.test\.|\.spec\.|__tests__|\/tests?\/)/i.test(filePath);
+}
+
+function isEntrypointFile(filePath: string): boolean {
+  return /(^|\/)(index|main|app|page|layout|route|server|worker)\.[jt]sx?$|\/routes\//i.test(
+    filePath,
+  );
+}
+
+function detectIoBoundaries(content: string): string[] {
+  const boundaries = new Set<string>();
+  const prismaMatches = content.matchAll(/\bprisma\.([a-zA-Z0-9_]+)\b/g);
+  for (const m of prismaMatches) {
+    if (m[1]) boundaries.add(`prisma.${m[1]}`);
+  }
+  if (/\bfetch\s*\(/.test(content)) boundaries.add('fetch()');
+  if (/\baxios\b/.test(content)) boundaries.add('axios');
+  if (/\bpinecone\b/i.test(content)) boundaries.add('Pinecone Vector');
+  if (/\bboss\.send\b|\bQueue\b/.test(content)) boundaries.add('pg-boss Queue');
+  return [...boundaries].slice(0, 8);
+}
+
 /**
  * GET /api/dependencies?symbol=&repoId=
  *
- * Deterministic dependency lookup straight from the AST-populated CodeChunk
- * columns: outgoing call edges (`calledBy`) plus relative imports resolved to
- * files that exist in the same repository index (shared resolution rules with
- * the blast-radius analysis).
+ * Cross-references AST call edges against verified repository CodeChunk symbols,
+ * resolves internal file imports, detects DB/external I/O boundaries, and computes
+ * the 3-hop Blast Radius + Risk Score.
  */
 export async function getDependencies(req: Request, res: Response): Promise<void> {
   try {
@@ -85,8 +112,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
 
     const repoIds = [...new Set(matches.map((m) => m.repositoryId))];
 
-    // Known files per repository, so resolved imports are only surfaced when
-    // they actually exist in the index.
+    // Known files per repository so resolved imports only surface when indexed.
     const repoFiles = await prisma.codeChunk.findMany({
       where: { repositoryId: { in: repoIds } },
       select: { repositoryId: true, filePath: true },
@@ -103,14 +129,47 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       files.set(normalizePath(file.filePath), file.filePath);
     }
 
+    const matchedSymbolNames = [...new Set(matches.map((m) => m.symbolName))];
+
+    // Cross-reference outgoing callees against verified repository symbols (zero built-in noise)
+    const rawCallees = [
+      ...new Set(
+        matches
+          .flatMap((m) => m.calls.map((c) => c.trim()))
+          .filter(
+            (name) =>
+              name.length >= 2 &&
+              !matchedSymbolNames.includes(name) &&
+              !BUILTIN_CALLEE_IGNORE.has(name),
+          ),
+      ),
+    ];
+
+    const verifiedCalleeChunks =
+      rawCallees.length > 0
+        ? await prisma.codeChunk.findMany({
+            where: {
+              repositoryId: { in: repoIds },
+              symbolName: { in: rawCallees },
+            },
+            select: {
+              symbolName: true,
+              filePath: true,
+              nodeType: true,
+              startLine: true,
+            },
+            take: MAX_DEPENDENCIES,
+          })
+        : [];
+
     const dependencies = new Set<string>();
+    for (const c of verifiedCalleeChunks) {
+      dependencies.add(`${c.symbolName} (${c.filePath})`);
+    }
 
+    // Also include resolved internal file imports when no verified symbol edge already points to that file
+    const coveredFiles = new Set(verifiedCalleeChunks.map((c) => c.filePath));
     for (const chunk of matches) {
-      for (const callee of chunk.calls) {
-        const name = callee.trim();
-        if (name && name !== chunk.symbolName) dependencies.add(name);
-      }
-
       const files = filesByRepo.get(chunk.repositoryId);
       if (!files) continue;
 
@@ -118,13 +177,10 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         const resolved = resolveImportSpecifier(spec, chunk.filePath);
         if (!resolved) continue;
 
-        const direct = files.get(resolved);
-        if (direct) {
-          dependencies.add(direct);
-          continue;
+        const targetFile = files.get(resolved) ?? files.get(`${resolved}/index`);
+        if (targetFile && targetFile !== chunk.filePath && !coveredFiles.has(targetFile)) {
+          dependencies.add(targetFile);
         }
-        const indexFile = files.get(`${resolved}/index`);
-        if (indexFile) dependencies.add(indexFile);
       }
     }
 
@@ -135,7 +191,6 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     const repoLabels = new Map(repositories.map((r) => [r.id, `${r.owner}/${r.name}`]));
 
     // Incoming callers ("who calls X") from the same repositories
-    const matchedSymbolNames = [...new Set(matches.map((m) => m.symbolName))];
     const callerChunks = await prisma.codeChunk.findMany({
       where: {
         repositoryId: { in: repoIds },
@@ -156,6 +211,31 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       ),
     ];
 
+    // Live 3-Hop Blast Radius + Risk Score for the primary match
+    const primaryMatch = matches[0]!;
+    let blastNodes: Awaited<ReturnType<typeof blastRadiusService.calculateBlastRadius>> = [];
+    try {
+      blastNodes = await blastRadiusService.calculateBlastRadius(
+        primaryMatch.repositoryId,
+        [primaryMatch.filePath],
+        matchedSymbolNames,
+      );
+    } catch (err) {
+      console.warn('[api] Blast radius lookup failed:', (err as Error).message);
+    }
+
+    const filteredBlast = blastNodes
+      .filter((n) => !matchedSymbolNames.includes(n.symbolName))
+      .slice(0, 30);
+    const riskScore = computeBlastRiskScore(filteredBlast);
+    const impactedTests = [
+      ...new Set(filteredBlast.map((n) => n.filePath).filter(isTestFilePath)),
+    ];
+
+    const ioBoundaries = [
+      ...new Set(matches.flatMap((m) => detectIoBoundaries(m.content))),
+    ].slice(0, 8);
+
     res.json({
       found: true,
       target_entity: symbol,
@@ -170,6 +250,20 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       })),
       dependencies: [...dependencies].slice(0, MAX_DEPENDENCIES),
       callers,
+      ioBoundaries,
+      blastRadius: {
+        riskScore,
+        impactedTests,
+        nodes: filteredBlast.map((n) => ({
+          id: n.id,
+          symbolName: n.symbolName,
+          filePath: n.filePath,
+          nodeType: n.nodeType,
+          hopDepth: n.hopDepth,
+          reason: n.reason,
+          isTest: isTestFilePath(n.filePath),
+        })),
+      },
     });
   } catch (error) {
     console.error('[api] Error in /api/dependencies:', error);
@@ -180,8 +274,8 @@ export async function getDependencies(req: Request, res: Response): Promise<void
 /**
  * GET /api/dependencies/symbols?repoId=
  *
- * Discovers and returns indexed symbols with outgoing call edges or imports
- * so the frontend can populate realistic dependency graphs and quick-search chips.
+ * Ranks indexed symbols by verified cross-file AST edges + imports
+ * (ignoring JS/TS/Python built-ins).
  */
 export async function listSymbols(req: Request, res: Response): Promise<void> {
   try {
@@ -198,14 +292,12 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
     });
     const allowedRepoIds = accessibleRepos.map((r) => r.id);
     if (allowedRepoIds.length === 0) {
-      res.json([]);
+      res.json({ symbols: [] });
       return;
     }
 
-    const scope = { repositoryId: { in: allowedRepoIds } };
-
     const chunks = await prisma.codeChunk.findMany({
-      where: scope,
+      where: { repositoryId: { in: allowedRepoIds } },
       select: {
         symbolName: true,
         nodeType: true,
@@ -213,9 +305,10 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
         calls: true,
         imports: true,
       },
-      take: 200,
+      take: 400,
     });
 
+    const knownSymbols = new Set(chunks.map((c) => c.symbolName));
     const symbolMap = new Map<
       string,
       { name: string; nodeType: string; filePath: string; depCount: number }
@@ -225,7 +318,10 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
       const name = chunk.symbolName?.trim();
       if (!name || name === 'anonymous' || name === 'default') continue;
 
-      const totalDeps = chunk.calls.length + chunk.imports.length;
+      const verifiedCalls = chunk.calls.filter(
+        (c) => c !== name && !BUILTIN_CALLEE_IGNORE.has(c) && knownSymbols.has(c),
+      );
+      const totalDeps = verifiedCalls.length + Math.min(chunk.imports.length, 4);
       const existing = symbolMap.get(name);
       if (!existing || totalDeps > existing.depCount) {
         symbolMap.set(name, {
@@ -245,5 +341,150 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
   } catch (error) {
     console.error('[api] Error in /api/dependencies/symbols:', error);
     res.status(500).json({ error: 'Failed to list symbols' });
+  }
+}
+
+/**
+ * GET /api/dependencies/hotspots?repoId=
+ *
+ * Computes the zero-LLM Codebase Health & Architecture Radar straight from
+ * PostgreSQL CodeChunk rows:
+ *  - unprotectedHotspots: high fan-in symbols with 0 test callers
+ *  - deadSymbols: non-entrypoint symbols with 0 incoming callers
+ *  - godFunctions: large or high-coupling functions
+ */
+export async function getHotspots(req: Request, res: Response): Promise<void> {
+  try {
+    const repoId =
+      typeof req.query.repoId === 'string' && req.query.repoId ? req.query.repoId : undefined;
+    const accessibleRepos = await prisma.repository.findMany({
+      where: {
+        AND: [
+          buildRepoAccessWhere(req),
+          ...(repoId ? [{ id: repoId }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    const allowedRepoIds = accessibleRepos.map((r) => r.id);
+    if (allowedRepoIds.length === 0) {
+      res.json({ unprotectedHotspots: [], deadSymbols: [], godFunctions: [] });
+      return;
+    }
+
+    const chunks = await prisma.codeChunk.findMany({
+      where: { repositoryId: { in: allowedRepoIds } },
+      select: {
+        symbolName: true,
+        nodeType: true,
+        filePath: true,
+        startLine: true,
+        endLine: true,
+        calls: true,
+      },
+      take: 800,
+    });
+
+    // Build fan-in map: symbolName -> caller chunks
+    const callersBySymbol = new Map<string, Array<{ filePath: string; symbolName: string }>>();
+    for (const chunk of chunks) {
+      for (const callee of chunk.calls) {
+        if (!callee || callee === chunk.symbolName || BUILTIN_CALLEE_IGNORE.has(callee)) continue;
+        let list = callersBySymbol.get(callee);
+        if (!list) {
+          list = [];
+          callersBySymbol.set(callee, list);
+        }
+        list.push({ filePath: chunk.filePath, symbolName: chunk.symbolName });
+      }
+    }
+
+    const unprotectedHotspots: Array<{
+      symbolName: string;
+      filePath: string;
+      nodeType: string;
+      fanIn: number;
+      testCallers: number;
+    }> = [];
+
+    const deadSymbols: Array<{
+      symbolName: string;
+      filePath: string;
+      nodeType: string;
+      lines: number;
+    }> = [];
+
+    const godFunctions: Array<{
+      symbolName: string;
+      filePath: string;
+      nodeType: string;
+      lines: number;
+      callCount: number;
+    }> = [];
+
+    const seenSymbols = new Set<string>();
+
+    for (const chunk of chunks) {
+      const name = chunk.symbolName?.trim();
+      if (!name || name === 'anonymous' || name === 'default') continue;
+
+      const key = `${chunk.filePath}::${name}`;
+      if (seenSymbols.has(key)) continue;
+      seenSymbols.add(key);
+
+      const callers = callersBySymbol.get(name) ?? [];
+      const fanIn = callers.length;
+      const testCallers = callers.filter((c) => isTestFilePath(c.filePath)).length;
+      const lines = Math.max(1, chunk.endLine - chunk.startLine + 1);
+      const nonBuiltinCalls = chunk.calls.filter((c) => !BUILTIN_CALLEE_IGNORE.has(c)).length;
+
+      if (fanIn >= 2 && testCallers === 0 && !isTestFilePath(chunk.filePath)) {
+        unprotectedHotspots.push({
+          symbolName: name,
+          filePath: chunk.filePath,
+          nodeType: chunk.nodeType,
+          fanIn,
+          testCallers,
+        });
+      }
+
+      if (
+        fanIn === 0 &&
+        !isTestFilePath(chunk.filePath) &&
+        !isEntrypointFile(chunk.filePath) &&
+        chunk.nodeType !== 'class' &&
+        lines >= 5
+      ) {
+        deadSymbols.push({
+          symbolName: name,
+          filePath: chunk.filePath,
+          nodeType: chunk.nodeType,
+          lines,
+        });
+      }
+
+      if (chunk.nodeType !== 'class' && (lines >= 80 || nonBuiltinCalls >= 6)) {
+        godFunctions.push({
+          symbolName: name,
+          filePath: chunk.filePath,
+          nodeType: chunk.nodeType,
+          lines,
+          callCount: nonBuiltinCalls,
+        });
+      }
+    }
+
+    unprotectedHotspots.sort((a, b) => b.fanIn - a.fanIn);
+    deadSymbols.sort((a, b) => b.lines - a.lines);
+    godFunctions.sort((a, b) => b.lines + b.callCount * 10 - (a.lines + a.callCount * 10));
+
+    res.json({
+      unprotectedHotspots: unprotectedHotspots.slice(0, 8),
+      deadSymbols: deadSymbols.slice(0, 8),
+      godFunctions: godFunctions.slice(0, 8),
+    });
+  } catch (error) {
+    console.error('[api] Error in /api/dependencies/hotspots:', error);
+    res.status(500).json({ error: 'Failed to compute architecture hotspots' });
   }
 }

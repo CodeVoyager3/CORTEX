@@ -129,12 +129,53 @@ export interface SuggestionsResponse {
   topSymbols: SymbolSummary[];
 }
 
+export interface BlastRadiusNode {
+  id: string;
+  symbolName: string;
+  filePath: string;
+  nodeType: string;
+  hopDepth: number;
+  reason: string;
+  isTest: boolean;
+}
+
+export interface BlastRadiusInfo {
+  riskScore: number;
+  impactedTests: string[];
+  nodes: BlastRadiusNode[];
+}
+
 export interface DependenciesResponse {
   found: boolean;
   target_entity: string;
   matches: DependencyMatch[];
   dependencies: string[];
   callers?: string[];
+  ioBoundaries?: string[];
+  blastRadius?: BlastRadiusInfo;
+}
+
+export interface HotspotsResponse {
+  unprotectedHotspots: Array<{
+    symbolName: string;
+    filePath: string;
+    nodeType: string;
+    fanIn: number;
+    testCallers: number;
+  }>;
+  deadSymbols: Array<{
+    symbolName: string;
+    filePath: string;
+    nodeType: string;
+    lines: number;
+  }>;
+  godFunctions: Array<{
+    symbolName: string;
+    filePath: string;
+    nodeType: string;
+    lines: number;
+    callCount: number;
+  }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -253,3 +294,8 @@ export const getDependencies = (symbol: string, repoId?: string) => {
   if (repoId) params.set('repoId', repoId);
   return request<DependenciesResponse>(`/api/dependencies?${params.toString()}`);
 };
+
+export const getHotspots = (repoId?: string) =>
+  request<HotspotsResponse>(
+    `/api/dependencies/hotspots${repoId ? `?repoId=${encodeURIComponent(repoId)}` : ''}`,
+  );

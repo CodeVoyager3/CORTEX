@@ -15,6 +15,24 @@ export interface CodeChunk {
   calls: string[];
 }
 
+export const BUILTIN_CALLEE_IGNORE = new Set([
+  // JS/TS Array, String, Object, Promise, Map, Set, Console, JSON, Math
+  'map', 'filter', 'reduce', 'forEach', 'find', 'findIndex', 'some', 'every', 'includes', 'indexOf',
+  'slice', 'splice', 'push', 'pop', 'shift', 'unshift', 'join', 'split', 'trim', 'replace', 'replaceAll',
+  'toLowerCase', 'toUpperCase', 'startsWith', 'endsWith', 'match', 'matchAll', 'substring', 'charAt',
+  'keys', 'values', 'entries', 'assign', 'freeze', 'from', 'isArray', 'get', 'set', 'has', 'add', 'delete', 'clear',
+  'resolve', 'reject', 'all', 'allSettled', 'race', 'then', 'catch', 'finally',
+  'log', 'warn', 'error', 'info', 'debug', 'stringify', 'parse',
+  'max', 'min', 'round', 'floor', 'ceil', 'abs', 'random', 'now', 'toString', 'valueOf',
+  'Number', 'String', 'Boolean', 'Array', 'Object', 'Set', 'Map', 'Date', 'RegExp', 'Error',
+  // Express / HTTP / React / Prisma boilerplate
+  'status', 'json', 'send', 'end', 'next', 'use', 'listen',
+  'useState', 'useEffect', 'useCallback', 'useMemo', 'useRef', 'useContext',
+  'findMany', 'findUnique', 'findFirst', 'createMany', 'updateMany', 'deleteMany', 'upsert',
+  // Python built-ins
+  'len', 'print', 'range', 'str', 'int', 'float', 'list', 'dict', 'tuple', 'append', 'extend', 'strip',
+]);
+
 type LangKey = 'js' | 'ts' | 'tsx' | 'py' | 'cpp';
 
 const SYMBOL_QUERY_STRINGS: Record<LangKey, string> = {
@@ -332,7 +350,7 @@ export class ASTParser {
         for (const capture of match.captures) {
           if (capture.name !== 'callee') continue;
           const name = capture.node.text.trim();
-          if (!name || name === selfName) continue;
+          if (!name || name.length < 2 || name === selfName || BUILTIN_CALLEE_IGNORE.has(name)) continue;
           callees.add(name);
         }
       }

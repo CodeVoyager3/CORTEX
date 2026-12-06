@@ -12,11 +12,14 @@ import {
   Position,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import type { BlastRadiusInfo } from '@/lib/api';
 
 interface DependencyFlowCanvasProps {
   rootEntity: string;
   callers: string[];
   dependencies: string[];
+  blastRadius?: BlastRadiusInfo;
+  showBlastRadius?: boolean;
   onSelectSymbol: (symbol: string) => void;
 }
 
@@ -24,18 +27,124 @@ function isTestNode(label: string): boolean {
   return /(\.test\.|\.spec\.|__tests__|\/tests?\/|tests?$)/i.test(label);
 }
 
+/** Parses `"symbolName (path/to/file.ts)"` or `"path/to/file.ts"` cleanly. */
+function parseNodeRef(raw: string): { symbol: string; sub?: string; clickable: boolean } {
+  const match = raw.match(/^([^\s(]+)\s+\(([^)]+)\)$/);
+  if (match && match[1]) {
+    return { symbol: match[1], sub: match[2], clickable: true };
+  }
+  const looksLikeFile = raw.includes('/') && !raw.includes(' ');
+  return {
+    symbol: raw,
+    clickable: !looksLikeFile,
+  };
+}
+
 export function DependencyFlowCanvas({
   rootEntity,
   callers,
   dependencies,
+  blastRadius,
+  showBlastRadius = false,
   onSelectSymbol,
 }: DependencyFlowCanvasProps) {
   const { nodes, edges } = useMemo(() => {
     const builtNodes: Node[] = [];
     const builtEdges: Edge[] = [];
 
+    if (showBlastRadius && blastRadius && blastRadius.nodes.length > 0) {
+      const hop1 = blastRadius.nodes.filter((n) => n.hopDepth <= 1);
+      const hop2 = blastRadius.nodes.filter((n) => n.hopDepth === 2);
+      const hop3 = blastRadius.nodes.filter((n) => n.hopDepth >= 3);
+      const columns = [hop1, hop2, hop3];
+      const maxRows = Math.max(1, hop1.length, hop2.length, hop3.length);
+      const centerY = Math.max(110, ((Math.min(maxRows, 10) - 1) * 78) / 2);
+
+      builtNodes.push({
+        id: 'root',
+        position: { x: 20, y: centerY },
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        data: { label: rootEntity },
+        style: {
+          background: 'rgba(249, 115, 22, 0.16)',
+          border: '1.5px solid #f97316',
+          borderRadius: 12,
+          padding: '10px 14px',
+          fontFamily: 'var(--font-geist-mono), monospace',
+          fontSize: 12,
+          fontWeight: 700,
+          color: 'var(--foreground)',
+          boxShadow: '0 8px 24px rgba(249,115,22,0.18)',
+        },
+      });
+
+      const hopColors: Record<number, { bg: string; border: string; stroke: string }> = {
+        1: { bg: 'rgba(249, 115, 22, 0.10)', border: 'rgba(249, 115, 22, 0.55)', stroke: '#f97316' },
+        2: { bg: 'rgba(59, 130, 246, 0.10)', border: 'rgba(59, 130, 246, 0.55)', stroke: '#3b82f6' },
+        3: { bg: 'rgba(168, 85, 247, 0.10)', border: 'rgba(168, 85, 247, 0.55)', stroke: '#a855f7' },
+      };
+
+      const prevColIds: string[][] = [['root'], [], []];
+
+      columns.forEach((col, colIdx) => {
+        const hop = colIdx + 1;
+        const x = 280 + colIdx * 280;
+        col.slice(0, 10).forEach((item, rowIdx) => {
+          const id = `blast-${hop}-${rowIdx}`;
+          prevColIds[colIdx + 1]?.push(id);
+          const palette = item.isTest
+            ? { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(16, 185, 129, 0.65)', stroke: '#10b981' }
+            : hopColors[hop] ?? hopColors[1]!;
+
+          builtNodes.push({
+            id,
+            position: { x, y: rowIdx * 82 + 20 },
+            sourcePosition: Position.Right,
+            targetPosition: Position.Left,
+            data: {
+              symbol: item.symbolName,
+              label: (
+                <div className="text-left leading-tight">
+                  <div className="font-semibold truncate max-w-[205px]">{item.symbolName}</div>
+                  <div className="text-[10px] opacity-70 truncate max-w-[205px] mt-0.5">
+                    {item.isTest ? 'TEST · ' : `Hop ${hop} · `}
+                    {item.filePath}
+                  </div>
+                </div>
+              ),
+            },
+            style: {
+              background: palette.bg,
+              border: `1.2px solid ${palette.border}`,
+              borderRadius: 10,
+              padding: '8px 11px',
+              fontFamily: 'var(--font-geist-mono), monospace',
+              fontSize: 11,
+              color: 'var(--foreground)',
+              cursor: 'pointer',
+              width: 230,
+            },
+          });
+
+          const parents = prevColIds[colIdx]?.length ? prevColIds[colIdx]! : ['root'];
+          const sourceId = parents[rowIdx % parents.length] ?? 'root';
+          builtEdges.push({
+            id: `e-${sourceId}-${id}`,
+            source: sourceId,
+            target: id,
+            animated: hop === 1,
+            style: { stroke: palette.stroke, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: palette.stroke },
+          });
+        });
+      });
+
+      return { nodes: builtNodes, edges: builtEdges };
+    }
+
     const maxSide = Math.max(callers.length, dependencies.length, 1);
-    const centerY = Math.max(120, ((maxSide - 1) * 84) / 2);
+    const centerY = Math.max(120, ((Math.min(maxSide, 12) - 1) * 84) / 2);
 
     builtNodes.push({
       id: 'root',
@@ -57,24 +166,35 @@ export function DependencyFlowCanvas({
     });
 
     callers.slice(0, 12).forEach((rawCaller, idx) => {
-      const sym = rawCaller.split(' ')[0] ?? rawCaller;
+      const parsed = parseNodeRef(rawCaller);
       const id = `caller-${idx}`;
+      const isTest = isTestNode(rawCaller);
       builtNodes.push({
         id,
         position: { x: 20, y: idx * 84 + 20 },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
-        data: { label: rawCaller, symbol: sym },
+        data: {
+          symbol: parsed.clickable ? parsed.symbol : undefined,
+          label: parsed.sub ? (
+            <div className="text-left leading-tight">
+              <div className="font-semibold truncate max-w-[205px]">{parsed.symbol}</div>
+              <div className="text-[10px] opacity-65 truncate max-w-[205px] mt-0.5">{parsed.sub}</div>
+            </div>
+          ) : (
+            parsed.symbol
+          ),
+        },
         style: {
-          background: 'var(--card)',
-          border: '1px solid var(--border)',
+          background: isTest ? 'rgba(16, 185, 129, 0.12)' : 'var(--card)',
+          border: isTest ? '1px solid rgba(16, 185, 129, 0.55)' : '1px solid var(--border)',
           borderRadius: 10,
           padding: '8px 12px',
           fontFamily: 'var(--font-geist-mono), monospace',
           fontSize: 11,
           color: 'var(--foreground)',
-          cursor: 'pointer',
-          maxWidth: 230,
+          cursor: parsed.clickable ? 'pointer' : 'default',
+          maxWidth: 240,
         },
       });
       builtEdges.push({
@@ -82,12 +202,13 @@ export function DependencyFlowCanvas({
         source: id,
         target: 'root',
         animated: true,
-        style: { stroke: '#fb923c', strokeWidth: 1.5 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#fb923c' },
+        style: { stroke: isTest ? '#10b981' : '#fb923c', strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: isTest ? '#10b981' : '#fb923c' },
       });
     });
 
     dependencies.slice(0, 16).forEach((dep, idx) => {
+      const parsed = parseNodeRef(dep);
       const id = `dep-${idx}`;
       const isTest = isTestNode(dep);
       builtNodes.push({
@@ -95,7 +216,17 @@ export function DependencyFlowCanvas({
         position: { x: 640, y: idx * 84 + 20 },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
-        data: { label: dep, symbol: dep },
+        data: {
+          symbol: parsed.clickable ? parsed.symbol : undefined,
+          label: parsed.sub ? (
+            <div className="text-left leading-tight">
+              <div className="font-semibold truncate max-w-[215px]">{parsed.symbol}</div>
+              <div className="text-[10px] opacity-65 truncate max-w-[215px] mt-0.5">{parsed.sub}</div>
+            </div>
+          ) : (
+            parsed.symbol
+          ),
+        },
         style: {
           background: isTest ? 'rgba(16, 185, 129, 0.12)' : 'var(--card)',
           border: isTest ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border)',
@@ -104,7 +235,7 @@ export function DependencyFlowCanvas({
           fontFamily: 'var(--font-geist-mono), monospace',
           fontSize: 11,
           color: 'var(--foreground)',
-          cursor: 'pointer',
+          cursor: parsed.clickable ? 'pointer' : 'default',
           maxWidth: 250,
         },
       });
@@ -118,10 +249,26 @@ export function DependencyFlowCanvas({
     });
 
     return { nodes: builtNodes, edges: builtEdges };
-  }, [rootEntity, callers, dependencies]);
+  }, [rootEntity, callers, dependencies, blastRadius, showBlastRadius]);
 
   return (
-    <div className="h-[440px] w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 overflow-hidden">
+    <div className="relative h-[440px] w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 overflow-hidden">
+      {showBlastRadius && blastRadius && blastRadius.nodes.length > 0 && (
+        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white/90 dark:bg-neutral-900/90 backdrop-blur px-2.5 py-1 text-[10px] font-mono">
+          <span className="flex items-center gap-1 text-orange-500">
+            <span className="w-2 h-2 rounded-full bg-orange-500" /> Hop 1
+          </span>
+          <span className="flex items-center gap-1 text-blue-500">
+            <span className="w-2 h-2 rounded-full bg-blue-500" /> Hop 2
+          </span>
+          <span className="flex items-center gap-1 text-purple-500">
+            <span className="w-2 h-2 rounded-full bg-purple-500" /> Hop 3
+          </span>
+          <span className="flex items-center gap-1 text-emerald-500">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Test
+          </span>
+        </div>
+      )}
       <ReactFlow
         nodes={nodes}
         edges={edges}

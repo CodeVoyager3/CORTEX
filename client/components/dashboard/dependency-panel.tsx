@@ -16,7 +16,15 @@ import {
   Layers2Duotone as ListTree,
 } from '@/components/ui/rune-icons';
 import { type ActivityItem } from './activity-feed';
-import { getDependencies, getDependencySymbols, type DependencyMatch, type SymbolSummary } from '@/lib/api';
+import {
+  getDependencies,
+  getDependencySymbols,
+  getHotspots,
+  type BlastRadiusInfo,
+  type DependencyMatch,
+  type HotspotsResponse,
+  type SymbolSummary,
+} from '@/lib/api';
 import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';
 import { CopyButton } from '@/components/motion/copy-button';
 import { DependencyFlowCanvas } from './dependency-flow-canvas';
@@ -25,6 +33,8 @@ interface DepNode {
   entity: string;
   dependencies: string[];
   callers?: string[];
+  ioBoundaries?: string[];
+  blastRadius?: BlastRadiusInfo;
   matches?: DependencyMatch[];
   found: boolean;
 }
@@ -51,12 +61,14 @@ export function DependencyPanel({
   const [expandedDeps, setExpandedDeps] = useState<Set<string>>(new Set());
   const [history, setHistory] = useState<string[]>([]);
   const [availableSymbols, setAvailableSymbols] = useState<SymbolSummary[]>([]);
+  const [hotspots, setHotspots] = useState<HotspotsResponse | null>(null);
   const [viewMode, setViewMode] = useState<'graph' | 'tree'>('graph');
+  const [showBlastRadius, setShowBlastRadius] = useState(false);
   const [showCodeDrawer, setShowCodeDrawer] = useState(true);
 
   const availableEntities = availableSymbols.map((s) => s.name);
 
-  // Load indexed symbols dynamically from active repository
+  // Load indexed symbols & architecture hotspots dynamically from active repository
   useEffect(() => {
     let isMounted = true;
     getDependencySymbols(activeRepoId)
@@ -67,6 +79,13 @@ export function DependencyPanel({
       })
       .catch(() => {
         if (isMounted) setAvailableSymbols([]);
+      });
+    getHotspots(activeRepoId)
+      .then((res) => {
+        if (isMounted) setHotspots(res);
+      })
+      .catch(() => {
+        if (isMounted) setHotspots(null);
       });
     return () => {
       isMounted = false;
@@ -103,6 +122,8 @@ export function DependencyPanel({
         entity: data.target_entity ?? target,
         dependencies: data.found ? data.dependencies ?? [] : [],
         callers: data.found ? data.callers ?? [] : [],
+        ioBoundaries: data.found ? data.ioBoundaries ?? [] : [],
+        blastRadius: data.found ? data.blastRadius : undefined,
         matches: data.matches ?? [],
         found: data.found ?? false,
       });
@@ -250,36 +271,163 @@ export function DependencyPanel({
           {/* Right panel — results & visual graph */}
           <div className="xl:col-span-2 px-6 py-6 flex flex-col">
             {!result && !isLoading && !error && (
-              <div className="h-full min-h-[380px] flex flex-col items-center justify-center gap-4 text-center">
-                <div className="w-16 h-16 rounded-2xl bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 flex items-center justify-center shadow-sm">
-                  <Network className="w-8 h-8 text-orange-400 dark:text-orange-400" />
-                </div>
-                <div>
-                  <p className="text-neutral-800 dark:text-neutral-200 text-sm font-semibold">
-                    Explore Codebase Dependencies
-                  </p>
-                  <p className="text-neutral-400 dark:text-neutral-500 text-xs mt-1 max-w-sm">
-                    Select any indexed symbol from the left or search above to generate an interactive dependency graph.
-                  </p>
-                </div>
-                {availableEntities.length > 0 ? (
-                  <div className="flex flex-wrap justify-center gap-2 max-w-md mt-2">
-                    {availableSymbols.slice(0, 6).map((sym) => (
-                      <button
-                        key={`${sym.filePath}::${sym.name}`}
-                        onClick={() => handleSearch(sym.name)}
-                        className="px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 hover:bg-orange-500/10 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/30 text-xs font-mono text-neutral-600 dark:text-neutral-300 transition-colors flex items-center gap-1.5"
-                      >
-                        <span>{sym.name}</span>
-                        <span className="text-[10px] text-neutral-400">{sym.depCount}e</span>
-                      </button>
-                    ))}
+              <div className="space-y-6">
+                <div className="flex flex-col items-center justify-center gap-3 text-center py-6 px-4 rounded-2xl bg-neutral-50/70 dark:bg-neutral-900/30 border border-neutral-200/80 dark:border-neutral-800">
+                  <div className="w-12 h-12 rounded-xl bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 flex items-center justify-center shadow-sm">
+                    <Network className="w-6 h-6 text-orange-500 dark:text-orange-400" />
                   </div>
-                ) : (
-                  <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
-                    Index a repository first to populate real AST symbols.
-                  </p>
-                )}
+                  <div>
+                    <p className="text-neutral-800 dark:text-neutral-200 text-sm font-semibold">
+                      Architecture &amp; Blast-Radius Explorer
+                    </p>
+                    <p className="text-neutral-400 dark:text-neutral-500 text-xs mt-1 max-w-md">
+                      Select any symbol or radar finding below to inspect verified cross-file edges, DB/I/O boundaries, and 3-hop blast radius.
+                    </p>
+                  </div>
+                  {availableEntities.length > 0 ? (
+                    <div className="flex flex-wrap justify-center gap-2 max-w-xl mt-1">
+                      {availableSymbols.slice(0, 8).map((sym) => (
+                        <button
+                          key={`${sym.filePath}::${sym.name}`}
+                          onClick={() => handleSearch(sym.name)}
+                          className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-800/80 hover:bg-orange-500/10 border border-neutral-200 dark:border-neutral-700 hover:border-orange-500/30 text-xs font-mono text-neutral-700 dark:text-neutral-300 transition-colors flex items-center gap-1.5"
+                        >
+                          <span>{sym.name}</span>
+                          <span className="text-[10px] text-neutral-400">{sym.depCount}e</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
+                      Index a repository first to populate real AST symbols.
+                    </p>
+                  )}
+                </div>
+
+                {/* Codebase Health & Architecture Radar */}
+                {hotspots &&
+                  (hotspots.unprotectedHotspots.length > 0 ||
+                    hotspots.godFunctions.length > 0 ||
+                    hotspots.deadSymbols.length > 0) && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {/* Unprotected Critical Hotspots */}
+                      <div className="p-4 rounded-xl border border-amber-200/80 dark:border-amber-500/20 bg-amber-50/40 dark:bg-amber-500/5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                            Unprotected Hotspots
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            0 tests
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                          High fan-in symbols with no test callers.
+                        </p>
+                        <div className="space-y-1.5">
+                          {hotspots.unprotectedHotspots.slice(0, 5).map((h) => (
+                            <button
+                              key={`${h.filePath}::${h.symbolName}`}
+                              onClick={() => handleSearch(h.symbolName)}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900/80 border border-neutral-200/80 dark:border-neutral-800 hover:border-amber-500/40 transition-colors"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-mono font-semibold text-neutral-800 dark:text-neutral-200 truncate">
+                                  {h.symbolName}
+                                </span>
+                                <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 shrink-0">
+                                  {h.fanIn} callers
+                                </span>
+                              </div>
+                              <p className="text-[10px] font-mono text-neutral-400 truncate mt-0.5">
+                                {h.filePath}
+                              </p>
+                            </button>
+                          ))}
+                          {hotspots.unprotectedHotspots.length === 0 && (
+                            <p className="text-xs text-neutral-400">None detected.</p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* High-Coupling God Functions */}
+                      <div className="p-4 rounded-xl border border-orange-200/80 dark:border-orange-500/20 bg-orange-50/40 dark:bg-orange-500/5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-400">
+                            High-Coupling Targets
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-700 dark:text-orange-300">
+                            Refactor
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                          Large or heavily coupled functions (&ge;80L or &ge;6 calls).
+                        </p>
+                        <div className="space-y-1.5">
+                          {hotspots.godFunctions.slice(0, 5).map((g) => (
+                            <button
+                              key={`${g.filePath}::${g.symbolName}`}
+                              onClick={() => handleSearch(g.symbolName)}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900/80 border border-neutral-200/80 dark:border-neutral-800 hover:border-orange-500/40 transition-colors"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-mono font-semibold text-neutral-800 dark:text-neutral-200 truncate">
+                                  {g.symbolName}
+                                </span>
+                                <span className="text-[10px] font-mono text-orange-600 dark:text-orange-400 shrink-0">
+                                  {g.lines}L · {g.callCount}c
+                                </span>
+                              </div>
+                              <p className="text-[10px] font-mono text-neutral-400 truncate mt-0.5">
+                                {g.filePath}
+                              </p>
+                            </button>
+                          ))}
+                          {hotspots.godFunctions.length === 0 && (
+                            <p className="text-xs text-neutral-400">None detected.</p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Dead / Unreferenced Symbols */}
+                      <div className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                            Dead Code Candidates
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-200/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400">
+                            0 callers
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                          Non-entrypoint symbols with zero incoming calls.
+                        </p>
+                        <div className="space-y-1.5">
+                          {hotspots.deadSymbols.slice(0, 5).map((d) => (
+                            <button
+                              key={`${d.filePath}::${d.symbolName}`}
+                              onClick={() => handleSearch(d.symbolName)}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900/80 border border-neutral-200/80 dark:border-neutral-800 hover:border-neutral-400 transition-colors"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-mono font-semibold text-neutral-800 dark:text-neutral-200 truncate">
+                                  {d.symbolName}
+                                </span>
+                                <span className="text-[10px] font-mono text-neutral-400 shrink-0">
+                                  {d.lines}L
+                                </span>
+                              </div>
+                              <p className="text-[10px] font-mono text-neutral-400 truncate mt-0.5">
+                                {d.filePath}
+                              </p>
+                            </button>
+                          ))}
+                          {hotspots.deadSymbols.length === 0 && (
+                            <p className="text-xs text-neutral-400">None detected.</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
               </div>
             )}
 
@@ -328,13 +476,54 @@ export function DependencyPanel({
                         : 'Not found in currently indexed repository'}
                     </p>
                   </div>
-                  <div className="ml-auto flex items-center gap-2 shrink-0">
+                  <div className="ml-auto flex items-center gap-2 flex-wrap shrink-0">
                     <CopyButton value={result.entity} className="h-7 px-2" />
+                    {result.blastRadius && (
+                      <div
+                        className={`px-2.5 py-1 rounded-full border text-xs font-mono font-semibold ${
+                          result.blastRadius.riskScore >= 65
+                            ? 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400'
+                            : result.blastRadius.riskScore >= 30
+                            ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-600 dark:text-amber-400'
+                            : 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        Risk {result.blastRadius.riskScore}/100
+                      </div>
+                    )}
                     <div className="px-3 py-1 rounded-full bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-semibold">
                       {result.dependencies.length} deps
                     </div>
                   </div>
                 </div>
+
+                {/* I/O & Database Boundaries + Impacted Tests */}
+                {((result.ioBoundaries && result.ioBoundaries.length > 0) ||
+                  (result.blastRadius && result.blastRadius.impactedTests.length > 0)) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {result.ioBoundaries?.map((io) => (
+                      <span
+                        key={io}
+                        className="px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-300 font-mono text-[11px]"
+                      >
+                        I/O: {io}
+                      </span>
+                    ))}
+                    {result.blastRadius && (
+                      <span
+                        className={`px-2.5 py-1 rounded-md border font-mono text-[11px] ${
+                          result.blastRadius.impactedTests.length > 0
+                            ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20 text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {result.blastRadius.impactedTests.length > 0
+                          ? `${result.blastRadius.impactedTests.length} test file(s) in blast radius`
+                          : '0 test files in blast radius'}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Incoming Callers ("Who calls X") */}
                 {result.callers && result.callers.length > 0 && (
@@ -439,16 +628,21 @@ export function DependencyPanel({
                               Outgoing Dependencies ({result.dependencies.length})
                             </p>
                             <div className="space-y-1.5 pl-3 border-l-2 border-orange-300 dark:border-orange-800">
-                              {result.dependencies.map((dep, idx) => (
-                                <button
-                                  key={`m-dep-${dep}-${idx}`}
-                                  type="button"
-                                  onClick={() => handleSearch(dep)}
-                                  className="w-full text-left px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/60 text-xs font-mono text-neutral-800 dark:text-neutral-200 break-words hover:border-orange-400 transition-colors"
-                                >
-                                  {dep}
-                                </button>
-                              ))}
+                              {result.dependencies.map((dep, idx) => {
+                                const targetSym = dep.split(' (')[0] ?? dep;
+                                const isFileOnly = targetSym.includes('/') && !targetSym.includes(' ');
+                                return (
+                                  <button
+                                    key={`m-dep-${dep}-${idx}`}
+                                    type="button"
+                                    disabled={isFileOnly}
+                                    onClick={() => !isFileOnly && handleSearch(targetSym)}
+                                    className="w-full text-left px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/60 text-xs font-mono text-neutral-800 dark:text-neutral-200 break-words hover:border-orange-400 disabled:opacity-70 transition-colors"
+                                  >
+                                    {dep}
+                                  </button>
+                                );
+                              })}
                             </div>
                           </div>
                         )}
@@ -466,10 +660,32 @@ export function DependencyPanel({
 
                       {/* Desktop / Tablet Interactive Canvas (>= 640px) */}
                       <div className="hidden sm:block space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono text-neutral-500">
+                            {showBlastRadius
+                              ? `3-Hop Downstream Blast Radius (${result.blastRadius?.nodes.length ?? 0} impacted nodes)`
+                              : '1-Hop Verified Call Graph'}
+                          </span>
+                          {result.blastRadius && result.blastRadius.nodes.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowBlastRadius((v) => !v)}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-medium border transition-colors ${
+                                showBlastRadius
+                                  ? 'bg-orange-500 text-white border-orange-500'
+                                  : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-800 hover:border-orange-400'
+                              }`}
+                            >
+                              {showBlastRadius ? 'Showing 3-Hop Blast Radius' : 'Show 3-Hop Blast Radius'}
+                            </button>
+                          )}
+                        </div>
                         <DependencyFlowCanvas
                           rootEntity={result.entity}
                           callers={result.callers ?? []}
                           dependencies={result.dependencies}
+                          blastRadius={result.blastRadius}
+                          showBlastRadius={showBlastRadius}
                           onSelectSymbol={(sym) => handleSearch(sym)}
                         />
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
@@ -550,7 +766,10 @@ export function DependencyPanel({
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleSearch(dep);
+                                  const targetSym = dep.split(' (')[0] ?? dep;
+                                  if (!(targetSym.includes('/') && !targetSym.includes(' '))) {
+                                    handleSearch(targetSym);
+                                  }
                                 }}
                                 className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-neutral-400 dark:text-neutral-500 hover:text-orange-500 dark:hover:text-orange-400 text-xs transition-all px-2 py-0.5 rounded-md hover:bg-orange-50 dark:hover:bg-orange-500/10 shrink-0 flex items-center gap-1"
                               >
