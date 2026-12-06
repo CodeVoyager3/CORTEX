@@ -404,17 +404,17 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                   </div>
                 </div>
               ) : (
-                <div className="p-4 rounded-xl bg-gradient-to-br from-neutral-900 to-neutral-800 text-white dark:from-neutral-900/90 dark:to-neutral-950/80 border border-neutral-700/60 dark:border-neutral-800 shadow-md">
+                <div className="p-4 rounded-xl bg-white dark:bg-gradient-to-br dark:from-neutral-900/90 dark:to-neutral-950/80 border border-neutral-200 dark:border-neutral-800 shadow-xs dark:shadow-md">
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 flex-shrink-0 mt-0.5">
-                      <FaGithub className="w-4 h-4 text-white" />
+                    <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-500/20 border border-orange-200 dark:border-orange-500/40 flex items-center justify-center text-neutral-900 dark:text-white flex-shrink-0 mt-0.5">
+                      <FaGithub className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="text-xs font-bold text-white tracking-tight">Connect GitHub App</h3>
-                        <span className="text-[10px] bg-orange-500/30 text-orange-300 font-semibold px-1.5 py-0.2 rounded border border-orange-500/40">Recommended</span>
+                        <h3 className="text-xs font-bold text-neutral-900 dark:text-white tracking-tight">Connect GitHub App</h3>
+                        <span className="text-[10px] bg-orange-100 dark:bg-orange-500/30 text-orange-700 dark:text-orange-300 font-semibold px-1.5 py-0.2 rounded border border-orange-200 dark:border-orange-500/40">Recommended</span>
                       </div>
-                      <p className="text-[11px] text-neutral-300 dark:text-neutral-400 mt-1 leading-relaxed">
+                      <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-relaxed">
                         Install CORTEX on your repositories to enable automated PR reviews and blast radius analysis on every commit.
                       </p>
                       <a
