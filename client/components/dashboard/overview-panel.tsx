@@ -175,7 +175,7 @@ export function OverviewPanel({
         </section>
 
         {/* Main 2-col layout */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
           {/* Quick queries + shortcuts */}
           <section className="xl:col-span-2 space-y-4">
             <h2 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
