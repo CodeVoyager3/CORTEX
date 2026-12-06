@@ -28,6 +28,8 @@ export interface OnboardingChecklistProps {
   /** Title once every step is done. */
   doneTitle?: string;
   steps: OnboardingStep[];
+  /** Controlled/reactive completed step IDs; automatically syncs as async state updates. */
+  completed?: string[];
   defaultCompleted?: string[];
   onCompletedChange?: (completed: string[]) => void;
   defaultHidden?: boolean;
@@ -38,6 +40,7 @@ export interface OnboardingChecklistProps {
 type State = { done: string[]; settled: string[]; expanded: string | null; pending: string[]; errors: Record<string, string>; groupOpen: boolean; hidden: boolean; message: string };
 type Action =
   | { type: "check" | "uncheck" | "settle" | "expand" | "start"; id: string; steps: OnboardingStep[] }
+  | { type: "sync"; completed: string[]; steps: OnboardingStep[] }
   | { type: "fail"; id: string; message: string }
   | { type: "group" | "hide" };
 
@@ -87,6 +90,22 @@ function reducer(state: State, action: Action): State {
     case "fail": return { ...state, pending: without(state.pending, action.id), errors: { ...state.errors, [action.id]: action.message }, message: action.message };
     case "group": return { ...state, groupOpen: !state.groupOpen };
     case "hide": return { ...state, hidden: !state.hidden };
+    case "sync": {
+      const done = ordered(action.completed, action.steps);
+      if (done.length === state.done.length && done.every((id, idx) => state.done[idx] === id)) {
+        return state;
+      }
+      const nextExpanded =
+        state.expanded && !done.includes(state.expanded)
+          ? state.expanded
+          : action.steps.find((step) => !done.includes(step.id))?.id ?? null;
+      return {
+        ...state,
+        done,
+        settled: done,
+        expanded: nextExpanded,
+      };
+    }
   }
 }
 
@@ -217,12 +236,18 @@ function CompletedItem({ step, baseId, reduced, onToggle }: { step: OnboardingSt
   </motion.li>;
 }
 
-export function OnboardingChecklist({ title, doneTitle = "You’re all set", steps, defaultCompleted = [], onCompletedChange, defaultHidden = false, onHiddenChange, className }: OnboardingChecklistProps) {
+export function OnboardingChecklist({ title, doneTitle = "You’re all set", steps, completed: completedProp, defaultCompleted = [], onCompletedChange, defaultHidden = false, onHiddenChange, className }: OnboardingChecklistProps) {
   const baseId = useId();
   const hydrated = useHydrated();
   const prefersReduced = useReducedMotion();
   const reduced = hydrated && !!prefersReduced;
-  const [state, dispatch] = useReducer(reducer, { steps, completed: defaultCompleted, hidden: defaultHidden }, init);
+  const [state, dispatch] = useReducer(reducer, { steps, completed: completedProp ?? defaultCompleted, hidden: defaultHidden }, init);
+
+  useEffect(() => {
+    if (completedProp !== undefined) {
+      dispatch({ type: "sync", completed: completedProp, steps });
+    }
+  }, [completedProp, steps]);
   const root = useRef<HTMLElement>(null);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const focusRequest = useRef<"next" | { id: string } | null>(null);

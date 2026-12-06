@@ -142,7 +142,7 @@ export function OverviewPanel({
           <OnboardingChecklist
             title="Workspace Setup"
             doneTitle="Workspace Ready"
-            defaultCompleted={[
+            completed={[
               ...((stats?.totalRepos ?? 0) > 0 ? ['index-repo'] : []),
               ...(activity.some((a) => a.type === 'dependency') ? ['explore-graph'] : []),
               ...(activity.some((a) => a.type === 'chat') ? ['ask-copilot'] : []),
