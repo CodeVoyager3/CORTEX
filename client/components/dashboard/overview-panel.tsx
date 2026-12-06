@@ -142,6 +142,7 @@ export function OverviewPanel({
           <OnboardingChecklist
             title="Workspace Setup"
             doneTitle="Workspace Ready"
+            readOnly
             completed={[
               ...((stats?.totalRepos ?? 0) > 0 ? ['index-repo'] : []),
               ...(activity.some((a) => a.type === 'dependency') ? ['explore-graph'] : []),

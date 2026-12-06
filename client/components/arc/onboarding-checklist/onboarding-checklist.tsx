@@ -30,6 +30,8 @@ export interface OnboardingChecklistProps {
   steps: OnboardingStep[];
   /** Controlled/reactive completed step IDs; automatically syncs as async state updates. */
   completed?: string[];
+  /** When true, checkboxes are read-only status indicators and cannot be toggled manually. */
+  readOnly?: boolean;
   defaultCompleted?: string[];
   onCompletedChange?: (completed: string[]) => void;
   defaultHidden?: boolean;
@@ -174,9 +176,9 @@ function ProgressRing({ done, total, reduced }: { done: number; total: number; r
 }
 
 /** The fill grows from the center while the tick draws from its short stroke; unchecking retracts both quickly. */
-function CheckButton({ checked, labelledBy, onToggle, reduced }: { checked: boolean; labelledBy: string; onToggle: () => void; reduced: boolean }) {
+function CheckButton({ checked, labelledBy, onToggle, reduced, readOnly }: { checked: boolean; labelledBy: string; onToggle: () => void; reduced: boolean; readOnly?: boolean }) {
   const quick: Transition = { duration: motionTokens.duration.fast, ease: standard };
-  return <button type="button" role="checkbox" aria-checked={checked} aria-labelledby={labelledBy} className={styles.check} data-check="" onClick={onToggle}>
+  return <button type="button" role="checkbox" aria-checked={checked} aria-disabled={readOnly || undefined} disabled={readOnly} aria-labelledby={labelledBy} className={styles.check} data-check="" onClick={readOnly ? undefined : onToggle} style={readOnly ? { cursor: "default" } : undefined}>
     <span className={styles.checkVisual} aria-hidden="true">
       <motion.span className={styles.checkFill} initial={false} animate={{ scale: checked ? 1 : .6, opacity: checked ? 1 : 0 }} transition={reduced ? { duration: 0 } : { scale: motionTokens.spring.snappy, opacity: { duration: checked ? motionTokens.duration.instant : motionTokens.duration.fast } }} />
       <svg className={styles.checkMark} viewBox="0 0 22 22" fill="none">
@@ -195,16 +197,16 @@ function ActionIcon({ state, reduced }: { state: "idle" | "pending" | "done"; re
   </span>;
 }
 
-interface StepItemProps { step: OnboardingStep; baseId: string; done: boolean; expanded: boolean; pending: boolean; error?: string; reduced: boolean; onToggle: () => void; onExpand: () => void; onRun: () => void }
+interface StepItemProps { step: OnboardingStep; baseId: string; done: boolean; expanded: boolean; pending: boolean; error?: string; reduced: boolean; readOnly?: boolean; onToggle: () => void; onExpand: () => void; onRun: () => void }
 
-function StepItem({ step, baseId, done, expanded, pending, error, reduced, onToggle, onExpand, onRun }: StepItemProps) {
+function StepItem({ step, baseId, done, expanded, pending, error, reduced, readOnly, onToggle, onExpand, onRun }: StepItemProps) {
   const present = useIsPresent();
   const titleId = `${baseId}-${step.id}-title`, panelId = `${baseId}-${step.id}-panel`;
   const actionState = done ? "done" : pending ? "pending" : "idle";
   // A leaving step is inert, so neither Tab nor the arrow keys land on it while it folds away.
   return <motion.li className={styles.step} data-step={step.id} data-done={done || undefined} data-current={expanded || undefined} data-leaving={present ? undefined : ""} inert={!present} {...collapse(reduced)}>
     <div className={styles.stepInner}>
-      <CheckButton checked={done} labelledBy={titleId} onToggle={onToggle} reduced={reduced} />
+      <CheckButton checked={done} labelledBy={titleId} onToggle={onToggle} reduced={reduced} readOnly={readOnly} />
       <div className={styles.stepMain}>
         <button type="button" className={styles.stepTitle} data-title="" aria-expanded={expanded} aria-controls={panelId} onClick={onExpand}><span id={titleId} className={styles.titleText}>{step.title}</span></button>
         <AnimatePresence initial={false}>
@@ -225,18 +227,18 @@ function StepItem({ step, baseId, done, expanded, pending, error, reduced, onTog
   </motion.li>;
 }
 
-function CompletedItem({ step, baseId, reduced, onToggle }: { step: OnboardingStep; baseId: string; reduced: boolean; onToggle: () => void }) {
+function CompletedItem({ step, baseId, reduced, readOnly, onToggle }: { step: OnboardingStep; baseId: string; reduced: boolean; readOnly?: boolean; onToggle: () => void }) {
   const present = useIsPresent();
   const titleId = `${baseId}-${step.id}-done`;
   return <motion.li className={styles.step} data-completed-step={step.id} data-done="" inert={!present} {...collapse(reduced)}>
     <div className={styles.stepInner}>
-      <CheckButton checked labelledBy={titleId} onToggle={onToggle} reduced={reduced} />
+      <CheckButton checked labelledBy={titleId} onToggle={onToggle} reduced={reduced} readOnly={readOnly} />
       <span className={styles.completedTitle}><span id={titleId} className={styles.titleText}>{step.title}</span></span>
     </div>
   </motion.li>;
 }
 
-export function OnboardingChecklist({ title, doneTitle = "You’re all set", steps, completed: completedProp, defaultCompleted = [], onCompletedChange, defaultHidden = false, onHiddenChange, className }: OnboardingChecklistProps) {
+export function OnboardingChecklist({ title, doneTitle = "You’re all set", steps, completed: completedProp, readOnly = false, defaultCompleted = [], onCompletedChange, defaultHidden = false, onHiddenChange, className }: OnboardingChecklistProps) {
   const baseId = useId();
   const hydrated = useHydrated();
   const prefersReduced = useReducedMotion();
@@ -293,6 +295,10 @@ export function OnboardingChecklist({ title, doneTitle = "You’re all set", ste
 
   async function run(step: OnboardingStep) {
     if (!step.onAction || state.pending.includes(step.id) || state.done.includes(step.id)) return;
+    if (readOnly) {
+      await step.onAction();
+      return;
+    }
     dispatch({ type: "start", id: step.id, steps });
     try {
       await step.onAction();
@@ -343,8 +349,8 @@ export function OnboardingChecklist({ title, doneTitle = "You’re all set", ste
       <div className={styles.bodyInner}>
         <ul className={styles.list} aria-label="Steps to do" aria-hidden={open.length ? undefined : true} onKeyDown={navigate}>
           <AnimatePresence initial={false}>
-            {open.map(step => <StepItem key={step.id} step={step} baseId={baseId} done={state.done.includes(step.id)} expanded={state.expanded === step.id} pending={state.pending.includes(step.id)} error={state.errors[step.id]} reduced={reduced}
-              onToggle={() => (state.done.includes(step.id) ? uncheck(step.id, false) : check(step.id))} onExpand={() => dispatch({ type: "expand", id: step.id, steps })} onRun={() => run(step)} />)}
+            {open.map(step => <StepItem key={step.id} step={step} baseId={baseId} done={state.done.includes(step.id)} expanded={state.expanded === step.id} pending={state.pending.includes(step.id)} error={state.errors[step.id]} reduced={reduced} readOnly={readOnly}
+              onToggle={() => { if (!readOnly) state.done.includes(step.id) ? uncheck(step.id, false) : check(step.id); }} onExpand={() => dispatch({ type: "expand", id: step.id, steps })} onRun={() => run(step)} />)}
           </AnimatePresence>
         </ul>
         <AnimatePresence initial={false}>
@@ -358,7 +364,7 @@ export function OnboardingChecklist({ title, doneTitle = "You’re all set", ste
               {state.groupOpen ? <motion.div key="list" id={groupId} className={styles.groupPanel} {...collapse(reduced)}>
                 <ul className={styles.list} aria-label="Completed steps">
                   <AnimatePresence initial={false}>
-                    {completed.map(step => <CompletedItem key={step.id} step={step} baseId={baseId} reduced={reduced} onToggle={() => uncheck(step.id, true)} />)}
+                    {completed.map(step => <CompletedItem key={step.id} step={step} baseId={baseId} reduced={reduced} readOnly={readOnly} onToggle={() => { if (!readOnly) uncheck(step.id, true); }} />)}
                   </AnimatePresence>
                 </ul>
               </motion.div> : null}
