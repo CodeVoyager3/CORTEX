@@ -100,14 +100,25 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
   const [indexMessage, setIndexMessage] = useState('');
   const [sessionFailed, setSessionFailed] = useState<Record<string, true>>({});
   const [installUrl, setInstallUrl] = useState<string | null>(null);
+  const [installConnected, setInstallConnected] = useState(false);
+  const [installOwners, setInstallOwners] = useState<string[]>([]);
+  const [awaitingGithubConnect, setAwaitingGithubConnect] = useState(false);
+
+  const refreshInstallStatus = useCallback(() => {
+    getInstall()
+      .then((res) => {
+        if (res.configured && res.installUrl) {
+          setInstallUrl(res.installUrl);
+        }
+        setInstallConnected(Boolean(res.connected));
+        setInstallOwners(res.installations ?? []);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
-    getInstall().then((res) => {
-      if (res.configured && res.installUrl) {
-        setInstallUrl(res.installUrl);
-      }
-    }).catch(() => {});
-  }, []);
+    refreshInstallStatus();
+  }, [refreshInstallStatus]);
 
   // Expanded repo detail + PR review flow
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -120,6 +131,7 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
   const [reviewMessage, setReviewMessage] = useState('');
 
   const isIngesting = indexState === 'running';
+  const isGithubConnected = installConnected || repos.some((r) => Boolean(r.installationId));
 
   const loadRepos = useCallback(async () => {
     try {
@@ -324,6 +336,17 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
     : indexState === 'success' ? { type: 'success', message: indexMessage }
     : { type: 'error', message: indexMessage };
 
+  useEffect(() => {
+    if (!awaitingGithubConnect) return;
+    const onFocus = () => {
+      refreshInstallStatus();
+      void loadRepos();
+      setAwaitingGithubConnect(false);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [awaitingGithubConnect, refreshInstallStatus, loadRepos]);
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       {/* Header */}
@@ -347,32 +370,68 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
           <div className="xl:border-r border-b xl:border-b-0 border-neutral-100 dark:border-neutral-800/60 px-4 sm:px-6 py-5 sm:py-6 flex flex-col gap-6 bg-neutral-50/50 dark:bg-neutral-900/20">
             {/* GitHub App Installation Banner */}
             {installUrl && (
-              <div className="p-4 rounded-xl bg-gradient-to-br from-neutral-900 to-neutral-800 text-white dark:from-neutral-900/90 dark:to-neutral-950/80 border border-neutral-700/60 dark:border-neutral-800 shadow-md">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 flex-shrink-0 mt-0.5">
-                    <FaGithub className="w-4 h-4 text-white" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="text-xs font-bold text-white tracking-tight">Connect GitHub App</h3>
-                      <span className="text-[10px] bg-orange-500/30 text-orange-300 font-semibold px-1.5 py-0.2 rounded border border-orange-500/40">Recommended</span>
+              isGithubConnected ? (
+                <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5">
+                      <CheckCircle2 className="w-4 h-4" />
                     </div>
-                    <p className="text-[11px] text-neutral-300 dark:text-neutral-400 mt-1 leading-relaxed">
-                      Install CORTEX on your repositories to enable automated PR reviews and blast radius analysis on every commit.
-                    </p>
-                    <a
-                      href={installUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold rounded-lg transition-all shadow-sm"
-                    >
-                      <FaGithub className="w-3.5 h-3.5" />
-                      Install on GitHub
-                      <ExternalLink className="w-3 h-3 opacity-70 ml-0.5" />
-                    </a>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-xs font-bold text-neutral-900 dark:text-white tracking-tight">
+                          GitHub App Connected
+                        </h3>
+                        <span className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold px-1.5 py-0.2 rounded border border-emerald-500/30">
+                          Active
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-neutral-600 dark:text-neutral-400 mt-1 leading-relaxed">
+                        {installOwners.length > 0
+                          ? `Connected to ${installOwners.join(', ')}. Automated PR reviews & push sync are active.`
+                          : 'Automated PR reviews and blast-radius analysis are active on your repositories.'}
+                      </p>
+                      <a
+                        href={installUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setAwaitingGithubConnect(true)}
+                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                      >
+                        Configure repositories on GitHub
+                        <ExternalLink className="w-3 h-3 opacity-70" />
+                      </a>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-gradient-to-br from-neutral-900 to-neutral-800 text-white dark:from-neutral-900/90 dark:to-neutral-950/80 border border-neutral-700/60 dark:border-neutral-800 shadow-md">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 flex-shrink-0 mt-0.5">
+                      <FaGithub className="w-4 h-4 text-white" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-xs font-bold text-white tracking-tight">Connect GitHub App</h3>
+                        <span className="text-[10px] bg-orange-500/30 text-orange-300 font-semibold px-1.5 py-0.2 rounded border border-orange-500/40">Recommended</span>
+                      </div>
+                      <p className="text-[11px] text-neutral-300 dark:text-neutral-400 mt-1 leading-relaxed">
+                        Install CORTEX on your repositories to enable automated PR reviews and blast radius analysis on every commit.
+                      </p>
+                      <a
+                        href={installUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setAwaitingGithubConnect(true)}
+                        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold rounded-lg transition-all shadow-sm"
+                      >
+                        <FaGithub className="w-3.5 h-3.5" />
+                        Install on GitHub
+                        <ExternalLink className="w-3 h-3 opacity-70 ml-0.5" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )
             )}
 
             <div>

@@ -230,6 +230,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export interface InstallInfo {
   configured: boolean;
   installUrl: string | null;
+  connected?: boolean;
+  installations?: string[];
 }
 
 export const getInstall = () => request<InstallInfo>('/api/install-url');

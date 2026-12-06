@@ -40,15 +40,16 @@ export default function DashboardPage() {
   const [currentView, setCurrentView] = useState<NavView>('overview');
   const [backendOnline, setBackendOnline] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
-  const [activity, setActivity] = useState<ActivityItem[]>(() => {
-    if (typeof window === 'undefined') return [];
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+
+  useEffect(() => {
     try {
       const saved = window.localStorage.getItem('cortex:activity');
-      return saved ? (JSON.parse(saved) as ActivityItem[]) : [];
-    } catch {
-      return [];
-    }
-  });
+      if (saved) {
+        setActivity(JSON.parse(saved) as ActivityItem[]);
+      }
+    } catch {}
+  }, []);
   const [repos, setRepos] = useState<ApiRepo[]>([]);
   const [activeRepoId, setActiveRepoId] = useState<string>('');
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);

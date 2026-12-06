@@ -1,13 +1,34 @@
 import type { Request, Response } from 'express';
 import { getInstallUrl } from '../../../package/github/client';
 import { githubAppConfigured } from '../../../package/config/env';
+import { prisma } from '../../../package/db/prisma';
 
 /**
- * GET /api/install-url — the GitHub App "Install CORTEX" link the dashboard
- * sends users to. Returns configured:false when the App env vars are absent
- * (e.g. local dev on the PAT fallback), so the client can hide the button.
+ * GET /api/install-url — the GitHub App "Install CORTEX" link and live
+ * connection status for the dashboard.
  */
-export function getInstall(_req: Request, res: Response): void {
+export async function getInstall(_req: Request, res: Response): Promise<void> {
   const installUrl = getInstallUrl();
-  res.json({ configured: githubAppConfigured && Boolean(installUrl), installUrl });
+  const configured = githubAppConfigured && Boolean(installUrl);
+
+  let installations: string[] = [];
+  if (configured) {
+    try {
+      const rows = await prisma.installation.findMany({
+        select: { owner: true },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      });
+      installations = [...new Set(rows.map((r) => r.owner).filter(Boolean))];
+    } catch {
+      installations = [];
+    }
+  }
+
+  res.json({
+    configured,
+    installUrl,
+    connected: installations.length > 0,
+    installations,
+  });
 }
