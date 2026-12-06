@@ -134,7 +134,10 @@ export function createQueueClient<T extends object>(queueName: QueueName) {
         singletonKey ? { singletonKey } : undefined,
       );
       if (!id) {
-        throw new Error(`Failed to enqueue job on ${queueName} (singleton deduplicated or queue stopped)`);
+        if (singletonKey) {
+          return { id: singletonKey };
+        }
+        throw new Error(`Failed to enqueue job on ${queueName}`);
       }
       return { id };
     },

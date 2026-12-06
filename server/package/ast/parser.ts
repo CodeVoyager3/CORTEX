@@ -310,8 +310,11 @@ export class ASTParser {
           ? this.buildClassSkeleton(outerNode, fileContent, langKey)
           : fileContent.slice(outerNode.startIndex, outerNode.endIndex);
 
-      // Step 8: Collect callee symbols from this node's subtree (blast-radius edges)
-      const calls = this.extractCalls(outerNode, language, nameNode.text);
+      // Step 8: Collect callee symbols for functions/methods (class method calls live on @method chunks)
+      const calls =
+        nodeType === 'class'
+          ? []
+          : this.extractCalls(outerNode, language, nameNode.text);
 
       chunks.push({
         type: nodeType,

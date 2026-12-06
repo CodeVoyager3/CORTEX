@@ -169,8 +169,11 @@ export function DependencyPanel({
           </div>
         </div>
 
-        {/* View toggle when results exist */}
-        {result && result.dependencies.length > 0 && (
+        {/* View toggle when graph/list nodes exist */}
+        {result &&
+          (result.dependencies.length > 0 ||
+            (result.callers?.length ?? 0) > 0 ||
+            (result.blastRadius?.nodes.length ?? 0) > 0) && (
           <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as 'graph' | 'tree')} variant="segment">
             <TabsList className="bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
               <TabsTrigger value="graph" className="text-xs px-3 py-1">
@@ -583,10 +586,12 @@ export function DependencyPanel({
                       </div>
                     )}
                   </div>
-                ) : result.dependencies.length === 0 ? (
+                ) : result.dependencies.length === 0 &&
+                  (result.callers?.length ?? 0) === 0 &&
+                  (result.blastRadius?.nodes.length ?? 0) === 0 ? (
                   <div className="flex items-center gap-3 px-4 py-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-100 dark:border-neutral-800/60 text-neutral-600 dark:text-neutral-300 text-sm">
                     <Info className="w-4 h-4 flex-shrink-0" />
-                    No direct outgoing dependencies found. This entity is a leaf node in the call graph.
+                    No incoming callers, outgoing dependencies, or blast-radius edges found for this symbol.
                   </div>
                 ) : viewMode === 'graph' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">

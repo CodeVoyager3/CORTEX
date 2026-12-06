@@ -97,14 +97,26 @@ export function DependencyFlowCanvas({
         3: { bg: 'rgba(168, 85, 247, 0.10)', border: 'rgba(168, 85, 247, 0.55)', stroke: '#a855f7' },
       };
 
-      const prevColIds: string[][] = [['root'], [], []];
+      const nodeIdBySymbol = new Map<string, string>();
+      nodeIdBySymbol.set(rootEntity, 'root');
+
+      // Register node IDs per column first so Hop-2/Hop-3 edges resolve true parent symbols via `viaSymbol`
+      const columnNodeIds: string[][] = columns.map((col, colIdx) => {
+        const hop = colIdx + 1;
+        return col.slice(0, 10).map((item, rowIdx) => {
+          const id = `blast-${hop}-${rowIdx}`;
+          if (!nodeIdBySymbol.has(item.symbolName)) {
+            nodeIdBySymbol.set(item.symbolName, id);
+          }
+          return id;
+        });
+      });
 
       columns.forEach((col, colIdx) => {
         const hop = colIdx + 1;
         const x = 280 + colIdx * 280;
         col.slice(0, 10).forEach((item, rowIdx) => {
-          const id = `blast-${hop}-${rowIdx}`;
-          prevColIds[colIdx + 1]?.push(id);
+          const id = columnNodeIds[colIdx]![rowIdx]!;
           const palette = item.isTest
             ? { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(16, 185, 129, 0.65)', stroke: '#10b981' }
             : hopColors[hop] ?? hopColors[1]!;
@@ -117,7 +129,7 @@ export function DependencyFlowCanvas({
             data: {
               symbol: item.symbolName,
               label: (
-                <div className="text-left leading-tight">
+                <div className="text-left leading-tight overflow-hidden" title={`${item.symbolName} (${item.filePath})`}>
                   <div className="font-semibold truncate max-w-[205px]">{item.symbolName}</div>
                   <div className="text-[10px] opacity-70 truncate max-w-[205px] mt-0.5">
                     {item.isTest ? 'TEST · ' : `Hop ${hop} · `}
@@ -136,11 +148,12 @@ export function DependencyFlowCanvas({
               color: 'var(--foreground)',
               cursor: 'pointer',
               width: 230,
+              overflow: 'hidden',
             },
           });
 
-          const parents = prevColIds[colIdx]?.length ? prevColIds[colIdx]! : ['root'];
-          const sourceId = parents[rowIdx % parents.length] ?? 'root';
+          const sourceId =
+            (item.viaSymbol ? nodeIdBySymbol.get(item.viaSymbol) : undefined) ?? 'root';
           builtEdges.push({
             id: `e-${sourceId}-${id}`,
             source: sourceId,

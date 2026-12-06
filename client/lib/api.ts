@@ -136,6 +136,7 @@ export interface BlastRadiusNode {
   nodeType: string;
   hopDepth: number;
   reason: string;
+  viaSymbol?: string | null;
   isTest: boolean;
 }
 

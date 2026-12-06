@@ -261,6 +261,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
           nodeType: n.nodeType,
           hopDepth: n.hopDepth,
           reason: n.reason,
+          viaSymbol: n.viaSymbol ?? null,
           isTest: isTestFilePath(n.filePath),
         })),
       },
@@ -305,7 +306,6 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
         calls: true,
         imports: true,
       },
-      take: 400,
     });
 
     const knownSymbols = new Set(chunks.map((c) => c.symbolName));
@@ -382,7 +382,6 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
         endLine: true,
         calls: true,
       },
-      take: 800,
     });
 
     // Build fan-in map: symbolName -> caller chunks

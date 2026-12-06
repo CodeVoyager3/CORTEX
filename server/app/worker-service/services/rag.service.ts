@@ -96,15 +96,20 @@ function getExtension(filePath: string): string {
 }
 
 /**
- * Builds a deterministic, content-addressable vector ID for a chunk:
- *   "<filePath>::<nodeType>::<symbolName>::<sha256_16>::<index>"
+ * Builds a deterministic, repo-scoped, content-addressable vector ID for a chunk:
+ *   "<repositoryId>::<filePath>::<nodeType>::<symbolName>::<sha256_16>::<index>"
  */
-function buildVectorId(filePath: string, chunkItem: CodeChunk, index: number): string {
+function buildVectorId(
+  repositoryId: string,
+  filePath: string,
+  chunkItem: CodeChunk,
+  index: number,
+): string {
   const hash = createHash('sha256')
     .update(`${chunkItem.type}\0${chunkItem.name}\0${chunkItem.content}`)
     .digest('hex')
     .slice(0, 16);
-  return `${filePath}::${chunkItem.type}::${chunkItem.name}::${hash}::${index}`;
+  return `${repositoryId}::${filePath}::${chunkItem.type}::${chunkItem.name}::${hash}::${index}`;
 }
 
 /**
@@ -146,7 +151,7 @@ function prepareFileChunks(
   const resolvedImports = resolveImportsForFile(chunks[0]?.imports ?? [], filePath);
 
   return chunks.map((c, index) => ({
-    id: buildVectorId(filePath, c, index),
+    id: buildVectorId(repositoryId, filePath, c, index),
     repositoryId,
     filePath,
     symbolName: c.name,
@@ -295,12 +300,13 @@ export class RAGService {
   // -------------------------------------------------------------------------
 
   /**
-   * Two-phase full ingestion workflow:
-   *   Phase 1: Parse all supported files in-memory and bulk-insert all CodeChunk
-   *            rows into PostgreSQL in a single `createMany()` call, then stamp
-   *            `lastIndexedSha` so AST Graph / Blast Radius / Simulator unlock immediately.
-   *   Phase 2: Stream compact Semantic Skeleton embeddings to Pinecone in parallel
-   *            batches of 96 (`EMBED_CONCURRENCY = 4`).
+   * Content-Addressable Delta Indexing workflow:
+   *   1. Parse all supported files with cooperative event-loop yielding every 15 files.
+   *   2. Diff against existing CodeChunk IDs in PostgreSQL (oldIds - newIds = staleIds,
+   *      newIds - oldIds = chunksToInsert) so unchanged functions are never re-embedded.
+   *   3. Phase 1: Delete stale rows + bulk-insert new/changed chunks in PostgreSQL.
+   *   4. Phase 2: Delete stale Pinecone vectors + embed/upsert ONLY new/changed chunks.
+   *   5. Stamp `lastIndexedSha` atomically only after vectors are 100% synced.
    */
   public async indexFullRepository(
     owner: string,
@@ -310,13 +316,16 @@ export class RAGService {
   ): Promise<void> {
     const repo = await upsertRepository(owner, repoName);
 
-    console.log(`[RAG] Indexing full repository ${owner}/${repoName} (id=${repo.id})`);
+    console.log(`[RAG] Delta-indexing repository ${owner}/${repoName} (id=${repo.id})`);
 
-    await this.clearRepositoryIndex(repo.id);
-
-    // Phase 1a: In-memory AST parsing across all files
+    // 1. In-memory AST parsing with cooperative event-loop yielding every 15 files
     const preparedChunks: PreparedChunk[] = [];
-    for (const file of files) {
+    for (let i = 0; i < files.length; i++) {
+      if (i > 0 && i % 15 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+
+      const file = files[i]!;
       const ext = getExtension(file.path);
       if (!SUPPORTED_EXTENSIONS.has(ext)) continue;
 
@@ -326,27 +335,53 @@ export class RAGService {
       preparedChunks.push(...prepareFileChunks(repo.id, file.path, chunks));
     }
 
-    console.log(
-      `[RAG] Parsed ${preparedChunks.length} chunks across ${files.length} files. Writing AST graph to Postgres...`,
-    );
-
-    // Phase 1b: Single bulk Postgres insert -> AST Graph & Blast Radius are immediately ready!
-    await this.bulkInsertPostgresChunks(preparedChunks);
-
-    await this.prisma.repository.update({
-      where: { id: repo.id },
-      data: { lastIndexedSha: headSha },
+    // 2. Content-Addressable Set-Difference Delta against existing PostgreSQL chunks
+    const existingRows = await this.prisma.codeChunk.findMany({
+      where: { repositoryId: repo.id },
+      select: { id: true },
     });
+    const existingIdSet = new Set(existingRows.map((r) => r.id));
+    const newIdSet = new Set(preparedChunks.map((c) => c.id));
+
+    const staleIds = existingRows.map((r) => r.id).filter((id) => !newIdSet.has(id));
+    const chunksToInsert = preparedChunks.filter((c) => !existingIdSet.has(c.id));
 
     console.log(
-      `[RAG] Phase 1 complete (AST graph ready, SHA=${headSha}). Starting parallel Pinecone embedding...`,
+      `[RAG] Parsed ${preparedChunks.length} chunks (${chunksToInsert.length} new/changed, ${staleIds.length} stale) across ${files.length} files.`,
     );
 
-    // Phase 2: Parallel Pinecone embedding & upsert with Semantic Skeletons
-    await this.parallelPineconeUpsert(repo.id, preparedChunks);
+    // 3. Phase 1: Update PostgreSQL AST graph (zero downtime for live queries)
+    if (staleIds.length > 0) {
+      await this.prisma.codeChunk.deleteMany({
+        where: { id: { in: staleIds } },
+      });
+    }
+    await this.bulkInsertPostgresChunks(chunksToInsert);
+
+    // 4. Phase 2: Delete stale Pinecone vectors & embed ONLY new/changed chunks
+    if (staleIds.length > 0) {
+      const ns = this.pinecone.index<ChunkMetadata>(this.indexName).namespace(`repo-${repo.id}`);
+      for (const batchIds of splitIntoBatches(staleIds, 1000)) {
+        await ns.deleteMany({ ids: batchIds }).catch((err: any) => {
+          console.warn(`[RAG] Pinecone deleteMany warning: ${err?.message ?? err}`);
+        });
+      }
+    }
+    await this.parallelPineconeUpsert(repo.id, chunksToInsert);
+
+    // 5. Atomic commit: stamp lastIndexedSha & purge stale QueryCache only after Postgres + Pinecone are 100% synced
+    await Promise.all([
+      this.prisma.repository.update({
+        where: { id: repo.id },
+        data: { lastIndexedSha: headSha },
+      }),
+      this.prisma.queryCache
+        .deleteMany({ where: { repositoryId: repo.id } })
+        .catch(() => {}),
+    ]);
 
     console.log(
-      `[RAG] Full index complete: ${preparedChunks.length} chunks across ${files.length} files. SHA=${headSha}`,
+      `[RAG] Full index complete: ${preparedChunks.length} total chunks (${chunksToInsert.length} embedded) across ${files.length} files. SHA=${headSha}`,
     );
   }
 

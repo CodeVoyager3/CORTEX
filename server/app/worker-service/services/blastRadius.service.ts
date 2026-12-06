@@ -8,6 +8,7 @@ export interface ImpactedChunk {
   nodeType: string;
   hopDepth: number;
   reason: 'direct_import' | 'direct_call' | 'transitive';
+  viaSymbol?: string | null;
 }
 
 interface RecursiveBlastRow {
@@ -17,6 +18,7 @@ interface RecursiveBlastRow {
   nodeType: string;
   hop_depth: number;
   match_reason: string;
+  via_symbol: string | null;
 }
 
 export function computeBlastRiskScore(
@@ -77,6 +79,7 @@ export class BlastRadiusService {
               THEN 'direct_import'
             ELSE 'direct_call'
           END AS match_reason,
+          NULL::text AS via_symbol,
           ARRAY[id] AS path
         FROM "CodeChunk"
         WHERE "repositoryId" = ${repositoryId}
@@ -94,6 +97,7 @@ export class BlastRadiusService {
           c."nodeType",
           bg.hop_depth + 1 AS hop_depth,
           'transitive' AS match_reason,
+          bg."symbolName" AS via_symbol,
           bg.path || c.id
         FROM "CodeChunk" c
         INNER JOIN blast_graph bg
@@ -108,7 +112,8 @@ export class BlastRadiusService {
         "symbolName",
         "nodeType",
         hop_depth,
-        match_reason
+        match_reason,
+        via_symbol
       FROM blast_graph
       ORDER BY id, hop_depth ASC;
     `;
@@ -125,6 +130,7 @@ export class BlastRadiusService {
           : row.match_reason === 'direct_call'
             ? 'direct_call'
             : 'transitive',
+      viaSymbol: row.via_symbol,
     }));
   }
 }
