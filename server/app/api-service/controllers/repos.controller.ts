@@ -3,7 +3,7 @@ import { prisma, upsertRepository, upsertInstallation } from '../../../package/d
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { ragQueue } from '../queues';
-import { buildRepoAccessWhere, getRequestUserId } from '../middleware/auth';
+import { buildRepoAccessWhere, canMutateRepo, clerkEnabled, getRequestUserId } from '../middleware/auth';
 
 /**
  * Parses user input from the dashboard index form.
@@ -134,7 +134,16 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
     }
 
     const userId = getRequestUserId(req);
-    const repo = await upsertRepository(parsed.owner, parsed.name);
+    const existingRepo = await prisma.repository.findUnique({
+      where: { owner_name: { owner: parsed.owner, name: parsed.name } },
+    });
+
+    if (existingRepo && clerkEnabled && !canMutateRepo(req, existingRepo)) {
+      res.status(403).json({ error: 'Not authorized to index this repository' });
+      return;
+    }
+
+    const repo = existingRepo ?? (await upsertRepository(parsed.owner, parsed.name));
     if (userId && !repo.ownerId) {
       await prisma.repository.update({
         where: { id: repo.id },
@@ -149,8 +158,9 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
         select: { githubInstallationId: true },
       });
       if (installation) installationId = Number(installation.githubInstallationId);
-    } else if (githubAppConfigured) {
-      // Dynamic lookup: check if the GitHub App is installed on this repo
+    } else if (githubAppConfigured && !clerkEnabled) {
+      // Only attach App installations automatically in single-tenant local mode;
+      // multi-tenant deployments link installations via verified GitHub webhooks.
       try {
         const appOctokit = createAppOctokit();
         const { data: inst } = await appOctokit.rest.apps.getRepoInstallation({
@@ -201,8 +211,7 @@ export async function deleteRepo(req: Request<{ id: string }>, res: Response): P
       return;
     }
 
-    const userId = getRequestUserId(req);
-    if ((repo.ownerId && userId && repo.ownerId !== userId) || (repo.isPublicDemo && !repo.ownerId)) {
+    if (!canMutateRepo(req, repo)) {
       res.status(403).json({ error: 'Not authorized to delete this repository' });
       return;
     }

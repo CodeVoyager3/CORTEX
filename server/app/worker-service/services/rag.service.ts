@@ -4,6 +4,7 @@ import { env, assertPresent } from '../../../package/config/env';
 import { prisma as sharedPrisma, upsertRepository } from '../../../package/db/prisma';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
 import { resolveImportsForFile } from '../../../package/ast/imports';
+import { extractTsSymbolEdges } from '../../../package/ast/tsEdges';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -357,6 +358,32 @@ export class RAGService {
       });
     }
     await this.bulkInsertPostgresChunks(chunksToInsert);
+
+    // 3b. Extract and store verified ts-morph symbol edges for TS/JS (one project per tsconfig)
+    try {
+      const symbolEdges = extractTsSymbolEdges(files);
+      await this.prisma.symbolEdge.deleteMany({ where: { repositoryId: repo.id } });
+      if (symbolEdges.length > 0) {
+        const edgeBatches = splitIntoBatches(symbolEdges, 1000);
+        for (const batch of edgeBatches) {
+          await this.prisma.symbolEdge.createMany({
+            data: batch.map((e) => ({
+              repositoryId: repo.id,
+              fromFile: e.fromFile,
+              fromSymbol: e.fromSymbol,
+              fromLine: e.fromLine,
+              toFile: e.toFile,
+              toSymbol: e.toSymbol,
+              toLine: e.toLine,
+              kind: e.kind,
+            })),
+          });
+        }
+      }
+      console.log(`[RAG] Stored ${symbolEdges.length} verified ts-morph SymbolEdge rows.`);
+    } catch (edgeErr: any) {
+      console.warn(`[RAG] SymbolEdge sync skipped: ${edgeErr?.message ?? edgeErr}`);
+    }
 
     // 4. Phase 2: Delete stale Pinecone vectors & embed ONLY new/changed chunks
     if (staleIds.length > 0) {

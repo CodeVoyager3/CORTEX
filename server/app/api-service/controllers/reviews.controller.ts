@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { reviewQueue } from '../queues';
-import { buildRepoAccessWhere } from '../middleware/auth';
+import { buildRepoAccessWhere, canMutateRepo, clerkEnabled } from '../middleware/auth';
 
 /** GET /api/reviews - all PR reviews, optionally filtered by ?repoId=. */
 export async function listReviews(req: Request, res: Response): Promise<void> {
@@ -47,10 +47,15 @@ export async function getReview(req: Request<{ id: string }>, res: Response): Pr
       return;
     }
 
-    const repo = await prisma.repository.findUnique({
-      where: { id: review.repositoryId },
+    const repo = await prisma.repository.findFirst({
+      where: { AND: [{ id: review.repositoryId }, buildRepoAccessWhere(req)] },
       select: { owner: true, name: true },
     });
+
+    if (!repo) {
+      res.status(404).json({ error: 'Review report not found' });
+      return;
+    }
 
     res.json({ ...review, repository: repo });
   } catch (error) {
@@ -79,7 +84,33 @@ export async function createReview(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const job = await reviewQueue.add('review-pr', { owner, repo: repoName, prNumber });
+    const repo = await prisma.repository.findUnique({
+      where: { owner_name: { owner, name: repoName } },
+      select: { id: true, ownerId: true, isPublicDemo: true, installationId: true },
+    });
+
+    if (clerkEnabled) {
+      if (!repo || !canMutateRepo(req, repo)) {
+        res.status(403).json({ error: 'Not authorized to review this repository' });
+        return;
+      }
+    }
+
+    let installationId: number | undefined;
+    if (repo?.installationId) {
+      const inst = await prisma.installation.findUnique({
+        where: { id: repo.installationId },
+        select: { githubInstallationId: true },
+      });
+      if (inst) installationId = Number(inst.githubInstallationId);
+    }
+
+    const job = await reviewQueue.add('review-pr', {
+      owner,
+      repo: repoName,
+      prNumber,
+      ...(installationId !== undefined ? { installationId } : {}),
+    });
     res.status(202).json({ jobId: String(job.id) });
   } catch (error) {
     console.error('[api] Error queueing PR review:', error);

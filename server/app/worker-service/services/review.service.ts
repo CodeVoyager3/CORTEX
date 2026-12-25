@@ -1,11 +1,29 @@
 import { prisma } from '../../../package/db/prisma';
-import { ragService } from './rag.service';
+import { astParser, type CodeChunk } from '../../../package/ast/parser';
+import { resolveImportsForFile } from '../../../package/ast/imports';
 import { blastRadiusService, computeBlastRiskScore, ImpactedChunk } from './blastRadius.service';
-import { parseDiffHunks, pruneDiffText, isNonLogicFile } from '../../../package/ast/diff';
-import { evaluateArchitectureRules, type CortexRcConfig } from '../../../package/ast/rules';
+import {
+  parseDiffBaseAndHeadHunks,
+  parseDiffHunks,
+  pruneDiffText,
+  isNonLogicFile,
+  type DiffHunk,
+} from '../../../package/ast/diff';
+import {
+  evaluateArchitectureRules,
+  type CortexRcConfig,
+  type RuleCheckChunk,
+} from '../../../package/ast/rules';
 import { buildReviewPrompt, runReview, type ReviewIssue } from '../../../package/ai/review';
 
 export type { ReviewIssue };
+
+export interface ReviewSourceSnapshot {
+  /** PR head file contents keyed by repo-relative path. */
+  headFiles?: Map<string, string>;
+  /** PR base file contents keyed by repo-relative path. */
+  baseFiles?: Map<string, string>;
+}
 
 export interface ReviewResult {
   reviewId: string;
@@ -14,6 +32,70 @@ export interface ReviewResult {
   issues: ReviewIssue[];
   blastRadius: ImpactedChunk[];
   commentBody: string;
+}
+
+const SUPPORTED_AST_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.cpp', '.cc', '.cxx']);
+
+function getExtension(filePath: string): string {
+  const idx = filePath.lastIndexOf('.');
+  return idx === -1 ? '' : filePath.slice(idx).toLowerCase();
+}
+
+function overlapsAnyHunk(chunk: Pick<CodeChunk, 'startLine' | 'endLine'>, hunks: DiffHunk[]): boolean {
+  return hunks.some((h) => chunk.startLine <= h.endLine && chunk.endLine >= h.startLine);
+}
+
+/**
+ * Matches PR diff hunks against the actual PR head and base ASTs (not the stale default-branch index).
+ * Returns the modified symbol names and the parsed PR head chunks for architecture rule checks.
+ */
+export function findModifiedSymbolsFromSnapshots(
+  diffText: string,
+  snapshot: ReviewSourceSnapshot,
+): { modifiedSymbols: string[]; headRuleChunks: RuleCheckChunk[]; headParsedChunks: Array<{ filePath: string; chunk: CodeChunk }> } {
+  const fileEntries = parseDiffBaseAndHeadHunks(diffText);
+  const symbols = new Set<string>();
+  const headRuleChunks: RuleCheckChunk[] = [];
+  const headParsedChunks: Array<{ filePath: string; chunk: CodeChunk }> = [];
+
+  for (const entry of fileEntries) {
+    const ext = getExtension(entry.filePath);
+    if (!SUPPORTED_AST_EXTENSIONS.has(ext)) continue;
+
+    const headContent = snapshot.headFiles?.get(entry.newPath) ?? snapshot.headFiles?.get(entry.filePath);
+    if (headContent !== undefined && entry.status !== 'deleted') {
+      const parsed = astParser.parseFile(entry.filePath, headContent, ext);
+      const resolvedImports = parsed.length > 0 ? resolveImportsForFile(parsed[0]!.imports, entry.filePath) : [];
+      for (const chunk of parsed) {
+        headParsedChunks.push({ filePath: entry.filePath, chunk });
+        headRuleChunks.push({
+          filePath: entry.filePath,
+          startLine: chunk.startLine,
+          imports: chunk.imports,
+          resolvedImports,
+        });
+        if (entry.headHunks.length > 0 && overlapsAnyHunk(chunk, entry.headHunks)) {
+          if (chunk.name) symbols.add(chunk.name);
+        }
+      }
+    }
+
+    const baseContent = snapshot.baseFiles?.get(entry.oldPath) ?? snapshot.baseFiles?.get(entry.filePath);
+    if (baseContent !== undefined && entry.status !== 'added' && entry.baseHunks.length > 0) {
+      const parsed = astParser.parseFile(entry.oldPath, baseContent, ext);
+      for (const chunk of parsed) {
+        if (overlapsAnyHunk(chunk, entry.baseHunks) && chunk.name) {
+          symbols.add(chunk.name);
+        }
+      }
+    }
+  }
+
+  return {
+    modifiedSymbols: [...symbols],
+    headRuleChunks,
+    headParsedChunks,
+  };
 }
 
 function extractChangedFilePaths(diffText: string): string[] {
@@ -137,7 +219,7 @@ function formatCommentBody(
         .map((issue) => {
           const base = `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`;
           if (issue.suggestion && issue.suggestion.trim()) {
-            return `${base}\n\n\`\`\`suggestion\n${issue.suggestion.trimEnd()}\n\`\`\``;
+            return `${base}\n\n  Suggested fix:\n  \`\`\`ts\n${issue.suggestion.trimEnd()}\n  \`\`\``;
           }
           return base;
         })
@@ -147,10 +229,11 @@ function formatCommentBody(
   const blastLines =
     blastRadius.length > 0
       ? blastRadius
-        .map(
-          (impact) =>
-            `- \`${impact.filePath}\` :: \`${impact.symbolName}\` (hop ${impact.hopDepth}, ${impact.reason})`,
-        )
+        .map((impact) => {
+          const loc = impact.referenceLine ? `${impact.filePath}:${impact.referenceLine}` : impact.filePath;
+          const mode = impact.resolution === 'ts-morph' ? 'ts-morph' : 'basic';
+          return `- \`${loc}\` :: \`${impact.symbolName}\` (hop ${impact.hopDepth}, ${impact.reason}, ${mode})`;
+        })
         .join('\n')
       : '_No downstream dependents found in the index._';
 
@@ -192,6 +275,7 @@ export class ReviewService {
     prNumber: number,
     diffText: string,
     cortexRc?: CortexRcConfig,
+    snapshot?: ReviewSourceSnapshot,
   ): Promise<ReviewResult> {
     const review = await prisma.pRReview.create({
       data: { repositoryId, prNumber, status: 'pending' },
@@ -202,7 +286,24 @@ export class ReviewService {
       const effectiveDiff = prunedDiff || diffText;
 
       const changedFilePaths = extractChangedFilePaths(effectiveDiff);
-      const changedSymbolNames = await findModifiedSymbolsFromDiff(repositoryId, effectiveDiff);
+      const hasSnapshot = Boolean(
+        (snapshot?.headFiles && snapshot.headFiles.size > 0) ||
+          (snapshot?.baseFiles && snapshot.baseFiles.size > 0),
+      );
+
+      let changedSymbolNames: string[];
+      let headRuleChunks: RuleCheckChunk[] = [];
+      let headParsedChunks: Array<{ filePath: string; chunk: CodeChunk }> = [];
+
+      if (hasSnapshot && snapshot) {
+        const snap = findModifiedSymbolsFromSnapshots(effectiveDiff, snapshot);
+        changedSymbolNames = snap.modifiedSymbols;
+        headRuleChunks = snap.headRuleChunks;
+        headParsedChunks = snap.headParsedChunks;
+      } else {
+        changedSymbolNames = await findModifiedSymbolsFromDiff(repositoryId, effectiveDiff);
+      }
+
       const blastRadius = await blastRadiusService.calculateBlastRadius(
         repositoryId,
         changedFilePaths,
@@ -211,11 +312,15 @@ export class ReviewService {
 
       let ruleIssues: ReviewIssue[] = [];
       if (cortexRc?.rules && cortexRc.rules.length > 0 && changedFilePaths.length > 0) {
-        const changedChunks = await prisma.codeChunk.findMany({
-          where: { repositoryId, filePath: { in: changedFilePaths } },
-          select: { filePath: true, startLine: true, imports: true, resolvedImports: true },
-        });
-        ruleIssues = evaluateArchitectureRules(cortexRc, changedChunks);
+        if (headRuleChunks.length > 0) {
+          ruleIssues = evaluateArchitectureRules(cortexRc, headRuleChunks);
+        } else {
+          const changedChunks = await prisma.codeChunk.findMany({
+            where: { repositoryId, filePath: { in: changedFilePaths } },
+            select: { filePath: true, startLine: true, imports: true, resolvedImports: true },
+          });
+          ruleIssues = evaluateArchitectureRules(cortexRc, changedChunks);
+        }
       }
 
       const onlyNonLogicOrSkipped =
@@ -237,32 +342,47 @@ export class ReviewService {
                 .join('\n')
             : 'No downstream dependents were detected in the repository index.';
 
-        const diffHunksByFile = new Map(
-          parseDiffHunks(effectiveDiff).map((f) => [f.filePath, f.hunks]),
-        );
+        // Build context deterministically from Postgres + PR head AST (zero Pinecone cost on PR path).
+        const callerIds = blastRadius.slice(0, 8).map((b) => b.id);
+        const callerRows =
+          callerIds.length > 0
+            ? await prisma.codeChunk.findMany({
+                where: { id: { in: callerIds } },
+                select: {
+                  filePath: true,
+                  startLine: true,
+                  endLine: true,
+                  content: true,
+                  imports: true,
+                  calls: true,
+                },
+              })
+            : [];
 
-        const contextSnippets = await ragService.retrieveContextForDiff(repositoryId, effectiveDiff);
-        const dedupedSnippets = contextSnippets.filter((snippet) => {
-          const hunks = diffHunksByFile.get(snippet.filePath);
-          if (!hunks || hunks.length === 0) return true;
-          return !hunks.some(
-            (h) => snippet.startLine <= h.endLine && snippet.endLine >= h.startLine,
-          );
-        });
-
-        const repositoryContext = dedupedSnippets
-          .map((c) => {
+        const contextParts = [
+          ...callerRows.map((c) => {
             const trimmedCode = c.content.length > 600 ? `${c.content.slice(0, 600)}\n// ...` : c.content;
-            return `File: ${c.filePath}:${c.startLine}-${c.endLine}\n${trimmedCode}\nImports: ${c.imports.slice(0, 6).join(', ')}\nCalls: ${c.calls.slice(0, 8).join(', ')}`;
-          })
-          .join('\n\n');
+            return `Caller: ${c.filePath}:${c.startLine}-${c.endLine}\n${trimmedCode}\nImports: ${c.imports.slice(0, 6).join(', ')}\nCalls: ${c.calls.slice(0, 8).join(', ')}`;
+          }),
+          ...headParsedChunks.slice(0, 4).map(({ filePath, chunk }) => {
+            const trimmedCode = chunk.content.length > 600 ? `${chunk.content.slice(0, 600)}\n// ...` : chunk.content;
+            return `PR Head Symbol: ${filePath}:${chunk.startLine}-${chunk.endLine} (${chunk.name})\n${trimmedCode}`;
+          }),
+        ];
 
-        const prompt = buildReviewPrompt({
-          diffText: effectiveDiff,
-          blastRadiusSummary,
-          repositoryContext,
-        });
-        llmIssues = await runReview(prompt);
+        const repositoryContext = contextParts.join('\n\n') || 'No additional caller snippets available.';
+
+        try {
+          const prompt = buildReviewPrompt({
+            diffText: effectiveDiff,
+            blastRadiusSummary,
+            repositoryContext,
+          });
+          llmIssues = await runReview(prompt);
+        } catch (llmErr) {
+          // LLM summary is optional on the PR path — deterministic findings still post.
+          console.warn(`[Review] PR #${prNumber} LLM summary skipped: ${(llmErr as Error).message}`);
+        }
       } else {
         console.log(`[Review] PR #${prNumber} skipped LLM (AST pre-filter: 0 logic/symbol changes).`);
       }

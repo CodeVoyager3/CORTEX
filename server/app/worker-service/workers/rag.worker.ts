@@ -89,7 +89,9 @@ async function downloadRepositoryFiles(
 
     const relativePath = entry.entryName.split('/').slice(1).join('/');
     if (!relativePath || shouldSkipPath(relativePath)) continue;
-    if (!SUPPORTED_EXTENSIONS.has(getExtension(relativePath))) continue;
+    const isTsConfig =
+      relativePath === 'tsconfig.json' || relativePath.endsWith('/tsconfig.json');
+    if (!isTsConfig && !SUPPORTED_EXTENSIONS.has(getExtension(relativePath))) continue;
 
     try {
       const content = entry.getData().toString('utf-8');

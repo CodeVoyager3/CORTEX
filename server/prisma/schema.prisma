@@ -26,6 +26,7 @@ model Repository {
   ownerId        String?
   isPublicDemo   Boolean       @default(false)
   chunks         CodeChunk[]
+  edges          SymbolEdge[]
   reviews        PRReview[]
   installation   Installation? @relation(fields: [installationId], references: [id], onDelete: SetNull)
 
@@ -33,6 +34,22 @@ model Repository {
   @@index([installationId])
   @@index([ownerId])
   @@index([isPublicDemo])
+}
+
+model SymbolEdge {
+  id           String     @id @default(cuid())
+  repositoryId String
+  fromFile     String
+  fromSymbol   String
+  fromLine     Int
+  toFile       String
+  toSymbol     String
+  toLine       Int
+  kind         String     @default("call") // "call"
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@index([repositoryId, toFile, toSymbol])
+  @@index([repositoryId, fromFile, fromSymbol])
 }
 
 model CodeChunk {

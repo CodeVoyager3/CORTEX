@@ -24,7 +24,7 @@ export function getRequestUserId(req: Request): string | null {
 
 /**
  * Prisma `where` filter scoping `Repository` records to the caller:
- * - Authenticated users see their own repos, legacy unowned repos, and public demo repos.
+ * - Authenticated users see ONLY their own repos and public demo repos (never ownerless private repos).
  * - Anonymous visitors (when Clerk is enabled) only see `isPublicDemo: true` repos.
  * - Local permissive mode (Clerk keys unset) sees all repos.
  */
@@ -33,10 +33,25 @@ export function buildRepoAccessWhere(req: Request): Record<string, unknown> {
   const userId = getRequestUserId(req);
   if (userId) {
     return {
-      OR: [{ ownerId: userId }, { ownerId: null }, { isPublicDemo: true }],
+      OR: [{ ownerId: userId }, { isPublicDemo: true }],
     };
   }
   return { isPublicDemo: true };
+}
+
+/**
+ * Checks whether the caller is allowed to mutate (delete / trigger re-index / review) a repository.
+ * Fails closed when Clerk is enabled: ownerless repos and other users' repos are denied.
+ */
+export function canMutateRepo(
+  req: Request,
+  repo: { ownerId: string | null; isPublicDemo: boolean },
+): boolean {
+  if (!clerkEnabled) return true;
+  const userId = getRequestUserId(req);
+  if (!userId) return false;
+  if (repo.isPublicDemo && repo.ownerId !== userId) return false;
+  return Boolean(repo.ownerId && repo.ownerId === userId);
 }
 
 /** Enforces an authenticated Clerk session on mutating API routes when Clerk is configured. */

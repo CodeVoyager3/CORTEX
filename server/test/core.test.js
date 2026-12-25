@@ -2,19 +2,31 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
-const { parseDiffHunks, pruneDiffText, isNonLogicFile } = require('../dist/package/ast/diff');
+const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile } = require('../dist/package/ast/diff');
 const { buildChatPrompt } = require('../dist/package/ai/chat');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
+const { loadCortexRc } = require('../dist/app/worker-service/workers/review.worker');
 const { computeBlastRiskScore } = require('../dist/app/worker-service/services/blastRadius.service');
-const { buildBlastMermaid } = require('../dist/app/worker-service/services/review.service');
+const { buildBlastMermaid, findModifiedSymbolsFromSnapshots } = require('../dist/app/worker-service/services/review.service');
 const { buildDynamicPrompts } = require('../dist/app/api-service/controllers/suggestions.controller');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
 const { ASTParser } = require('../dist/package/ast/parser');
+const { extractTsSymbolEdges, getEdgeResolutionTier } = require('../dist/package/ast/tsEdges');
 
-test('resolveImportSpecifier resolves relative and @/ aliased imports', () => {
+test('resolveImportSpecifier resolves relative and @/ aliased imports (root & monorepo)', () => {
   assert.equal(resolveImportSpecifier('./auth', 'src/utils/index.ts'), 'src/utils/auth');
   assert.equal(resolveImportSpecifier('../lib/db', 'src/app/page.tsx'), 'src/lib/db');
   assert.equal(resolveImportSpecifier('@/lib/api', 'app/dashboard/page.tsx'), 'lib/api');
+  assert.equal(resolveImportSpecifier('@/lib/api', 'client/app/dashboard/page.tsx'), 'client/lib/api');
+  assert.equal(
+    resolveImportSpecifier('@/components/ui/button', 'client/app/page.tsx'),
+    'client/components/ui/button',
+  );
+  const knownFiles = new Set(['packages/web/src/utils/auth', 'client/lib/api']);
+  assert.equal(
+    resolveImportSpecifier('@/utils/auth', 'packages/web/src/pages/home.tsx', knownFiles),
+    'packages/web/src/utils/auth',
+  );
   assert.equal(resolveImportSpecifier('react', 'app/page.tsx'), null);
 });
 
@@ -114,6 +126,146 @@ test('evaluateArchitectureRules flags disallowed cross-layer imports from .corte
 
   assert.equal(violations.length, 1);
   assert.equal(violations[0].severity, 'high');
+});
+
+test('loadCortexRc decodes .cortexrc.json from GitHub and returns undefined on 404', async () => {
+  const raw = JSON.stringify({
+    rules: [{ name: 'no-db-in-ui', from: 'client/', disallowImport: 'prisma', severity: 'high' }],
+  });
+  const okOctokit = {
+    rest: {
+      repos: {
+        getContent: async () => ({
+          data: { content: Buffer.from(raw, 'utf-8').toString('base64') },
+        }),
+      },
+    },
+  };
+  const cfg = await loadCortexRc(okOctokit, 'owner', 'repo', 'main');
+  assert.ok(cfg);
+  assert.equal(cfg.rules.length, 1);
+  assert.equal(cfg.rules[0].name, 'no-db-in-ui');
+
+  const notFoundOctokit = {
+    rest: {
+      repos: {
+        getContent: async () => {
+          const err = new Error('Not Found');
+          err.status = 404;
+          throw err;
+        },
+      },
+    },
+  };
+  const missing = await loadCortexRc(notFoundOctokit, 'owner', 'repo', 'main');
+  assert.equal(missing, undefined);
+});
+
+test('parseDiffBaseAndHeadHunks parses base/head spans and file status', () => {
+  const diff = [
+    'diff --git a/src/service.ts b/src/service.ts',
+    '--- a/src/service.ts',
+    '+++ b/src/service.ts',
+    '@@ -2,2 +8,3 @@',
+    '+  return true;',
+    'diff --git a/src/old.ts b/src/old.ts',
+    '--- a/src/old.ts',
+    '+++ /dev/null',
+    '@@ -1,3 +0,0 @@',
+    '-export function removedFn() {}',
+  ].join('\n');
+
+  const entries = parseDiffBaseAndHeadHunks(diff);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].status, 'modified');
+  assert.deepEqual(entries[0].baseHunks, [{ startLine: 2, endLine: 3 }]);
+  assert.deepEqual(entries[0].headHunks, [{ startLine: 8, endLine: 10 }]);
+  assert.equal(entries[1].status, 'deleted');
+  assert.deepEqual(entries[1].baseHunks, [{ startLine: 1, endLine: 3 }]);
+  assert.deepEqual(entries[1].headHunks, []);
+});
+
+test('findModifiedSymbolsFromSnapshots uses actual PR head/base code, not stale line numbers', () => {
+  const baseCode = [
+    'export function unchangedFn() {',
+    '  return 1;',
+    '}',
+    'export function removedHelper() {',
+    '  return 2;',
+    '}',
+  ].join('\n');
+
+  // Added 5 lines at top, pushing changedFn to lines 6-8 in head
+  const headCode = [
+    '// line 1',
+    '// line 2',
+    '// line 3',
+    '// line 4',
+    '// line 5',
+    'export function changedFn() {',
+    '  return 42;',
+    '}',
+  ].join('\n');
+
+  const diff = [
+    'diff --git a/src/example.ts b/src/example.ts',
+    '--- a/src/example.ts',
+    '+++ b/src/example.ts',
+    '@@ -4,3 +6,3 @@',
+    '-export function removedHelper() { return 2; }',
+    '+export function changedFn() { return 42; }',
+  ].join('\n');
+
+  const { modifiedSymbols } = findModifiedSymbolsFromSnapshots(diff, {
+    headFiles: new Map([['src/example.ts', headCode]]),
+    baseFiles: new Map([['src/example.ts', baseCode]]),
+  });
+
+  assert.equal(modifiedSymbols.includes('changedFn'), true);
+  assert.equal(modifiedSymbols.includes('removedHelper'), true);
+  assert.equal(modifiedSymbols.includes('unchangedFn'), false);
+});
+
+test('extractTsSymbolEdges resolves per-tsconfig @/ aliases and disambiguates same-name symbols', () => {
+  const files = [
+    {
+      path: 'client/tsconfig.json',
+      content: JSON.stringify({
+        compilerOptions: {
+          paths: { '@/*': ['./*'] },
+        },
+      }),
+    },
+    {
+      path: 'client/lib/alpha.ts',
+      content: 'export function parse(input: string) { return input.trim(); }\n',
+    },
+    {
+      path: 'client/lib/beta.ts',
+      content: 'export function parse(input: string) { return input.toUpperCase(); }\n',
+    },
+    {
+      path: 'client/app/page.tsx',
+      content: [
+        "import { parse } from '@/lib/alpha';",
+        'export function renderPage() {',
+        '  return parse("hello");',
+        '}',
+      ].join('\n'),
+    },
+  ];
+
+  const edges = extractTsSymbolEdges(files);
+  const parseEdges = edges.filter((e) => e.fromSymbol === 'renderPage' && e.toSymbol === 'parse');
+  assert.equal(parseEdges.length, 1);
+  assert.equal(parseEdges[0].toFile, 'client/lib/alpha.ts');
+  assert.equal(parseEdges[0].toLine, 1);
+  assert.equal(parseEdges[0].fromFile, 'client/app/page.tsx');
+  assert.equal(parseEdges[0].fromLine, 3);
+
+  assert.equal(getEdgeResolutionTier('client/app/page.tsx'), 'ts-morph');
+  assert.equal(getEdgeResolutionTier('scripts/tool.py'), 'basic');
+  assert.equal(getEdgeResolutionTier('native/calc.cpp'), 'basic');
 });
 
 test('buildBlastMermaid emits color-coded mermaid flowchart for impacted nodes', () => {

@@ -2,13 +2,15 @@
  * Shared import/path resolution helpers.
  *
  * `CodeChunk.imports` stores raw import specifiers exactly as they appear in
- * source (`./foo`, `../utils/auth`, `react`), while repository files are
- * repo-relative paths (`src/utils/auth.ts`). Both the blast-radius analysis and
- * the dependency-explorer API need to map one form onto the other, so the
- * resolution rules live here as the single source of truth.
+ * source (`./foo`, `../utils/auth`, `@/lib/api`, `react`), while repository
+ * files are repo-relative paths (`client/lib/api.ts`, `src/utils/auth.ts`).
+ * Both the blast-radius analysis and the dependency-explorer API share these
+ * rules as the single source of truth.
  */
 
 export const SOURCE_EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.py', '.cpp', '.cc', '.cxx'];
+
+const APP_ROOT_MARKERS = new Set(['app', 'src', 'pages', 'components', 'lib', 'hooks', 'utils']);
 
 /** Strips a known source extension so `a.ts` and `a` compare equal. */
 export function stripSourceExtension(p: string): string {
@@ -26,18 +28,57 @@ export function normalizePath(p: string): string {
 }
 
 /**
- * Resolves a relative import specifier against the importing file's directory.
- * `imports` stores raw specifiers (`./foo`, `../utils/auth`) while repository
- * files are repo-relative paths (`src/utils/auth.ts`), so they must be resolved
- * to a common form before comparison. Returns null for bare/aliased specifiers
- * (`react`, `@octokit/rest`) which cannot be mapped to a repo file.
+ * Infers the nearest app/package root prefix for `@/` or `~/` path aliases
+ * when no `knownFiles` lookup is provided.
+ *
+ * Examples:
+ *   - `app/dashboard/page.tsx`        -> `""`
+ *   - `client/app/dashboard/page.tsx` -> `"client"`
+ *   - `packages/web/src/home.tsx`     -> `"packages/web"`
  */
-export function resolveImportSpecifier(spec: string, importerFilePath: string): string | null {
+export function inferAliasRoot(importerFilePath: string): string {
+  const dirs = importerFilePath.replace(/\\/g, '/').split('/').slice(0, -1);
+  for (let i = 0; i < dirs.length; i++) {
+    if (APP_ROOT_MARKERS.has(dirs[i]!)) {
+      return dirs.slice(0, i).join('/');
+    }
+  }
+  return '';
+}
+
+/**
+ * Resolves a relative or `@/`/`~/` aliased import specifier against the
+ * importing file's directory (and optional `knownFiles` set of normalized paths).
+ * Returns null for bare package specifiers (`react`, `@octokit/rest`).
+ */
+export function resolveImportSpecifier(
+  spec: string,
+  importerFilePath: string,
+  knownFiles?: ReadonlySet<string> | ReadonlyMap<string, string>,
+): string | null {
   const s = spec.trim();
 
-  // Support common TypeScript / Next.js root path aliases (`@/...`, `~/...`)
+  // Support TypeScript / Next.js path aliases (`@/...`, `~/...`)
   if (s.startsWith('@/') || s.startsWith('~/')) {
-    return normalizePath(s.slice(2));
+    const sub = normalizePath(s.slice(2));
+    if (!sub) return null;
+
+    if (knownFiles) {
+      const dirs = importerFilePath.replace(/\\/g, '/').split('/').slice(0, -1);
+      for (let len = dirs.length; len >= 0; len--) {
+        const prefix = dirs.slice(0, len).join('/');
+        const base = prefix ? `${prefix}/${sub}` : sub;
+        const srcBase = prefix ? `${prefix}/src/${sub}` : `src/${sub}`;
+        for (const candidate of [base, srcBase]) {
+          if (knownFiles.has(candidate) || knownFiles.has(`${candidate}/index`)) {
+            return candidate;
+          }
+        }
+      }
+    }
+
+    const root = inferAliasRoot(importerFilePath);
+    return root ? `${root}/${sub}` : sub;
   }
 
   if (!s.startsWith('.')) return null;
@@ -75,10 +116,14 @@ export function buildTargetKeys(modifiedFiles: string[]): Set<string> {
  * Pre-resolves all relative and `@/`/`~/` import specifiers for a source file at
  * index time so PostgreSQL GIN indexes on `resolvedImports` can match directly.
  */
-export function resolveImportsForFile(imports: string[], filePath: string): string[] {
+export function resolveImportsForFile(
+  imports: string[],
+  filePath: string,
+  knownFiles?: ReadonlySet<string> | ReadonlyMap<string, string>,
+): string[] {
   const resolved = new Set<string>();
   for (const spec of imports) {
-    const r = resolveImportSpecifier(spec, filePath);
+    const r = resolveImportSpecifier(spec, filePath, knownFiles);
     if (r) resolved.add(r);
   }
   return [...resolved];

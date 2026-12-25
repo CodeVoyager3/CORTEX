@@ -16,8 +16,78 @@ export interface FileDiffHunks {
   hunks: DiffHunk[];
 }
 
+export interface FileBaseHeadHunks {
+  filePath: string;
+  oldPath: string;
+  newPath: string;
+  status: 'added' | 'deleted' | 'modified';
+  baseHunks: DiffHunk[];
+  headHunks: DiffHunk[];
+}
+
 const FILE_HEADER_RE = /^diff --git a\/([^\s]+) b\/([^\s]+)$/;
 const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+const FULL_HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+function makeHunk(startRaw: string, countRaw: string | undefined): DiffHunk | null {
+  const count = countRaw !== undefined ? Number(countRaw) : 1;
+  if (count <= 0) return null;
+  const startLine = Math.max(1, Number(startRaw));
+  return { startLine, endLine: startLine + count - 1 };
+}
+
+/**
+ * Parses both base (old, `-start,count`) and head (new, `+start,count`) line spans
+ * plus file status so PR analysis matches symbols against the exact PR base/head source.
+ */
+export function parseDiffBaseAndHeadHunks(diffText: string): FileBaseHeadHunks[] {
+  const entries: FileBaseHeadHunks[] = [];
+  let current: FileBaseHeadHunks | null = null;
+
+  for (const line of diffText.split('\n')) {
+    const fileMatch = FILE_HEADER_RE.exec(line);
+    if (fileMatch) {
+      const oldPath = (fileMatch[1] || '').trim();
+      const newPath = (fileMatch[2] || '').trim();
+      const filePath = newPath && !newPath.startsWith('"') ? newPath : oldPath;
+      if (!filePath || filePath.startsWith('"')) {
+        current = null;
+        continue;
+      }
+      current = {
+        filePath,
+        oldPath,
+        newPath,
+        status: 'modified',
+        baseHunks: [],
+        headHunks: [],
+      };
+      entries.push(current);
+      continue;
+    }
+
+    if (!current) continue;
+
+    if (line.startsWith('--- /dev/null')) {
+      current.status = 'added';
+      continue;
+    }
+    if (line.startsWith('+++ /dev/null')) {
+      current.status = 'deleted';
+      continue;
+    }
+
+    const hunkMatch = FULL_HUNK_HEADER_RE.exec(line);
+    if (hunkMatch) {
+      const baseHunk = makeHunk(hunkMatch[1]!, hunkMatch[2]);
+      const headHunk = makeHunk(hunkMatch[3]!, hunkMatch[4]);
+      if (baseHunk) current.baseHunks.push(baseHunk);
+      if (headHunk) current.headHunks.push(headHunk);
+    }
+  }
+
+  return entries;
+}
 
 export function parseDiffHunks(diffText: string): FileDiffHunks[] {
   const byFile = new Map<string, DiffHunk[]>();

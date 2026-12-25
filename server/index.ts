@@ -7,7 +7,11 @@ import { webhookRouter } from './app/webhook-service/routes/webhook';
 
 // Boot background pg-boss workers in the same process
 import './app/worker-service/workers/rag.worker';
-import './app/worker-service/workers/review.worker';
+import { startReviewWorker } from './app/worker-service/workers/review.worker';
+
+void startReviewWorker().catch((err) => {
+  console.error('[Review Worker] Failed to start:', err);
+});
 
 const app = express();
 

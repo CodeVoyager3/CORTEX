@@ -1,7 +1,99 @@
+import type { Octokit } from '@octokit/rest';
 import { QUEUE_NAMES, initQueues, type ReviewJobData } from '../../../package/queue';
 import { getOctokit } from '../../../package/github/client';
 import { upsertRepository } from '../../../package/db/prisma';
-import { reviewService } from '../services/review.service';
+import { parseCortexRc, type CortexRcConfig } from '../../../package/ast/rules';
+import { parseDiffBaseAndHeadHunks } from '../../../package/ast/diff';
+import { reviewService, type ReviewSourceSnapshot } from '../services/review.service';
+
+const MAX_SNAPSHOT_FILES = 40;
+const MAX_SNAPSHOT_BYTES = 200_000;
+const FETCH_CONCURRENCY = 5;
+
+async function fetchFileAtRef(
+  octokit: Octokit,
+  owner: string,
+  repoName: string,
+  path: string,
+  ref: string,
+): Promise<string | null> {
+  try {
+    const response = await octokit.rest.repos.getContent({ owner, repo: repoName, path, ref });
+    if (!Array.isArray(response.data) && 'content' in response.data && typeof response.data.content === 'string') {
+      const text = Buffer.from(response.data.content, 'base64').toString('utf-8');
+      if (text.length <= MAX_SNAPSHOT_BYTES) return text;
+    }
+  } catch {
+    // Missing or unreadable file at ref — skip silently.
+  }
+  return null;
+}
+
+async function fetchPrSourceSnapshot(
+  octokit: Octokit,
+  owner: string,
+  repoName: string,
+  diffText: string,
+  baseSha?: string,
+  headSha?: string,
+): Promise<ReviewSourceSnapshot> {
+  const headFiles = new Map<string, string>();
+  const baseFiles = new Map<string, string>();
+  if (!baseSha && !headSha) return { headFiles, baseFiles };
+
+  const entries = parseDiffBaseAndHeadHunks(diffText).slice(0, MAX_SNAPSHOT_FILES);
+  for (let i = 0; i < entries.length; i += FETCH_CONCURRENCY) {
+    const batch = entries.slice(i, i + FETCH_CONCURRENCY);
+    await Promise.all(
+      batch.map(async (entry) => {
+        if (headSha && entry.status !== 'deleted') {
+          const content = await fetchFileAtRef(octokit, owner, repoName, entry.newPath, headSha);
+          if (content !== null) headFiles.set(entry.newPath, content);
+        }
+        if (baseSha && entry.status !== 'added') {
+          const content = await fetchFileAtRef(octokit, owner, repoName, entry.oldPath, baseSha);
+          if (content !== null) baseFiles.set(entry.oldPath, content);
+        }
+      }),
+    );
+  }
+
+  return { headFiles, baseFiles };
+}
+
+/**
+ * Loads `.cortexrc.json` from the repository at `ref` (best-effort; returns undefined
+ * when absent or unreadable so reviews still proceed normally).
+ */
+export async function loadCortexRc(
+  octokit: Octokit,
+  owner: string,
+  repoName: string,
+  ref?: string,
+): Promise<CortexRcConfig | undefined> {
+  try {
+    const response = await octokit.rest.repos.getContent({
+      owner,
+      repo: repoName,
+      path: '.cortexrc.json',
+      ...(ref ? { ref } : {}),
+    });
+    if (!Array.isArray(response.data) && 'content' in response.data && typeof response.data.content === 'string') {
+      const raw = Buffer.from(response.data.content, 'base64').toString('utf-8');
+      const parsed = parseCortexRc(raw);
+      if (parsed.rules && parsed.rules.length > 0) {
+        console.log(`[Review Worker] Loaded ${parsed.rules.length} architecture rule(s) from .cortexrc.json`);
+      }
+      return parsed;
+    }
+  } catch (err: any) {
+    const status = err?.status ?? err?.response?.status;
+    if (status !== 404) {
+      console.warn(`[Review Worker] Could not load .cortexrc.json for ${owner}/${repoName}: ${err?.message ?? err}`);
+    }
+  }
+  return undefined;
+}
 
 async function processReviewJob(data: ReviewJobData): Promise<void> {
   const { owner, repo: repoName, prNumber, installationId } = data;
@@ -11,14 +103,23 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
   const repo = await upsertRepository(owner, repoName);
 
   let diffText: string;
+  let prBaseSha: string | undefined;
+  let prHeadSha: string | undefined;
   try {
-    const diffResponse = await octokit.rest.pulls.get({
-      owner,
-      repo: repoName,
-      pull_number: prNumber,
-      mediaType: { format: 'diff' },
-    });
+    const [diffResponse, prMeta] = await Promise.all([
+      octokit.rest.pulls.get({
+        owner,
+        repo: repoName,
+        pull_number: prNumber,
+        mediaType: { format: 'diff' },
+      }),
+      octokit.rest.pulls
+        .get({ owner, repo: repoName, pull_number: prNumber })
+        .catch(() => null),
+    ]);
     diffText = diffResponse.data as unknown as string;
+    prBaseSha = prMeta?.data.base.sha;
+    prHeadSha = prMeta?.data.head.sha;
   } catch (err) {
     throw new Error(`Failed to fetch PR diff: ${(err as Error).message}`);
   }
@@ -28,7 +129,17 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
     return;
   }
 
-  const result = await reviewService.reviewPullRequest(repo.id, prNumber, diffText);
+  const [cortexRc, snapshot] = await Promise.all([
+    loadCortexRc(octokit, owner, repoName, prHeadSha ?? repo.lastIndexedSha ?? undefined),
+    fetchPrSourceSnapshot(octokit, owner, repoName, diffText, prBaseSha, prHeadSha),
+  ]);
+  const result = await reviewService.reviewPullRequest(
+    repo.id,
+    prNumber,
+    diffText,
+    cortexRc,
+    snapshot,
+  );
 
   if (result.status !== 'completed' || !result.commentBody) {
     console.warn(`[Review Worker] Skipping GitHub comment — review status=${result.status}`);
@@ -79,6 +190,8 @@ export async function startReviewWorker(): Promise<void> {
   });
 }
 
-void startReviewWorker().catch((err) => {
-  console.error('[Review Worker] Failed to start:', err);
-});
+if (require.main === module) {
+  void startReviewWorker().catch((err) => {
+    console.error('[Review Worker] Failed to start:', err);
+  });
+}

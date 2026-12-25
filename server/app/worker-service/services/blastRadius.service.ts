@@ -9,6 +9,8 @@ export interface ImpactedChunk {
   hopDepth: number;
   reason: 'direct_import' | 'direct_call' | 'transitive';
   viaSymbol?: string | null;
+  referenceLine?: number | null;
+  resolution?: 'ts-morph' | 'basic';
 }
 
 interface RecursiveBlastRow {
@@ -49,10 +51,20 @@ export function computeBlastRiskScore(
   return Math.min(100, Math.max(0, Math.round(rawScore)));
 }
 
+interface SymbolEdgeBlastRow {
+  from_file: string;
+  from_symbol: string;
+  from_line: number;
+  hop_depth: number;
+  via_symbol: string | null;
+}
+
 export class BlastRadiusService {
   /**
-   * Calculates up to 3-hop downstream blast radius using a single recursive
-   * PostgreSQL CTE over GIN-indexed `calls` and `resolvedImports` arrays.
+   * Calculates up to 3-hop downstream blast radius.
+   * Prefers verified `ts-morph` `SymbolEdge` rows (scoped by file + symbol, zero name collisions)
+   * when present for the repository; falls back to the basic Tree-sitter `calls`/`resolvedImports`
+   * CTE for repos without SymbolEdge rows (or Python/C++ files).
    */
   public async calculateBlastRadius(
     repositoryId: string,
@@ -61,6 +73,73 @@ export class BlastRadiusService {
   ): Promise<ImpactedChunk[]> {
     if (modifiedFiles.length === 0 && modifiedSymbols.length === 0) {
       return [];
+    }
+
+    // Attempt verified ts-morph SymbolEdge traversal first
+    try {
+      const edgeCount = await prisma.symbolEdge.count({ where: { repositoryId } });
+      if (edgeCount > 0) {
+        const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
+          WITH RECURSIVE edge_graph AS (
+            SELECT
+              e."fromFile" AS from_file,
+              e."fromSymbol" AS from_symbol,
+              e."fromLine" AS from_line,
+              1 AS hop_depth,
+              e."toSymbol" AS via_symbol,
+              ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
+            FROM "SymbolEdge" e
+            WHERE e."repositoryId" = ${repositoryId}
+              AND (
+                (cardinality(${modifiedFiles}::text[]) > 0 AND e."toFile" = ANY(${modifiedFiles}::text[])
+                  AND (cardinality(${modifiedSymbols}::text[]) = 0 OR e."toSymbol" = ANY(${modifiedSymbols}::text[])))
+                OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
+                  AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
+              )
+
+            UNION ALL
+
+            SELECT
+              e."fromFile" AS from_file,
+              e."fromSymbol" AS from_symbol,
+              e."fromLine" AS from_line,
+              eg.hop_depth + 1 AS hop_depth,
+              eg.from_symbol AS via_symbol,
+              eg.path || (e."fromFile" || '::' || e."fromSymbol")
+            FROM "SymbolEdge" e
+            INNER JOIN edge_graph eg
+              ON e."toFile" = eg.from_file
+              AND e."toSymbol" = eg.from_symbol
+            WHERE e."repositoryId" = ${repositoryId}
+              AND eg.hop_depth < 3
+              AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
+          )
+          SELECT DISTINCT ON (from_file, from_symbol)
+            from_file,
+            from_symbol,
+            from_line,
+            hop_depth,
+            via_symbol
+          FROM edge_graph
+          ORDER BY from_file, from_symbol, hop_depth ASC;
+        `;
+
+        if (edgeRows.length > 0) {
+          return edgeRows.map((row) => ({
+            id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
+            filePath: row.from_file,
+            symbolName: row.from_symbol,
+            nodeType: 'symbol',
+            hopDepth: Number(row.hop_depth),
+            reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
+            viaSymbol: row.via_symbol,
+            referenceLine: Number(row.from_line),
+            resolution: 'ts-morph',
+          }));
+        }
+      }
+    } catch {
+      // SymbolEdge table may not exist yet on unmigrated databases — fall back to basic CTE.
     }
 
     const targetKeys = [...buildTargetKeys(modifiedFiles)];
@@ -131,6 +210,7 @@ export class BlastRadiusService {
             ? 'direct_call'
             : 'transitive',
       viaSymbol: row.via_symbol,
+      resolution: 'basic',
     }));
   }
 }
