@@ -53,7 +53,7 @@ export async function getReview(req: Request<{ id: string }>, res: Response): Pr
 
     const repo = await prisma.repository.findFirst({
       where: { AND: [{ id: review.repositoryId }, buildRepoAccessWhere(req)] },
-      select: { owner: true, name: true },
+      select: { owner: true, name: true, lastIndexedSha: true },
     });
 
     if (!repo) {

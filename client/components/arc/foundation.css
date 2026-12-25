@@ -113,17 +113,17 @@
 :root[data-theme="dark"],
 :root.dark {
   color-scheme: dark;
-  --background: oklch(19% 0 0);
-  --surface: oklch(21.5% 0 0);
-  --surface-raised: oklch(24% 0 0);
+  --background: #000000;
+  --surface: #060709;
+  --surface-raised: #0c0d10;
   /* Keep muted surfaces and hover states distinct from the base surface in dark mode. */
-  --surface-muted: oklch(26% 0 0);
-  --foreground: oklch(96% 0 0);
-  --text-secondary: oklch(84% 0 0);
-  --text-muted: oklch(72% 0 0);
-  --border: oklch(29% 0 0);
-  --border-subtle: oklch(25% 0 0);
-  --border-strong: oklch(40% 0 0);
+  --surface-muted: #111317;
+  --foreground: #f0f0f0;
+  --text-secondary: #d4d8dd;
+  --text-muted: #a1a4a5;
+  --border: rgba(214, 235, 253, 0.19);
+  --border-subtle: rgba(214, 235, 253, 0.12);
+  --border-strong: rgba(214, 235, 253, 0.28);
   --focus-ring: transparent;
   --accent: oklch(80% 0 0);
   --accent-strong: oklch(91% 0 0);

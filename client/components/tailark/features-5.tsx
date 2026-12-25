@@ -5,34 +5,34 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/tailark/ui/button'
 
 const features = [
-    { id: 'ast-indexing', label: 'AST indexing' },
-    { id: 'pr-reviews', label: 'PR blast radius' },
-    { id: 'graph-chat', label: 'GraphRAG chat' },
-    { id: 'impacted-tests', label: 'Impacted tests' },
+    { id: 'ast-indexing', label: 'ts-morph edges' },
+    { id: 'pr-reviews', label: 'Base + head diffs' },
+    { id: 'graph-chat', label: '.cortexrc rules' },
+    { id: 'impacted-tests', label: 'Test guardrails' },
 ] as const
 
 type FeatureId = (typeof features)[number]['id']
 
 const featureHighlights: Record<FeatureId, { icon: LucideIcon; label: string }[]> = {
     'ast-indexing': [
-        { icon: FileCode2, label: 'TypeScript, JavaScript, Python & C++' },
-        { icon: GitBranch, label: 'Functions, classes & arrow functions' },
-        { icon: Layers, label: 'Relative & @/ alias import resolution' },
+        { icon: FileCode2, label: 'One ts-morph Project per tsconfig.json' },
+        { icon: GitBranch, label: 'Exact (file, symbol, line) call edges for TS/JS' },
+        { icon: Layers, label: 'Python & C++ supported in basic AST mode' },
     ],
     'pr-reviews': [
-        { icon: GitPullRequest, label: 'Automatic diff symbol extraction' },
-        { icon: GitCommitHorizontal, label: 'Incoming & transitive caller traversal' },
-        { icon: CheckCircle2, label: 'In-place PR comment updates' },
+        { icon: GitPullRequest, label: 'Parses PR base and head source snapshots' },
+        { icon: GitCommitHorizontal, label: 'Zero stale line-number mismatches' },
+        { icon: CheckCircle2, label: 'In-place PR comment updates with risk score' },
     ],
     'graph-chat': [
-        { icon: Search, label: 'Pinecone semantic chunk retrieval' },
-        { icon: GitBranch, label: 'Call-graph neighborhood expansion' },
-        { icon: Sparkles, label: 'Grounded answers with file paths' },
+        { icon: Search, label: 'Loads rules from the trusted base branch' },
+        { icon: GitBranch, label: 'Blocks disallowed cross-layer imports' },
+        { icon: Sparkles, label: 'PR cannot delete the rule it breaks' },
     ],
     'impacted-tests': [
-        { icon: ShieldCheck, label: 'Matches callers to test suites' },
-        { icon: Terminal, label: 'Surfaces affected test files in PRs' },
-        { icon: Layers, label: 'Queued via BullMQ with retries' },
+        { icon: ShieldCheck, label: 'Flags high-impact changes with 0 test edits' },
+        { icon: Terminal, label: 'Links affected callers straight to GitHub' },
+        { icon: Layers, label: 'Queued via pg-boss with singleton dedup' },
     ],
 }
 
@@ -79,8 +79,8 @@ export default function FeaturesSection() {
     return (
         <section id="features" className="py-16 md:py-20">
             <div className="mx-auto max-w-7xl px-6">
-                <h2 className="text-muted-foreground max-w-4xl text-balance text-3xl font-medium tracking-tight sm:text-4xl">
-                    <span className="text-foreground">Built for the full code lifecycle.</span> <br /> From AST ingestion to pull request guardrails.
+                <h2 className="text-muted-foreground max-w-4xl text-balance font-editorial text-4xl sm:text-5xl lg:text-6xl leading-[1.03] tracking-[-0.02em]">
+                    <span className="text-foreground">Built for high-signal PR reviews.</span> <br /> From verified symbol edges to merge guardrails.
                 </h2>
 
                 {/* Mobile & tablet horizontal feature jumper */}
@@ -127,9 +127,9 @@ export default function FeaturesSection() {
                             className="grid scroll-mt-32 gap-6 sm:grid-cols-2 md:grid-cols-5 lg:gap-12">
                             <div className="flex flex-col justify-between pb-4 md:col-span-2">
                                 <div className="md:pr-6 lg:pr-0">
-                                    <h3 className="text-muted-foreground mb-6 text-sm font-medium">AST indexing</h3>
+                                    <h3 className="text-muted-foreground mb-4 font-mono text-xs uppercase tracking-wider">ts-morph symbol edges</h3>
                                     <p className="text-muted-foreground text-balance text-lg font-medium">
-                                        <span className="text-foreground">Structured symbol chunks.</span> Tree-sitter extracts declarations, arrow functions, and resolved imports into PostgreSQL and Pinecone.
+                                        <span className="text-foreground">No bare-name collisions.</span> One in-memory <span className="font-mono">ts-morph</span> project per <span className="font-mono">tsconfig.json</span> traces real callers and <span className="font-mono">@/</span> aliases directly into PostgreSQL.
                                     </p>
                                 </div>
                                 <FeatureList items={featureHighlights['ast-indexing']} />
@@ -147,9 +147,9 @@ export default function FeaturesSection() {
                             className="grid scroll-mt-32 gap-6 sm:grid-cols-2 md:grid-cols-5 lg:gap-12">
                             <div className="flex flex-col justify-between pb-4 md:col-span-2">
                                 <div className="md:pr-6 lg:pr-0">
-                                    <h3 className="text-muted-foreground mb-6 text-sm font-medium">PR blast radius</h3>
+                                    <h3 className="text-muted-foreground mb-4 font-mono text-xs uppercase tracking-wider">Base + head analysis</h3>
                                     <p className="text-muted-foreground text-balance text-lg font-medium">
-                                        <span className="text-foreground">Catch ripple effects early.</span> Every pull request updates a single in-place review comment showing callers and transitive impact.
+                                        <span className="text-foreground">Catch ripple effects accurately.</span> Pull requests are matched against their own base and head commits — updating one clean comment with exact <span className="font-mono">file:line</span> references.
                                     </p>
                                 </div>
                                 <FeatureList items={featureHighlights['pr-reviews']} />
@@ -167,9 +167,9 @@ export default function FeaturesSection() {
                             className="grid scroll-mt-32 gap-6 sm:grid-cols-2 md:grid-cols-5 lg:gap-12">
                             <div className="flex flex-col justify-between pb-4 md:col-span-2">
                                 <div className="md:pr-6 lg:pr-0">
-                                    <h3 className="text-muted-foreground mb-6 text-sm font-medium">GraphRAG chat</h3>
+                                    <h3 className="text-muted-foreground mb-4 font-mono text-xs uppercase tracking-wider">.cortexrc.json guardrails</h3>
                                     <p className="text-muted-foreground text-balance text-lg font-medium">
-                                        <span className="text-foreground">Ask your architecture.</span> Vector hits expand along <span className="rounded bg-emerald-500/10 px-1.5 text-emerald-600 dark:text-emerald-400">real call-graph edges</span> so answers include callers and callees.
+                                        <span className="text-foreground">Enforce boundaries automatically.</span> Architecture rules load from the trusted <span className="rounded bg-emerald-500/10 px-1.5 font-mono text-emerald-600 dark:text-emerald-400">base branch</span> so a PR can never delete the rule it breaks.
                                     </p>
                                 </div>
                                 <FeatureList items={featureHighlights['graph-chat']} />

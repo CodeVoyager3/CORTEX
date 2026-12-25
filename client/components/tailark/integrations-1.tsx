@@ -1,66 +1,66 @@
-import { Database, GitBranch, GitPullRequest, Layers, Search, ShieldCheck } from 'lucide-react'
+import { Database, GitBranch, GitPullRequest, Layers, ShieldCheck, FileCode2 } from 'lucide-react'
 import { Button } from '@/components/tailark/ui/button'
 import Link from 'next/link'
 
 export default function IntegrationsSection() {
     return (
-        <section id="integrations">
-            <div className="mx-auto max-w-7xl px-6 py-16 md:py-20">
-                <div className="grid gap-4 md:grid-cols-2 md:gap-6 lg:gap-12">
-                    <div className="flex flex-col justify-between gap-12 pb-6 max-lg:order-last md:mt-6">
-                        <div>
-                            <h2 className="text-balance text-4xl font-medium tracking-tight lg:text-5xl">Built on a battle-tested graph &amp; queue stack</h2>
-                            <p className="text-muted-foreground mb-6 mt-4 text-balance text-lg">
-                                CORTEX combines deterministic AST parsing, relational call edges, semantic vector search, and asynchronous workers.
-                            </p>
+        <section id="integrations" className="py-20 md:py-28">
+            <div className="mx-auto max-w-6xl px-6">
+                <div className="grid gap-12 md:grid-cols-2 lg:gap-16 items-start">
+                    <div className="space-y-5">
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                            Architecture
+                        </p>
+                        <h2 className="font-editorial text-4xl sm:text-5xl lg:text-6xl leading-[1.02] tracking-[-0.025em] text-foreground">
+                            Lean stack.
+                            <br />
+                            Zero wasted calls.
+                        </h2>
+                        <p className="text-muted-foreground max-w-md text-sm sm:text-base leading-relaxed">
+                            The PR review path runs purely on PostgreSQL, <span className="font-mono text-foreground/85">ts-morph</span>, and Tree-sitter — no Pinecone lookup on pull requests, and the LLM summary is strictly optional.
+                        </p>
+                        <div className="pt-2">
                             <Button
                                 variant="outline"
                                 asChild
+                                className="rounded-full border-border hover:bg-muted text-sm"
                             >
                                 <Link href="/dashboard">Open Dashboard</Link>
                             </Button>
                         </div>
-
-                        <p className="text-muted-foreground max-w-sm text-balance text-lg">
-                            Indexes <span className="text-foreground font-medium">TypeScript, JavaScript, Python, and C++</span> repositories from GitHub.
-                        </p>
                     </div>
 
-                    <div className="mask-radial-at-top-left mask-radial-from-65% mask-radial-[100%_80%] -mx-6 px-6 sm:mx-auto sm:max-w-md md:-mx-6 md:ml-auto md:mr-0">
-                        <div className="bg-card rounded-2xl border p-3 shadow-lg md:pb-12">
-                            <div className="grid grid-cols-2 gap-2">
-                                <Integration
-                                    icon={<GitBranch className="size-5 text-orange-600 dark:text-orange-400" />}
-                                    name="Tree-sitter AST"
-                                    description="Parses functions, methods, classes, and arrow functions into symbol chunks."
-                                />
-                                <Integration
-                                    icon={<Database className="size-5 text-orange-600 dark:text-orange-400" />}
-                                    name="PostgreSQL + Prisma"
-                                    description="Stores repository files, symbol nodes, and incoming/outgoing call edges."
-                                />
-                                <Integration
-                                    icon={<Search className="size-5 text-orange-600 dark:text-orange-400" />}
-                                    name="Pinecone"
-                                    description="Semantic vector embeddings for natural-language GraphRAG code search."
-                                />
-                                <Integration
-                                    icon={<Layers className="size-5 text-orange-600 dark:text-orange-400" />}
-                                    name="BullMQ + Redis"
-                                    description="Rate-limited, retryable background queues for repo indexing &amp; PR jobs."
-                                />
-                                <Integration
-                                    icon={<GitPullRequest className="size-5 text-orange-600 dark:text-orange-400" />}
-                                    name="GitHub App"
-                                    description="Signed webhook ingestion and in-place pull request blast-radius comments."
-                                />
-                                <Integration
-                                    icon={<ShieldCheck className="size-5 text-orange-600 dark:text-orange-400" />}
-                                    name="Clerk Auth"
-                                    description="JWT-authenticated API routes and protected workspace dashboards."
-                                />
-                            </div>
-                        </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Integration
+                            icon={<FileCode2 className="size-4 text-[#70b8ff]" />}
+                            name="ts-morph Projects"
+                            description="Resolves @/ aliases and same-name collisions with one project per tsconfig.json."
+                        />
+                        <Integration
+                            icon={<GitBranch className="size-4 text-[#46fea5]" />}
+                            name="Tree-sitter AST"
+                            description="Base/head diff hunk parsing for TS/JS plus basic indexing for Python &amp; C++."
+                        />
+                        <Integration
+                            icon={<Database className="size-4 text-[#00a3ff]" />}
+                            name="PostgreSQL + Prisma"
+                            description="Stores SymbolEdge graphs, PRReview verdicts, risk scores, and blast-radius JSON."
+                        />
+                        <Integration
+                            icon={<Layers className="size-4 text-[#46fea5]" />}
+                            name="pg-boss Queues"
+                            description="Postgres-backed SKIP LOCKED job queues with singleton dedup — no Redis required."
+                        />
+                        <Integration
+                            icon={<GitPullRequest className="size-4 text-[#70b8ff]" />}
+                            name="GitHub App"
+                            description="HMAC-verified webhooks, base-branch .cortexrc.json loading, and in-place PR comments."
+                        />
+                        <Integration
+                            icon={<ShieldCheck className="size-4 text-[#46fea5]" />}
+                            name="Fail-Closed Auth"
+                            description="Clerk JWT checks linked to GitHub account IDs isolate every user&apos;s repositories."
+                        />
                     </div>
                 </div>
             </div>
@@ -70,12 +70,12 @@ export default function IntegrationsSection() {
 
 const Integration = ({ icon, name, description }: { icon: React.ReactNode; name: string; description: string }) => {
     return (
-        <div className="hover:bg-foreground/5 cursor-pointer space-y-4 rounded-lg border p-4 transition-colors">
-            <div className="flex size-fit items-center justify-center">{icon}</div>
-            <div className="space-y-1">
-                <h3 className="text-sm font-medium">{name}</h3>
-                <p className="text-muted-foreground line-clamp-2 text-sm">{description}</p>
+        <div className="resend-hairline-card rounded-xl p-5 space-y-2.5 transition-colors hover:border-foreground/20">
+            <div className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-background">
+                {icon}
             </div>
+            <h3 className="text-sm font-medium text-foreground">{name}</h3>
+            <p className="text-muted-foreground text-xs leading-relaxed">{description}</p>
         </div>
     )
 }

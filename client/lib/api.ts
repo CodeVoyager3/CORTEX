@@ -260,13 +260,28 @@ export const getJob = (queue: 'rag' | 'review', id: string) =>
 export const deleteRepo = (id: string) =>
   request<{ ok: boolean; pineconeCleared: boolean }>(`/api/repos/${id}`, { method: 'DELETE' });
 
+export interface ReviewBlastItem {
+  id: string;
+  filePath: string;
+  symbolName: string;
+  nodeType: string;
+  hopDepth: number;
+  reason: string;
+  viaSymbol?: string | null;
+  referenceLine?: number | null;
+  resolution?: 'ts-morph' | 'basic';
+}
+
 export interface ReviewListItem {
   id: string;
   repositoryId: string;
   prNumber: number;
   status: string;
+  riskScore?: number | null;
+  changedSymbols?: string[];
+  blastRadius?: ReviewBlastItem[] | null;
   createdAt: string;
-  repository?: { owner: string; name: string };
+  repository?: { owner: string; name: string; lastIndexedSha?: string | null };
   _count?: { issues: number };
 }
 

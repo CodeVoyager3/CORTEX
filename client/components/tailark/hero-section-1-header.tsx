@@ -1,21 +1,28 @@
 'use client'
-import React from 'react'
 
+import React from 'react'
 import Link from 'next/link'
-import { Logo } from '@/components/tailark/logo'
 import { X } from 'lucide-react'
-import { Button } from '@/components/tailark/ui/button'
-import { ThemeToggle } from '@/components/motion/theme-toggle'
+import { CortexLogo } from '@/components/brand/cortex-logo'
 
 const menuItems = [
+    { name: 'Integrate', href: '#integrate' },
     { name: 'Features', href: '#features' },
-    { name: 'Integrations', href: '#integrations' },
-    { name: 'Architecture', href: '#stats' },
+    { name: 'Engine', href: '#engine' },
+    { name: 'Security', href: '#security' },
     { name: 'FAQ', href: '#faq' },
 ]
 
 export const HeroHeader = () => {
     const [menuState, setMenuState] = React.useState(false)
+    const [scrolled, setScrolled] = React.useState(false)
+
+    React.useEffect(() => {
+        const onScroll = () => setScrolled(window.scrollY > 12)
+        onScroll()
+        window.addEventListener('scroll', onScroll, { passive: true })
+        return () => window.removeEventListener('scroll', onScroll)
+    }, [])
 
     React.useEffect(() => {
         if (!menuState) return
@@ -37,23 +44,27 @@ export const HeroHeader = () => {
     return (
         <header>
             <nav
-                data-state={menuState && 'active'}
-                className="bg-background/60 backdrop-blur-xl fixed top-0 z-20 w-full max-lg:data-[state=active]:bottom-0"
+                data-state={menuState ? 'active' : undefined}
+                className={`fixed top-0 z-30 w-full transition-all duration-300 max-lg:data-[state=active]:bottom-0 max-lg:data-[state=active]:bg-black/95 max-lg:data-[state=active]:backdrop-blur-xl ${
+                    scrolled
+                        ? 'bg-black/80 backdrop-blur-xl border-b border-white/[0.08]'
+                        : 'bg-transparent border-b border-transparent'
+                }`}
             >
-                <div className="mx-auto max-w-7xl px-6">
-                    <div className="relative flex flex-wrap items-center justify-between py-4 max-lg:gap-6">
+                <div className="mx-auto max-w-6xl px-6">
+                    <div className="relative flex flex-wrap items-center justify-between h-16 max-lg:gap-6">
                         <div className="flex w-full justify-between lg:w-auto">
                             <Link
                                 href="/"
-                                aria-label="home"
-                                className="flex items-center space-x-2"
+                                aria-label="Cortex home"
+                                className="flex items-center"
                             >
-                                <Logo uniColor />
+                                <CortexLogo variant="mono" />
                             </Link>
 
                             <button
                                 onClick={() => setMenuState(!menuState)}
-                                aria-label={menuState == true ? 'Close Menu' : 'Open Menu'}
+                                aria-label={menuState ? 'Close Menu' : 'Open Menu'}
                                 className="relative z-20 block cursor-pointer after:absolute after:-inset-4 lg:hidden"
                             >
                                 <div
@@ -69,12 +80,12 @@ export const HeroHeader = () => {
                         </div>
 
                         <div className="absolute inset-0 m-auto size-fit max-lg:hidden">
-                            <ul className="flex gap-8 text-sm">
-                                {menuItems.map((item, index) => (
-                                    <li key={index}>
+                            <ul className="flex items-center gap-7">
+                                {menuItems.map((item) => (
+                                    <li key={item.name}>
                                         <Link
                                             href={item.href}
-                                            className="text-muted-foreground hover:text-foreground block duration-150"
+                                            className="block text-[13px] font-medium text-[#a1a4a5] transition-colors duration-150 hover:text-white"
                                         >
                                             <span>{item.name}</span>
                                         </Link>
@@ -83,15 +94,15 @@ export const HeroHeader = () => {
                             </ul>
                         </div>
 
-                        <div className="in-data-[state=active]:block lg:in-data-[state=active]:flex mb-6 hidden w-full max-h-[calc(100dvh-5rem)] overflow-y-auto flex-wrap items-center justify-end max-lg:space-y-6 max-lg:pt-4 md:flex-nowrap lg:m-0 lg:flex lg:w-fit lg:max-h-none lg:overflow-visible lg:gap-6">
+                        <div className="in-data-[state=active]:block lg:in-data-[state=active]:flex mb-6 hidden w-full max-h-[calc(100dvh-5rem)] overflow-y-auto flex-wrap items-center justify-end max-lg:space-y-6 max-lg:pt-4 md:flex-nowrap lg:m-0 lg:flex lg:w-fit lg:max-h-none lg:overflow-visible lg:gap-4">
                             <div className="w-full lg:hidden">
-                                <ul className="divide-y divide-border/50">
-                                    {menuItems.map((item, index) => (
-                                        <li key={index}>
+                                <ul className="divide-y divide-white/[0.08]">
+                                    {menuItems.map((item) => (
+                                        <li key={item.name}>
                                             <Link
                                                 href={item.href}
                                                 onClick={() => setMenuState(false)}
-                                                className="text-foreground block py-3.5 text-lg font-medium"
+                                                className="block py-3.5 font-editorial text-2xl text-[#f0f0f0]"
                                             >
                                                 <span>{item.name}</span>
                                             </Link>
@@ -99,32 +110,22 @@ export const HeroHeader = () => {
                                     ))}
                                 </ul>
                             </div>
-                            <div className="flex w-full flex-col items-stretch gap-2.5 sm:flex-row sm:items-center md:w-fit">
-                                <div className="flex items-center justify-between sm:justify-start">
-                                    <span className="text-xs text-muted-foreground sm:hidden">Theme</span>
-                                    <ThemeToggle
-                                        variant="circle"
-                                        className="size-8 rounded-full border border-border/70 bg-foreground/5 text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground"
-                                        iconClassName="size-4"
-                                    />
-                                </div>
-                                <Button
-                                    asChild
-                                    size="sm"
-                                    variant="outline"
-                                    className="w-full sm:w-auto"
+
+                            <div className="flex w-full flex-col items-stretch gap-2.5 sm:flex-row sm:items-center md:w-fit lg:gap-4">
+                                <Link
+                                    href="/login"
                                     onClick={() => setMenuState(false)}
+                                    className="inline-flex h-8 items-center justify-center px-2 text-[13px] font-medium text-[#a1a4a5] transition-colors duration-150 hover:text-white"
                                 >
-                                    <Link href="/login">Sign in</Link>
-                                </Button>
-                                <Button
-                                    asChild
-                                    size="sm"
-                                    className="w-full sm:w-auto"
+                                    Log in
+                                </Link>
+                                <Link
+                                    href="/dashboard"
                                     onClick={() => setMenuState(false)}
+                                    className="resend-btn-primary inline-flex h-8 w-full sm:w-auto items-center justify-center rounded-full px-3.5 text-[13px] font-medium"
                                 >
-                                    <Link href="/dashboard">Open Dashboard</Link>
-                                </Button>
+                                    Get started
+                                </Link>
                             </div>
                         </div>
                     </div>

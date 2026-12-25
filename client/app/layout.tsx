@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "next-themes";
 import "@/components/arc/foundation.css";
@@ -15,20 +15,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const instrumentSerif = Instrument_Serif({
+  variable: "--font-instrument-serif",
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+});
+
 export const metadata: Metadata = {
-  title: "CORTEX — Engineering Intelligence Hub",
+  title: "Cortex — PR Impact Guard",
   description:
-    "CORTEX uses Multimodal GraphRAG to give your engineering team superpowers — query, explore, and understand any codebase with natural language.",
-  keywords: ["engineering", "AI", "GraphRAG", "codebase", "intelligence", "copilot"],
+    "Deterministic GitHub pull request blast-radius analysis powered by per-tsconfig ts-morph symbol edges, base/head diff matching, and .cortexrc.json guardrails.",
+  keywords: [
+    "pull request review",
+    "blast radius",
+    "ts-morph",
+    "static analysis",
+    "architecture rules",
+    "GitHub App",
+  ],
   icons: {
-    icon: "/logo.png",
-    shortcut: "/logo.png",
-    apple: "/logo.png",
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
   },
   openGraph: {
-    title: "CORTEX — Engineering Intelligence Hub",
+    title: "Cortex — PR Impact Guard",
     description:
-      "AI-powered codebase intelligence. Query, explore, and understand any repository with natural language.",
+      "Know which callers break before you merge. Exact TypeScript/JavaScript symbol edges, base-branch architecture rules, and risk scores on every PR.",
     type: "website",
   },
 };
@@ -44,11 +58,11 @@ export default function RootLayout({
       data-theme="dark"
       data-accent="orange"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col bg-black text-[#f0f0f0]">
         <ClerkProvider afterSignOutUrl="/">
-          <ThemeProvider attribute="data-theme" defaultTheme="dark" enableSystem={false}>
+          <ThemeProvider attribute="data-theme" defaultTheme="dark" forcedTheme="dark" enableSystem={false}>
             {children}
           </ThemeProvider>
         </ClerkProvider>

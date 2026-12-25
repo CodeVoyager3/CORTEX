@@ -74,13 +74,16 @@ model CodeChunk {
 }
 
 model PRReview {
-  id           String     @id @default(cuid())
-  repositoryId String
-  prNumber     Int
-  status       String     // "pending" | "completed" | "failed"
-  createdAt    DateTime   @default(now())
-  issues       Issue[]
-  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  id             String     @id @default(cuid())
+  repositoryId   String
+  prNumber       Int
+  status         String     // "pending" | "completed" | "failed"
+  riskScore      Int?
+  changedSymbols String[]   @default([])
+  blastRadius    Json?
+  createdAt      DateTime   @default(now())
+  issues         Issue[]
+  repository     Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
   @@index([repositoryId])
 }

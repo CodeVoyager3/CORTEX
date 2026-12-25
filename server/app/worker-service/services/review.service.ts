@@ -424,12 +424,18 @@ export class ReviewService {
         });
       }
 
+      const riskScore = computeBlastRiskScore(blastRadius, issues.length);
+
       await prisma.pRReview.update({
         where: { id: review.id },
-        data: { status: 'completed' },
+        data: {
+          status: 'completed',
+          riskScore,
+          changedSymbols: changedSymbolNames,
+          blastRadius: blastRadius as unknown as object,
+        },
       });
 
-      const riskScore = computeBlastRiskScore(blastRadius, issues.length);
       const commentBody = formatCommentBody(
         issues,
         blastRadius,

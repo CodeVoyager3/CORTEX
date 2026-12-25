@@ -135,7 +135,7 @@ export function requireApiAuth(req: Request, res: Response, next: NextFunction):
 /** Basic per-IP rate limit to protect GitHub/Groq/Pinecone quotas. */
 export const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 90,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Please try again in a minute.' },
