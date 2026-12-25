@@ -11,7 +11,8 @@ import {
   FoldersDuotone,
   SquareArrowOutUpRightDuotone,
 } from '@/components/ui/rune-icons';
-import { Sidebar } from '@/components/dashboard/sidebar';
+import { Sidebar, type NavView } from '@/components/dashboard/sidebar';
+import { PRImpactPanel } from '@/components/dashboard/pr-impact-panel';
 import { OverviewPanel } from '@/components/dashboard/overview-panel';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DependencyPanel } from '@/components/dashboard/dependency-panel';
@@ -22,13 +23,12 @@ import { ThemeToggle } from '@/components/motion/theme-toggle';
 import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';
 
-export type NavView = 'overview' | 'copilot' | 'dependencies' | 'repositories';
-
 const viewLabels: Record<NavView, string> = {
-  overview: 'Overview',
-  copilot: 'Copilot Chat',
+  reviews: 'PR Impact Feed',
+  repositories: 'Repositories & Rules',
   dependencies: 'Dependency Explorer',
-  repositories: 'Repositories',
+  copilot: 'Copilot Chat',
+  overview: 'Overview',
 };
 
 export default function SandboxPage() {
@@ -177,6 +177,14 @@ export default function SandboxPage() {
             </Tabs>
           </div>
 
+          {currentView === 'reviews' && (
+            <PRImpactPanel
+              activeRepo={repos.find((r) => r.id === activeRepoId)}
+              repos={repos}
+              onActivity={addActivity}
+              onNavigateRepos={() => setCurrentView('repositories')}
+            />
+          )}
           {currentView === 'overview' && (
             <OverviewPanel
               onNavigate={setCurrentView}

@@ -16,6 +16,7 @@ import {
 import Link from 'next/link';
 import Image from 'next/image';
 import { Sidebar } from '@/components/dashboard/sidebar';
+import { PRImpactPanel } from '@/components/dashboard/pr-impact-panel';
 import { OverviewPanel } from '@/components/dashboard/overview-panel';
 import { CopilotPanel } from '@/components/dashboard/copilot-panel';
 import { DependencyPanel } from '@/components/dashboard/dependency-panel';
@@ -27,17 +28,18 @@ import { AnimatedBadge } from '@/components/motion/animated-badge';
 import { CommandPalette, type CommandItem } from '@/components/motion/command-palette';
 import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs';
 
-export type NavView = 'overview' | 'copilot' | 'dependencies' | 'repositories';
+export type NavView = 'reviews' | 'repositories' | 'dependencies' | 'copilot' | 'overview';
 
 const viewLabels: Record<NavView, string> = {
-  overview: 'Overview',
-  copilot: 'Copilot Chat',
+  reviews: 'PR Impact Feed',
+  repositories: 'Repositories & Rules',
   dependencies: 'Dependency Explorer',
-  repositories: 'Repositories',
+  copilot: 'Copilot Chat',
+  overview: 'Overview',
 };
 
 export default function DashboardPage() {
-  const [currentView, setCurrentView] = useState<NavView>('overview');
+  const [currentView, setCurrentView] = useState<NavView>('reviews');
   const [backendOnline, setBackendOnline] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -108,20 +110,20 @@ export default function DashboardPage() {
   const commandItems: CommandItem[] = useMemo(
     () => [
       {
-        id: 'nav-overview',
-        label: 'Go to Overview',
+        id: 'nav-reviews',
+        label: 'Open PR Impact Feed',
         group: 'Navigation',
-        icon: LayoutGridDuotone,
+        icon: GitBranchDuotone,
         hint: '1',
-        onSelect: () => setCurrentView('overview'),
+        onSelect: () => setCurrentView('reviews'),
       },
       {
-        id: 'nav-copilot',
-        label: 'Open Copilot Chat',
+        id: 'nav-repositories',
+        label: 'Manage Repositories & Rules',
         group: 'Navigation',
-        icon: MessageSquareTextDuotone,
+        icon: FoldersDuotone,
         hint: '2',
-        onSelect: () => setCurrentView('copilot'),
+        onSelect: () => setCurrentView('repositories'),
       },
       {
         id: 'nav-dependencies',
@@ -132,12 +134,20 @@ export default function DashboardPage() {
         onSelect: () => setCurrentView('dependencies'),
       },
       {
-        id: 'nav-repositories',
-        label: 'Manage Repositories',
+        id: 'nav-copilot',
+        label: 'Open Copilot Chat',
         group: 'Navigation',
-        icon: FoldersDuotone,
+        icon: MessageSquareTextDuotone,
         hint: '4',
-        onSelect: () => setCurrentView('repositories'),
+        onSelect: () => setCurrentView('copilot'),
+      },
+      {
+        id: 'nav-overview',
+        label: 'Go to Overview',
+        group: 'Navigation',
+        icon: LayoutGridDuotone,
+        hint: '5',
+        onSelect: () => setCurrentView('overview'),
       },
       {
         id: 'action-theme',
@@ -158,7 +168,7 @@ export default function DashboardPage() {
   );
 
   const breadcrumbs: NavView[] =
-    currentView !== 'overview' ? ['overview', currentView] : ['overview'];
+    currentView !== 'reviews' ? ['reviews', currentView] : ['reviews'];
 
   return (
     <div className="min-h-dvh h-dvh bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col overflow-hidden font-sans">
@@ -282,6 +292,14 @@ export default function DashboardPage() {
 
           {/* Active panel */}
           <div className="flex-1 flex overflow-hidden bg-white dark:bg-neutral-950">
+            {currentView === 'reviews' && (
+              <PRImpactPanel
+                activeRepo={repos.find((r) => r.id === activeRepoId)}
+                repos={repos}
+                onActivity={addActivity}
+                onNavigateRepos={() => setCurrentView('repositories')}
+              />
+            )}
             {currentView === 'overview' && (
               <OverviewPanel
                 onNavigate={setCurrentView}

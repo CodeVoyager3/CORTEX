@@ -46,8 +46,10 @@ export interface ApiRepo {
   name: string;
   lastIndexedSha: string | null;
   installationId: string | null;
+  isPublicDemo?: boolean;
   fileCount: number;
   chunkCount: number;
+  edgeCount?: number;
   reviewCount: number;
 }
 
@@ -257,6 +259,28 @@ export const getJob = (queue: 'rag' | 'review', id: string) =>
 
 export const deleteRepo = (id: string) =>
   request<{ ok: boolean; pineconeCleared: boolean }>(`/api/repos/${id}`, { method: 'DELETE' });
+
+export interface ReviewListItem {
+  id: string;
+  repositoryId: string;
+  prNumber: number;
+  status: string;
+  createdAt: string;
+  repository?: { owner: string; name: string };
+  _count?: { issues: number };
+}
+
+export interface ReviewDetail extends ReviewListItem {
+  issues: RepoIssue[];
+}
+
+export const listReviews = (repoId?: string) =>
+  request<ReviewListItem[]>(
+    `/api/reviews${repoId ? `?repoId=${encodeURIComponent(repoId)}` : ''}`,
+  );
+
+export const getReview = (id: string) =>
+  request<ReviewDetail>(`/api/reviews/${encodeURIComponent(id)}`);
 
 export const triggerReview = (owner: string, repo: string, prNumber: number) =>
   request<{ jobId: string }>('/api/reviews', {

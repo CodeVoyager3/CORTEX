@@ -604,6 +604,17 @@ export function RepoPanel({ onActivity, onReposChange }: RepoPanelProps) {
                               <GitPullRequest className="w-3 h-3" />
                               <span>{repo.reviewCount} reviews</span>
                             </div>
+                            <span
+                              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                                (repo.edgeCount ?? 0) > 0
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
+                              }`}
+                            >
+                              {(repo.edgeCount ?? 0) > 0
+                                ? `ts-morph · ${repo.edgeCount} edges`
+                                : 'basic AST'}
+                            </span>
                           </div>
                         </div>
 

@@ -22,8 +22,12 @@ export async function listReviews(req: Request, res: Response): Promise<void> {
       repoIds.length > 0
         ? await prisma.pRReview.findMany({
             where: { repositoryId: { in: repoIds } },
-            include: { _count: { select: { issues: true } } },
+            include: {
+              _count: { select: { issues: true } },
+              repository: { select: { owner: true, name: true } },
+            },
             orderBy: { createdAt: 'desc' },
+            take: 50,
           })
         : [];
     res.json(reviews);

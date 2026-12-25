@@ -55,6 +55,22 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
       fileCounts.set(row.repositoryId, (fileCounts.get(row.repositoryId) ?? 0) + 1);
     }
 
+    const edgeCounts = new Map<string, number>();
+    if (repoIds.length > 0) {
+      try {
+        const grouped = await prisma.symbolEdge.groupBy({
+          by: ['repositoryId'],
+          where: { repositoryId: { in: repoIds } },
+          _count: { _all: true },
+        });
+        for (const row of grouped) {
+          edgeCounts.set(row.repositoryId, row._count._all);
+        }
+      } catch {
+        // SymbolEdge table may not exist yet on unmigrated databases
+      }
+    }
+
     res.json(
       repos.map((repo) => ({
         id: repo.id,
@@ -65,6 +81,7 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
         isPublicDemo: repo.isPublicDemo,
         fileCount: fileCounts.get(repo.id) ?? 0,
         chunkCount: repo._count.chunks,
+        edgeCount: edgeCounts.get(repo.id) ?? 0,
         reviewCount: repo._count.reviews,
       })),
     );
