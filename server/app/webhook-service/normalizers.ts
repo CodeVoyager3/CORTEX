@@ -34,7 +34,8 @@ interface GitHubPullRequestPayload {
 
 interface GitHubInstallationPayload {
   action?: string;
-  installation?: { id?: number; account?: { login?: string } };
+  sender?: { id?: number; login?: string };
+  installation?: { id?: number; account?: { id?: number; login?: string } };
   repositories?: GitHubRepoRef[];
   repositories_added?: GitHubRepoRef[];
   repositories_removed?: GitHubRepoRef[];
@@ -141,6 +142,7 @@ export interface InstallationEvent {
   action: string;
   installationId: number;
   owner: string;
+  githubUserId?: string;
   /** Repositories to (re)index; empty for `deleted`. */
   repositories: Array<{ owner: string; repo: string }>;
 }
@@ -155,6 +157,8 @@ export function normalizeInstallation(payload: GitHubInstallationPayload): Insta
 
   const action = payload.action ?? '';
   const owner = payload.installation?.account?.login ?? '';
+  const rawUserId = payload.sender?.id ?? payload.installation?.account?.id;
+  const githubUserId = rawUserId !== undefined ? String(rawUserId) : undefined;
 
   const source =
     action === 'added'
@@ -167,5 +171,11 @@ export function normalizeInstallation(payload: GitHubInstallationPayload): Insta
     .map(resolveRepo)
     .filter((r): r is { owner: string; repo: string } => r !== null);
 
-  return { action, installationId, owner, repositories };
+  return {
+    action,
+    installationId,
+    owner,
+    ...(githubUserId ? { githubUserId } : {}),
+    repositories,
+  };
 }

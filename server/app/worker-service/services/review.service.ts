@@ -343,11 +343,18 @@ export class ReviewService {
             : 'No downstream dependents were detected in the repository index.';
 
         // Build context deterministically from Postgres + PR head AST (zero Pinecone cost on PR path).
-        const callerIds = blastRadius.slice(0, 8).map((b) => b.id);
+        // Match caller chunks by (filePath, symbolName) so both ts-morph and basic blast-radius rows resolve.
+        const callerTargets = blastRadius.slice(0, 8);
         const callerRows =
-          callerIds.length > 0
+          callerTargets.length > 0
             ? await prisma.codeChunk.findMany({
-                where: { id: { in: callerIds } },
+                where: {
+                  repositoryId,
+                  OR: callerTargets.map((b) => ({
+                    filePath: b.filePath,
+                    symbolName: b.symbolName,
+                  })),
+                },
                 select: {
                   filePath: true,
                   startLine: true,
@@ -356,6 +363,7 @@ export class ReviewService {
                   imports: true,
                   calls: true,
                 },
+                take: 8,
               })
             : [];
 

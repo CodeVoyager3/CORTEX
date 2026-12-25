@@ -41,7 +41,15 @@ export async function recordInstallation(
   // created | added (or an unknown positive action): ensure the Installation exists.
   const resolvedOwner = owner || repositories[0]?.owner || '';
   if (resolvedOwner) {
-    await upsertInstallation(installationId, resolvedOwner);
+    const inst = await upsertInstallation(installationId, resolvedOwner);
+    if (event.githubUserId && !inst.githubUserId) {
+      await prisma.installation
+        .update({
+          where: { id: inst.id },
+          data: { githubUserId: event.githubUserId },
+        })
+        .catch(() => undefined);
+    }
   }
 
   return repositories;

@@ -90,7 +90,13 @@ export async function createReview(req: Request, res: Response): Promise<void> {
 
     const repo = await prisma.repository.findUnique({
       where: { owner_name: { owner, name: repoName } },
-      select: { id: true, ownerId: true, isPublicDemo: true, installationId: true },
+      select: {
+        id: true,
+        ownerId: true,
+        isPublicDemo: true,
+        installationId: true,
+        installation: { select: { githubUserId: true } },
+      },
     });
 
     if (clerkEnabled) {

@@ -129,8 +129,9 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
     return;
   }
 
+  // Load .cortexrc.json from the trusted BASE branch so a PR cannot delete or weaken rules it breaks.
   const [cortexRc, snapshot] = await Promise.all([
-    loadCortexRc(octokit, owner, repoName, prHeadSha ?? repo.lastIndexedSha ?? undefined),
+    loadCortexRc(octokit, owner, repoName, prBaseSha ?? repo.lastIndexedSha ?? undefined),
     fetchPrSourceSnapshot(octokit, owner, repoName, diffText, prBaseSha, prHeadSha),
   ]);
   const result = await reviewService.reviewPullRequest(

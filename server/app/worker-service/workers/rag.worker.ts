@@ -223,6 +223,23 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
     console.warn(`[RAG Worker] Compare API failed, falling back to webhook commit list: ${(err as Error).message}`);
   }
 
+  const hasTsOrConfigChange = rawChanged.some((f) => {
+    const p = f.path.replace(/\\/g, '/');
+    return (
+      p === 'tsconfig.json' ||
+      p.endsWith('/tsconfig.json') ||
+      /\.(ts|tsx|js|jsx)$/i.test(p)
+    );
+  });
+
+  if (hasTsOrConfigChange) {
+    console.log('[RAG Worker] Push modifies TS/JS or tsconfig.json — running delta full index to refresh SymbolEdge graph');
+    const { files: repoFiles } = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
+    await ragService.indexFullRepository(owner, repoName, repoFiles, headSha);
+    console.log(`[RAG Worker] Delta full index complete for ${owner}/${repoName}`);
+    return;
+  }
+
   const files: ChangedFile[] = rawChanged
     .filter((f) => !shouldSkipPath(f.path) && SUPPORTED_EXTENSIONS.has(getExtension(f.path)))
     .map((f) => ({ path: f.path, status: f.status }));

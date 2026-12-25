@@ -124,19 +124,19 @@ export class BlastRadiusService {
           ORDER BY from_file, from_symbol, hop_depth ASC;
         `;
 
-        if (edgeRows.length > 0) {
-          return edgeRows.map((row) => ({
-            id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
-            filePath: row.from_file,
-            symbolName: row.from_symbol,
-            nodeType: 'symbol',
-            hopDepth: Number(row.hop_depth),
-            reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
-            viaSymbol: row.via_symbol,
-            referenceLine: Number(row.from_line),
-            resolution: 'ts-morph',
-          }));
-        }
+        // When SymbolEdge rows exist for this repo, treat them as authoritative —
+        // do NOT fall back to noisy bare-name matching when 0 dependents exist.
+        return edgeRows.map((row) => ({
+          id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
+          filePath: row.from_file,
+          symbolName: row.from_symbol,
+          nodeType: 'symbol',
+          hopDepth: Number(row.hop_depth),
+          reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
+          viaSymbol: row.via_symbol,
+          referenceLine: Number(row.from_line),
+          resolution: 'ts-morph',
+        }));
       }
     } catch {
       // SymbolEdge table may not exist yet on unmigrated databases — fall back to basic CTE.

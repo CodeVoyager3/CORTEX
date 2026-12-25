@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { prisma, upsertRepository, upsertInstallation } from '../../../package/db/prisma';
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
+import { getOctokit } from '../../../package/github/client';
 import { ragQueue } from '../queues';
 import { buildRepoAccessWhere, canMutateRepo, clerkEnabled, getRequestUserId } from '../middleware/auth';
 
@@ -153,11 +154,39 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
     const userId = getRequestUserId(req);
     const existingRepo = await prisma.repository.findUnique({
       where: { owner_name: { owner: parsed.owner, name: parsed.name } },
+      include: { installation: { select: { githubUserId: true } } },
     });
 
     if (existingRepo && clerkEnabled && !canMutateRepo(req, existingRepo)) {
       res.status(403).json({ error: 'Not authorized to index this repository' });
       return;
+    }
+
+    // Prevent signed-in users from indexing private repos using the server's fallback GITHUB_TOKEN.
+    if (clerkEnabled && (!existingRepo || !existingRepo.installationId)) {
+      try {
+        const probe = getOctokit(undefined);
+        const { data: ghRepo } = await probe.rest.repos.get({
+          owner: parsed.owner,
+          repo: parsed.name,
+        });
+        if (ghRepo.private) {
+          res.status(403).json({
+            error:
+              'Private repositories require installing the GitHub App on that repository.',
+          });
+          return;
+        }
+      } catch (err: any) {
+        const status = err?.status ?? err?.response?.status;
+        if (status === 404 || status === 403 || status === 401) {
+          res.status(403).json({
+            error:
+              'Repository is private or inaccessible. Install the GitHub App or check the URL.',
+          });
+          return;
+        }
+      }
     }
 
     const repo = existingRepo ?? (await upsertRepository(parsed.owner, parsed.name));
@@ -222,7 +251,10 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
 export async function deleteRepo(req: Request<{ id: string }>, res: Response): Promise<void> {
   const { id } = req.params;
   try {
-    const repo = await prisma.repository.findUnique({ where: { id } });
+    const repo = await prisma.repository.findUnique({
+      where: { id },
+      include: { installation: { select: { githubUserId: true } } },
+    });
     if (!repo) {
       res.status(404).json({ error: 'Repository not found' });
       return;
