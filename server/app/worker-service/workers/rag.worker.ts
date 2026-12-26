@@ -74,7 +74,12 @@ async function downloadRepositoryFiles(
   const files: RepoFile[] = [];
   let headSha: string | null = null;
 
-  for (const entry of zip.getEntries()) {
+  const entries = zip.getEntries();
+  for (let i = 0; i < entries.length; i++) {
+    if (i > 0 && i % 25 === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    const entry = entries[i]!;
     // GitHub zipballs prefix paths with "{owner}-{repo}-{sha}/..."
     if (!headSha) {
       const rootFolder = entry.entryName.split('/')[0] ?? '';

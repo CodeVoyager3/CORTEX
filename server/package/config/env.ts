@@ -71,7 +71,7 @@ export const env = {
   clerkPublishableKey: str('CLERK_PUBLISHABLE_KEY'),
   allowedOrigins: (str('ALLOWED_ORIGINS') ?? 'http://localhost:3000,https://cortex-ten-umber.vercel.app')
     .split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean),
 } as const;
 

@@ -307,22 +307,37 @@ export function PRImpactPanel({
 
   useEffect(() => {
     if (!runningJob) return;
-    const interval = setInterval(async () => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
       try {
         const job = await getJob('review', runningJob.jobId);
+        if (cancelled) return;
         if (job.state === 'completed') {
           setPrNumber('');
           setRunningJob(null);
           void loadReviews();
-        } else if (job.state === 'failed') {
+          return;
+        }
+        if (job.state === 'failed') {
           setRunError(job.failedReason ?? 'Review failed.');
           setRunningJob(null);
+          return;
         }
       } catch {
         // transient poll error
       }
-    }, 4000);
-    return () => clearInterval(interval);
+      if (!cancelled) {
+        timer = setTimeout(poll, 4000);
+      }
+    };
+
+    timer = setTimeout(poll, 4000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [runningJob, loadReviews]);
 
   useEffect(() => {

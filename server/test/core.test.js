@@ -40,7 +40,11 @@ const {
 const { buildDynamicPrompts } = require('../dist/app/api-service/controllers/suggestions.controller');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
 const { ASTParser } = require('../dist/package/ast/parser');
-const { extractTsSymbolEdges, getEdgeResolutionTier } = require('../dist/package/ast/tsEdges');
+const {
+  extractTsSymbolEdges,
+  extractTsSymbolEdgesAsync,
+  getEdgeResolutionTier,
+} = require('../dist/package/ast/tsEdges');
 
 test('resolveImportSpecifier resolves relative and @/ aliased imports (root & monorepo)', () => {
   assert.equal(resolveImportSpecifier('./auth', 'src/utils/index.ts'), 'src/utils/auth');
@@ -295,6 +299,40 @@ test('extractTsSymbolEdges resolves per-tsconfig @/ aliases and disambiguates sa
   assert.equal(getEdgeResolutionTier('client/app/page.tsx'), 'ts-morph');
   assert.equal(getEdgeResolutionTier('scripts/tool.py'), 'basic');
   assert.equal(getEdgeResolutionTier('native/calc.cpp'), 'basic');
+});
+
+test('extractTsSymbolEdgesAsync matches sync extractTsSymbolEdges output', async () => {
+  const files = [
+    {
+      path: 'client/tsconfig.json',
+      content: JSON.stringify({
+        compilerOptions: {
+          paths: { '@/*': ['./*'] },
+        },
+      }),
+    },
+    {
+      path: 'client/lib/alpha.ts',
+      content: 'export function parse(input: string) { return input.trim(); }\n',
+    },
+    {
+      path: 'client/lib/beta.ts',
+      content: 'export function parse(input: string) { return input.toUpperCase(); }\n',
+    },
+    {
+      path: 'client/app/page.tsx',
+      content: [
+        "import { parse } from '@/lib/alpha';",
+        'export function renderPage() {',
+        '  return parse("hello");',
+        '}',
+      ].join('\n'),
+    },
+  ];
+
+  const syncEdges = extractTsSymbolEdges(files);
+  const asyncEdges = await extractTsSymbolEdgesAsync(files);
+  assert.deepEqual(asyncEdges, syncEdges);
 });
 
 test('buildBlastMermaid emits color-coded mermaid flowchart for impacted nodes', () => {

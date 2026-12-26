@@ -10,6 +10,7 @@ import {
   type CompilerOptions,
   type SourceFile,
   type Symbol as TsSymbol,
+  type TypeChecker,
 } from 'ts-morph';
 
 export interface RepoSourceFile {
@@ -195,6 +196,59 @@ function unwrapAliasedSymbol(symbol: TsSymbol | undefined): TsSymbol | undefined
   return current;
 }
 
+function resolveSourceFileEdges(
+  checker: TypeChecker,
+  sourceFile: SourceFile,
+  repoFileSet: Set<string>,
+  seen: Set<string>,
+  edges: ResolvedSymbolEdge[],
+): void {
+  const fromFile = fromVirtualPath(sourceFile.getFilePath());
+  const callExprs = sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression);
+
+  for (const callExpr of callExprs) {
+    const expr = callExpr.getExpression();
+    const targetNode = Node.isPropertyAccessExpression(expr)
+      ? expr.getNameNode()
+      : expr;
+
+    const rawSymbol = checker.getSymbolAtLocation(targetNode);
+    const resolvedSymbol = unwrapAliasedSymbol(rawSymbol);
+    if (!resolvedSymbol) continue;
+
+    const decls = resolvedSymbol.getDeclarations();
+    if (decls.length === 0) continue;
+
+    const enclosing = findEnclosingSymbol(callExpr);
+    const fromSymbol = enclosing?.name ?? '<module>';
+    const fromLine = callExpr.getStartLineNumber();
+
+    for (const decl of decls) {
+      const declFile = decl.getSourceFile();
+      const toFile = fromVirtualPath(declFile.getFilePath());
+      if (!repoFileSet.has(toFile)) continue;
+
+      const toSymbol = getTargetSymbolName(decl, resolvedSymbol.getName());
+      if (!toSymbol || (toFile === fromFile && toSymbol === fromSymbol)) continue;
+
+      const toLine = decl.getStartLineNumber();
+      const key = `${fromFile}:${fromLine}:${fromSymbol}->${toFile}:${toLine}:${toSymbol}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      edges.push({
+        fromFile,
+        fromSymbol,
+        fromLine,
+        toFile,
+        toSymbol,
+        toLine,
+        kind: 'call',
+      });
+    }
+  }
+}
+
 function resolveProjectEdges(
   project: Project,
   sourceFiles: SourceFile[],
@@ -205,68 +259,24 @@ function resolveProjectEdges(
   const seen = new Set<string>();
 
   for (const sourceFile of sourceFiles) {
-    const fromFile = fromVirtualPath(sourceFile.getFilePath());
-    const callExprs = sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression);
-
-    for (const callExpr of callExprs) {
-      const expr = callExpr.getExpression();
-      const targetNode = Node.isPropertyAccessExpression(expr)
-        ? expr.getNameNode()
-        : expr;
-
-      const rawSymbol = checker.getSymbolAtLocation(targetNode);
-      const resolvedSymbol = unwrapAliasedSymbol(rawSymbol);
-      if (!resolvedSymbol) continue;
-
-      const decls = resolvedSymbol.getDeclarations();
-      if (decls.length === 0) continue;
-
-      const enclosing = findEnclosingSymbol(callExpr);
-      const fromSymbol = enclosing?.name ?? '<module>';
-      const fromLine = callExpr.getStartLineNumber();
-
-      for (const decl of decls) {
-        const declFile = decl.getSourceFile();
-        const toFile = fromVirtualPath(declFile.getFilePath());
-        if (!repoFileSet.has(toFile)) continue;
-
-        const toSymbol = getTargetSymbolName(decl, resolvedSymbol.getName());
-        if (!toSymbol || (toFile === fromFile && toSymbol === fromSymbol)) continue;
-
-        const toLine = decl.getStartLineNumber();
-        const key = `${fromFile}:${fromLine}:${fromSymbol}->${toFile}:${toLine}:${toSymbol}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-
-        edges.push({
-          fromFile,
-          fromSymbol,
-          fromLine,
-          toFile,
-          toSymbol,
-          toLine,
-          kind: 'call',
-        });
-      }
-    }
+    resolveSourceFileEdges(checker, sourceFile, repoFileSet, seen, edges);
   }
 
   return edges;
 }
 
-/**
- * Extracts verified, declaration-resolved call edges for TypeScript and JavaScript
- * files using one in-memory `ts-morph` Project per `tsconfig.json`.
- *
- * Python and C++ files are intentionally skipped here and remain labelled `basic`
- * (Tree-sitter name-matching fallback).
- */
-export function extractTsSymbolEdges(files: RepoSourceFile[]): ResolvedSymbolEdge[] {
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+function groupTsJsFilesByTsConfig(files: RepoSourceFile[]): {
+  repoFileSet: Set<string>;
+  tsconfigMap: Map<string, string>;
+  grouped: Map<string, RepoSourceFile[]>;
+} | null {
   const tsJsFiles = files
     .map((f) => ({ path: normRel(f.path), content: f.content }))
     .filter((f) => TS_JS_EXT_RE.test(f.path));
 
-  if (tsJsFiles.length === 0) return [];
+  if (tsJsFiles.length === 0) return null;
 
   const repoFileSet = new Set(tsJsFiles.map((f) => f.path));
 
@@ -300,6 +310,21 @@ export function extractTsSymbolEdges(files: RepoSourceFile[]): ResolvedSymbolEdg
     list.push(file);
   }
 
+  return { repoFileSet, tsconfigMap, grouped };
+}
+
+/**
+ * Extracts verified, declaration-resolved call edges for TypeScript and JavaScript
+ * files using one in-memory `ts-morph` Project per `tsconfig.json`.
+ *
+ * Python and C++ files are intentionally skipped here and remain labelled `basic`
+ * (Tree-sitter name-matching fallback).
+ */
+export function extractTsSymbolEdges(files: RepoSourceFile[]): ResolvedSymbolEdge[] {
+  const prepared = groupTsJsFilesByTsConfig(files);
+  if (!prepared) return [];
+
+  const { repoFileSet, tsconfigMap, grouped } = prepared;
   const allEdges: ResolvedSymbolEdge[] = [];
 
   for (const [dir, groupFiles] of grouped.entries()) {
@@ -321,6 +346,61 @@ export function extractTsSymbolEdges(files: RepoSourceFile[]): ResolvedSymbolEdg
       // Also mount declaration/target files from other tsconfigs only when needed is avoided
       // to keep memory bounded on 512MB containers; each tsconfig stays isolated.
       allEdges.push(...resolveProjectEdges(project, addedFiles, repoFileSet));
+    } catch (err) {
+      console.warn(`[tsEdges] Failed to analyze tsconfig scope "${dir || '<root>'}":`, (err as Error).message);
+    }
+  }
+
+  return allEdges;
+}
+
+/**
+ * Async cooperative variant of `extractTsSymbolEdges` that periodically yields
+ * back to the Node.js event loop so HTTP/CORS preflight requests stay responsive
+ * while background workers analyze large repositories on single-core containers.
+ */
+export async function extractTsSymbolEdgesAsync(
+  files: RepoSourceFile[],
+): Promise<ResolvedSymbolEdge[]> {
+  const prepared = groupTsJsFilesByTsConfig(files);
+  if (!prepared) return [];
+
+  const { repoFileSet, tsconfigMap, grouped } = prepared;
+  const allEdges: ResolvedSymbolEdge[] = [];
+
+  for (const [dir, groupFiles] of grouped.entries()) {
+    try {
+      const compilerOptions = buildCompilerOptionsForTsConfig(dir, tsconfigMap.get(dir));
+      const project = new Project({
+        useInMemoryFileSystem: true,
+        skipAddingFilesFromTsConfig: true,
+        compilerOptions,
+      });
+
+      const addedFiles: SourceFile[] = [];
+      for (let i = 0; i < groupFiles.length; i++) {
+        if (i > 0 && i % 10 === 0) {
+          await yieldToEventLoop();
+        }
+        const file = groupFiles[i]!;
+        addedFiles.push(
+          project.createSourceFile(toVirtualPath(file.path), file.content, { overwrite: true }),
+        );
+      }
+
+      await yieldToEventLoop();
+      const checker = project.getTypeChecker();
+      const edges: ResolvedSymbolEdge[] = [];
+      const seen = new Set<string>();
+
+      for (let i = 0; i < addedFiles.length; i++) {
+        if (i > 0 && i % 5 === 0) {
+          await yieldToEventLoop();
+        }
+        resolveSourceFileEdges(checker, addedFiles[i]!, repoFileSet, seen, edges);
+      }
+
+      allEdges.push(...edges);
     } catch (err) {
       console.warn(`[tsEdges] Failed to analyze tsconfig scope "${dir || '<root>'}":`, (err as Error).message);
     }

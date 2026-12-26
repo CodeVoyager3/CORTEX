@@ -136,24 +136,39 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
 
   useEffect(() => {
     if (!indexJob) return;
-    const interval = setInterval(async () => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
       try {
         const job = await getJob('rag', indexJob.jobId);
+        if (cancelled) return;
         if (job.state === 'completed') {
           setIndexNotice(`Indexed ${indexJob.label}.`);
           setIndexJob(null);
           setShowAdd(false);
           void loadRepos();
-        } else if (job.state === 'failed') {
+          return;
+        }
+        if (job.state === 'failed') {
           setIndexError(job.failedReason ?? 'Indexing failed.');
           setIndexNotice(null);
           setIndexJob(null);
+          return;
         }
       } catch {
         // transient poll error
       }
-    }, 4000);
-    return () => clearInterval(interval);
+      if (!cancelled) {
+        timer = setTimeout(poll, 4000);
+      }
+    };
+
+    timer = setTimeout(poll, 4000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [indexJob, loadRepos]);
 
   const handleDelete = async (id: string) => {

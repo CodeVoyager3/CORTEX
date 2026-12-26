@@ -4,7 +4,7 @@ import { env, assertPresent } from '../../../package/config/env';
 import { prisma as sharedPrisma, upsertRepository } from '../../../package/db/prisma';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
 import { resolveImportsForFile } from '../../../package/ast/imports';
-import { extractTsSymbolEdges } from '../../../package/ast/tsEdges';
+import { extractTsSymbolEdgesAsync } from '../../../package/ast/tsEdges';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -361,7 +361,7 @@ export class RAGService {
 
     // 3b. Extract and store verified ts-morph symbol edges for TS/JS (one project per tsconfig)
     try {
-      const symbolEdges = extractTsSymbolEdges(files);
+      const symbolEdges = await extractTsSymbolEdgesAsync(files);
       await this.prisma.symbolEdge.deleteMany({ where: { repositoryId: repo.id } });
       if (symbolEdges.length > 0) {
         const edgeBatches = splitIntoBatches(symbolEdges, 1000);

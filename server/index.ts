@@ -2,7 +2,6 @@ import express from 'express';
 import cors from 'cors';
 import { env } from './package/config/env';
 import { apiRouter } from './app/api-service/routes';
-import { optionalClerkMiddleware } from './app/api-service/middleware/auth';
 import { webhookRouter } from './app/webhook-service/routes/webhook';
 
 // Boot background pg-boss workers in the same process
@@ -14,17 +13,27 @@ void startReviewWorker().catch((err) => {
 });
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || env.allowedOrigins.includes(origin)) {
+      if (!origin) {
         callback(null, true);
         return;
       }
-      callback(new Error(`Origin ${origin} not allowed by CORS`));
+      const normalized = origin.replace(/\/+$/, '');
+      if (env.allowedOrigins.includes(normalized)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
     },
     credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'Accept'],
+    maxAge: 86400,
+    optionsSuccessStatus: 204,
   }),
 );
 
@@ -48,7 +57,7 @@ app.get('/', (_req, res) => {
 });
 
 // REST API routes: /api/...
-app.use('/api', optionalClerkMiddleware, apiRouter);
+app.use('/api', apiRouter);
 
 // GitHub Webhook route: /webhook
 app.use(webhookRouter);
