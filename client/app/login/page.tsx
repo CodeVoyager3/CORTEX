@@ -39,11 +39,12 @@ export default function LoginPage() {
           appearance={{
             variables: {
               colorPrimary: "#ededed",
+              colorPrimaryForeground: "#000000",
               colorBackground: "#0a0a0a",
-              colorInputBackground: "#000000",
-              colorInputText: "#ededed",
-              colorText: "#ededed",
-              colorTextSecondary: "#a1a1aa",
+              colorInput: "#000000",
+              colorInputForeground: "#ededed",
+              colorForeground: "#ededed",
+              colorMutedForeground: "#a1a1aa",
               colorNeutral: "#71717a",
               borderRadius: "0.5rem",
               fontFamily: "var(--font-geist-sans), system-ui, sans-serif",

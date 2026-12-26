@@ -10,7 +10,7 @@ import { HeroHeader } from '@/components/tailark/hero-section-1-header'
 const AGENT_PROMPT = `Review this pull request with CORTEX rules: check every changed exported symbol against its ts-morph callers, verify base-branch .cortexrc.json layer rules, and flag high-impact changes with 0 updated test files.`
 
 // Dynamically load Three.js only on the client so SSR HTML and initial JS stay lightweight
-const ResendCube = dynamic(() => import('@/components/tailark/resend-cube'), {
+const CortexMark3D = dynamic(() => import('@/components/tailark/cortex-mark-3d'), {
     ssr: false,
     loading: () => (
         <div
@@ -115,7 +115,7 @@ export default function HeroSection() {
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
                     >
-                        <ResendCube />
+                        <CortexMark3D />
                     </motion.div>
                 </section>
             </main>

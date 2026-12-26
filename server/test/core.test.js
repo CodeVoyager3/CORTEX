@@ -6,7 +6,7 @@ const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile
 const { buildChatPrompt } = require('../dist/package/ai/chat');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
 const { loadCortexRc } = require('../dist/app/worker-service/workers/review.worker');
-const { computeBlastRiskScore } = require('../dist/app/worker-service/services/blastRadius.service');
+const { computeBlastRiskScore, isTsOrJsFile, partitionModifiedFiles } = require('../dist/app/worker-service/services/blastRadius.service');
 const { buildBlastMermaid, findModifiedSymbolsFromSnapshots } = require('../dist/app/worker-service/services/review.service');
 const { buildDynamicPrompts } = require('../dist/app/api-service/controllers/suggestions.controller');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
@@ -338,4 +338,40 @@ test('buildChatPrompt separates static system prefix from dynamic user question'
   assert.equal(typeof payload.system, 'string');
   assert.ok(payload.system.includes('File: src/auth.ts'));
   assert.equal(payload.user, 'Where is auth?');
+});
+
+test('partitionModifiedFiles splits TS/JS files from Python/C++ files', () => {
+  assert.equal(isTsOrJsFile('src/index.ts'), true);
+  assert.equal(isTsOrJsFile('client/app/page.tsx'), true);
+  assert.equal(isTsOrJsFile('lib/helper.mjs'), true);
+  assert.equal(isTsOrJsFile('scripts/job.py'), false);
+  assert.equal(isTsOrJsFile('engine/core.cpp'), false);
+
+  const { tsJsFiles, nonTsJsFiles } = partitionModifiedFiles([
+    'src/index.ts',
+    'scripts/job.py',
+    'client/app/page.tsx',
+    'engine/core.cpp',
+  ]);
+  assert.deepEqual(tsJsFiles, ['src/index.ts', 'client/app/page.tsx']);
+  assert.deepEqual(nonTsJsFiles, ['scripts/job.py', 'engine/core.cpp']);
+});
+
+test('parseCortexRc accepts array rules schema and ignores invalid layers object', () => {
+  const valid = parseCortexRc(JSON.stringify({
+    rules: [{ from: 'app/api-service', disallowImport: 'worker-service', severity: 'high' }],
+  }));
+  assert.equal(valid.rules.length, 1);
+  assert.equal(valid.rules[0].from, 'app/api-service');
+  assert.equal(valid.rules[0].disallowImport, 'worker-service');
+  assert.equal(valid.rules[0].severity, 'high');
+
+  const invalid = parseCortexRc(JSON.stringify({
+    rules: {
+      layers: {
+        controllers: { cannotImport: ['prisma'] },
+      },
+    },
+  }));
+  assert.equal(invalid.rules.length, 0);
 });

@@ -140,6 +140,7 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
     diffText,
     cortexRc,
     snapshot,
+    prHeadSha,
   );
 
   if (result.status !== 'completed' || !result.commentBody) {

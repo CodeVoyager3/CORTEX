@@ -41,8 +41,8 @@ export default function ResendAnalyticsBento() {
                                         <p className="mt-1.5 font-mono text-sm text-[#46fea5]">main</p>
                                     </div>
                                     <div>
-                                        <p className="text-[10px] uppercase tracking-wider text-[#a1a4a5]/70">Min tests</p>
-                                        <p className="mt-1.5 text-base font-medium text-[#f0f0f0]">3 callers</p>
+                                        <p className="text-[10px] uppercase tracking-wider text-[#a1a4a5]/70">Severity</p>
+                                        <p className="mt-1.5 text-base font-medium text-[#f0f0f0]">High / Med</p>
                                     </div>
                                 </div>
                             </div>

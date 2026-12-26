@@ -55,7 +55,7 @@ export default function DashboardPage() {
               value={activeRepoId}
               onChange={(e) => setActiveRepoId(e.target.value)}
               aria-label="Active repository"
-              className="h-8 max-w-[180px] sm:max-w-[240px] px-2.5 text-xs font-mono rounded-lg bg-[#060709] border border-white/[0.12] text-[#f0f0f0] focus:outline-none focus:border-white/30 transition-colors truncate"
+              className="hidden sm:block h-8 max-w-[240px] px-2.5 text-xs font-mono rounded-lg bg-[#060709] border border-white/[0.12] text-[#f0f0f0] focus:outline-none focus:border-white/30 transition-colors truncate"
             >
               {repos.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -96,6 +96,24 @@ export default function DashboardPage() {
           />
         </div>
       </header>
+
+      {/* Dedicated mobile repo selector row so it never overlaps Reviews */}
+      {repos.length > 0 && (
+        <div className="sm:hidden px-4 py-2 border-b border-white/[0.08] bg-black shrink-0">
+          <select
+            value={activeRepoId}
+            onChange={(e) => setActiveRepoId(e.target.value)}
+            aria-label="Active repository"
+            className="w-full h-9 px-3 text-xs font-mono rounded-lg bg-[#060709] border border-white/[0.12] text-[#f0f0f0] focus:outline-none focus:border-white/30 transition-colors truncate"
+          >
+            {repos.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.owner}/{r.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Main 2-screen workspace */}
       <main className="flex-1 flex overflow-hidden">

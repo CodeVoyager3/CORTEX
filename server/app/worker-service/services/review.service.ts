@@ -276,9 +276,10 @@ export class ReviewService {
     diffText: string,
     cortexRc?: CortexRcConfig,
     snapshot?: ReviewSourceSnapshot,
+    headSha?: string,
   ): Promise<ReviewResult> {
     const review = await prisma.pRReview.create({
-      data: { repositoryId, prNumber, status: 'pending' },
+      data: { repositoryId, prNumber, headSha: headSha ?? null, status: 'pending' },
     });
 
     try {
@@ -430,6 +431,7 @@ export class ReviewService {
         where: { id: review.id },
         data: {
           status: 'completed',
+          ...(headSha ? { headSha } : {}),
           riskScore,
           changedSymbols: changedSymbolNames,
           blastRadius: blastRadius as unknown as object,

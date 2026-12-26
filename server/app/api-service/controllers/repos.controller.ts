@@ -186,6 +186,15 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
           });
           return;
         }
+        console.error(
+          `[api] GitHub visibility check failed for ${parsed.owner}/${parsed.name}:`,
+          err?.message ?? err,
+        );
+        res.status(502).json({
+          error:
+            'Could not verify repository visibility with GitHub. Please try again.',
+        });
+        return;
       }
     }
 

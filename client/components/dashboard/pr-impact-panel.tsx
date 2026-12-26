@@ -9,13 +9,9 @@ import {
   ShieldCheck,
   AlertTriangle,
   FolderGit2,
-  Copy,
-  Check,
-  Cpu,
   Flame,
   Boxes,
   Ghost,
-  FileCode2,
 } from 'lucide-react';
 import {
   listReviews,
@@ -38,17 +34,6 @@ interface PRImpactPanelProps {
 }
 
 type RadarTab = 'hotspots' | 'god' | 'dead';
-
-const CORTEXRC_STARTER = `{
-  "rules": {
-    "layers": {
-      "controllers": { "cannotImport": ["prisma", "workers"] },
-      "services": { "cannotImport": ["controllers"] }
-    },
-    "requireTestsForBlastRadius": 3,
-    "blockHighRiskWithoutTests": true
-  }
-}`;
 
 const severityOrder: Record<string, number> = {
   critical: 0,
@@ -129,7 +114,6 @@ export function PRImpactPanel({
   const [hotspots, setHotspots] = useState<HotspotsResponse | null>(null);
   const [hotspotsLoading, setHotspotsLoading] = useState(false);
   const [radarTab, setRadarTab] = useState<RadarTab>('hotspots');
-  const [copiedPolicy, setCopiedPolicy] = useState(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReviewDetail | null>(null);
@@ -238,16 +222,6 @@ export function PRImpactPanel({
     }
   };
 
-  const handleCopyPolicy = async () => {
-    try {
-      await navigator.clipboard.writeText(CORTEXRC_STARTER);
-      setCopiedPolicy(true);
-      setTimeout(() => setCopiedPolicy(false), 1800);
-    } catch {
-      // Clipboard unavailable
-    }
-  };
-
   useEffect(() => {
     if (!runningJob) return;
     const interval = setInterval(async () => {
@@ -313,7 +287,7 @@ export function PRImpactPanel({
 
   const owner = detail?.repository?.owner ?? targetRepo?.owner ?? '';
   const repoName = detail?.repository?.name ?? targetRepo?.name ?? '';
-  const sha = detail?.repository?.lastIndexedSha ?? targetRepo?.lastIndexedSha;
+  const sha = detail?.headSha ?? detail?.repository?.lastIndexedSha ?? targetRepo?.lastIndexedSha;
   const risk = typeof detail?.riskScore === 'number' ? riskLabel(detail.riskScore) : null;
 
   const summaryLine =
@@ -325,7 +299,6 @@ export function PRImpactPanel({
         } a look today.`
       : 'All clear today — no risky PRs or rule violations waiting.';
 
-  const edgeCount = targetRepo?.edgeCount ?? 0;
   const unprotectedList = hotspots?.unprotectedHotspots ?? [];
   const godList = hotspots?.godFunctions ?? [];
   const deadList = hotspots?.deadSymbols ?? [];
@@ -470,48 +443,21 @@ export function PRImpactPanel({
         <div className="relative z-10 p-5 sm:p-8 lg:p-10">
           {!selectedId ? (
             <div className="max-w-6xl mx-auto space-y-7 animate-fade-in">
-              {/* Editorial Header Row + Quick PR Review Form */}
-              <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-1">
-                <div className="space-y-2">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
-                    {todayLabel}
-                    {targetRepo ? ` · ${targetRepo.owner}/${targetRepo.name}` : ''}
-                  </p>
-                  <h1 className="font-editorial text-4xl sm:text-5xl font-normal tracking-[-0.02em] leading-[1.02] bg-gradient-to-b from-white via-[#f0f2f5] to-[#9fa3a8] bg-clip-text text-transparent">
-                    {greeting}
-                    {userFirstName ? `, ${userFirstName}` : ''}
-                  </h1>
-                  <p className="text-sm text-[#a1a4a5] max-w-xl">{summaryLine}</p>
-                </div>
-
-                {targetRepo && (
-                  <form
-                    onSubmit={handleRunReview}
-                    className="resend-card-obsidian rounded-xl p-2 flex items-center gap-2 w-full lg:w-auto shrink-0"
-                  >
-                    <input
-                      type="number"
-                      min={1}
-                      value={prNumber}
-                      onChange={(e) => setPrNumber(e.target.value)}
-                      placeholder="Enter PR # (e.g. 42)"
-                      aria-label="Quick pull request number"
-                      className="h-9 w-full lg:w-48 px-3 text-xs font-mono rounded-lg bg-black border border-white/[0.1] text-[#f0f0f0] placeholder:text-[#a1a4a5]/60 focus:outline-none focus:border-white/30"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!prNumber || Boolean(runningJob)}
-                      className="resend-btn-primary h-9 px-4 rounded-lg disabled:opacity-45 text-xs font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      {runningJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      Run review
-                    </button>
-                  </form>
-                )}
+              {/* Editorial Header Row */}
+              <header className="space-y-2 pb-1">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+                  {todayLabel}
+                  {targetRepo ? ` · ${targetRepo.owner}/${targetRepo.name}` : ''}
+                </p>
+                <h1 className="font-editorial text-4xl sm:text-5xl font-normal tracking-[-0.02em] leading-[1.02] bg-gradient-to-b from-white via-[#f0f2f5] to-[#9fa3a8] bg-clip-text text-transparent">
+                  {greeting}
+                  {userFirstName ? `, ${userFirstName}` : ''}
+                </h1>
+                <p className="text-sm text-[#a1a4a5] max-w-xl">{summaryLine}</p>
               </header>
 
-              {/* 4-Column KPI Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* 3-Column KPI Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="resend-card-obsidian rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:border-white/[0.24]">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
@@ -597,33 +543,16 @@ export function PRImpactPanel({
                     </div>
                   )}
                 </div>
-
-                <div className="resend-card-obsidian rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:border-white/[0.24]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
-                      Analysis engine
-                    </span>
-                    <Cpu className="w-4 h-4 text-[#a1a4a5]" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-2xl font-normal tracking-tight font-mono text-[#f0f0f0]">
-                      {edgeCount > 0 ? 'ts-morph' : 'Basic AST'}
-                    </p>
-                    <p className="text-xs font-mono text-[#a1a4a5] truncate">
-                      {edgeCount > 0
-                        ? `${edgeCount} verified edges`
-                        : targetRepo?.lastIndexedSha
-                        ? `sha ${targetRepo.lastIndexedSha.slice(0, 7)}`
-                        : 'Pending index'}
-                    </p>
-                  </div>
-                </div>
               </div>
 
-              {/* 2-Column Main Intelligence Bento */}
+              {/* Main Intelligence Bento */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 {/* Left: Architecture Radar */}
-                <div className="lg:col-span-7 resend-card-obsidian rounded-2xl p-5 sm:p-6 flex flex-col">
+                <div
+                  className={`${
+                    reviews.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
+                  } resend-card-obsidian rounded-2xl p-5 sm:p-6 flex flex-col`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
                     <div>
                       <h2 className="text-sm font-medium text-[#f0f0f0]">Architecture Radar</h2>
@@ -632,31 +561,43 @@ export function PRImpactPanel({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1 rounded-lg border border-white/[0.09] bg-black p-1">
-                      {[
-                        { id: 'hotspots' as RadarTab, label: 'Hotspots', count: unprotectedList.length, icon: Flame },
-                        { id: 'god' as RadarTab, label: 'God funcs', count: godList.length, icon: Boxes },
-                        { id: 'dead' as RadarTab, label: 'Dead', count: deadList.length, icon: Ghost },
-                      ].map((tab) => {
-                        const Icon = tab.icon;
-                        const active = radarTab === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setRadarTab(tab.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-white/[0.12] text-white'
-                                : 'text-[#a1a4a5] hover:text-[#f0f0f0]'
-                            }`}
-                          >
-                            <Icon className="w-3 h-3" />
-                            <span>{tab.label}</span>
-                            <span className="font-mono text-[10px] opacity-75">{tab.count}</span>
-                          </button>
-                        );
-                      })}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-1 rounded-lg border border-white/[0.09] bg-black p-1">
+                        {[
+                          { id: 'hotspots' as RadarTab, label: 'Hotspots', count: unprotectedList.length, icon: Flame },
+                          { id: 'god' as RadarTab, label: 'God funcs', count: godList.length, icon: Boxes },
+                          { id: 'dead' as RadarTab, label: 'Dead', count: deadList.length, icon: Ghost },
+                        ].map((tab) => {
+                          const Icon = tab.icon;
+                          const active = radarTab === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setRadarTab(tab.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-white/[0.12] text-white'
+                                  : 'text-[#a1a4a5] hover:text-[#f0f0f0]'
+                              }`}
+                            >
+                              <Icon className="w-3 h-3" />
+                              <span>{tab.label}</span>
+                              <span className="font-mono text-[10px] opacity-75">{tab.count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {reviews.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={onNavigateRepos}
+                          className="text-xs font-medium text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+                        >
+                          Manage repositories →
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -786,18 +727,18 @@ export function PRImpactPanel({
                   </div>
                 </div>
 
-                {/* Right: Recent Activity + Guard Setup & Policy */}
-                <div className="lg:col-span-5 flex flex-col gap-5">
-                  {reviews.length > 0 && (
-                    <div className="resend-card-obsidian rounded-2xl p-5 space-y-3">
+                {/* Right: Recent Activity */}
+                {reviews.length > 0 && (
+                  <div className="lg:col-span-5 flex flex-col gap-5">
+                    <div className="resend-card-obsidian rounded-2xl p-5 space-y-3 flex-1">
                       <div className="flex items-center justify-between">
                         <h2 className="text-sm font-medium text-[#f0f0f0]">Recent Activity</h2>
                         <span className="text-[11px] font-mono text-[#a1a4a5]">
-                          Last {Math.min(reviews.length, 5)}
+                          Last {Math.min(reviews.length, 6)}
                         </span>
                       </div>
                       <div className="divide-y divide-white/[0.06]">
-                        {reviews.slice(0, 5).map((rev) => {
+                        {reviews.slice(0, 6).map((rev) => {
                           const issueCount = rev._count?.issues ?? 0;
                           const r = typeof rev.riskScore === 'number' ? riskLabel(rev.riskScore) : null;
                           return (
@@ -832,76 +773,8 @@ export function PRImpactPanel({
                         })}
                       </div>
                     </div>
-                  )}
-
-                  {/* Guard Setup & Policy */}
-                  <div className="resend-card-obsidian rounded-2xl p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <FileCode2 className="w-4 h-4 text-[#a1a4a5]" />
-                          <h2 className="text-sm font-medium text-[#f0f0f0]">
-                            Guard Setup &amp; Policy
-                          </h2>
-                        </div>
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-mono ${
-                            targetRepo?.lastIndexedSha
-                              ? 'border-[#46fea5]/30 bg-[#46fea5]/10 text-[#46fea5]'
-                              : 'border-[#ffc53d]/30 bg-[#ffc53d]/10 text-[#ffc53d]'
-                          }`}
-                        >
-                          <span
-                            className={`size-1.5 rounded-full ${
-                              targetRepo?.lastIndexedSha ? 'bg-[#46fea5]' : 'bg-[#ffc53d]'
-                            }`}
-                          />
-                          {targetRepo?.lastIndexedSha ? 'Indexed' : 'Setup needed'}
-                        </span>
-                      </div>
-
-                      <p className="text-xs leading-relaxed text-[#a1a4a5]">
-                        Drop <span className="font-mono text-[#f0f0f0]">.cortexrc.json</span> on your
-                        base branch to enforce layer boundaries and require tests on high-impact PRs.
-                      </p>
-
-                      <div className="rounded-xl border border-white/[0.08] bg-black overflow-hidden">
-                        <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.06] text-[11px] font-mono text-[#a1a4a5]">
-                          <span>.cortexrc.json</span>
-                          <button
-                            type="button"
-                            onClick={handleCopyPolicy}
-                            className="inline-flex items-center gap-1 text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
-                          >
-                            {copiedPolicy ? (
-                              <>
-                                <Check className="w-3 h-3 text-[#46fea5]" />
-                                <span className="text-[#46fea5]">Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <pre className="p-3 font-mono text-[11px] leading-relaxed text-[#d4d8dd] overflow-x-auto">
-                          {CORTEXRC_STARTER}
-                        </pre>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={onNavigateRepos}
-                      className="inline-flex items-center justify-between w-full rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2.5 text-xs font-medium text-[#f0f0f0] hover:bg-white/[0.08] transition-colors cursor-pointer"
-                    >
-                      <span>Manage repositories</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#a1a4a5]" />
-                    </button>
                   </div>
-                </div>
+                )}
               </div>
             </div>
           ) : detailLoading ? (

@@ -276,6 +276,7 @@ export interface ReviewListItem {
   id: string;
   repositoryId: string;
   prNumber: number;
+  headSha?: string | null;
   status: string;
   riskScore?: number | null;
   changedSymbols?: string[];

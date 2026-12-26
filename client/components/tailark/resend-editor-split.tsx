@@ -39,22 +39,22 @@ const files = [
         riskTone: 'text-[#46fea5]',
         verdict: 'Loaded strictly from repository base branch.',
         callers: [
-            'controllers → prisma (blocked)',
-            'requireTestsForBlastRadius: 3',
+            'app/api-service → worker-service (high)',
+            'services → controllers (medium)',
         ],
         code: `{
-  "rules": {
-    "layers": {
-      "controllers": {
-        "cannotImport": ["prisma", "workers"]
-      },
-      "services": {
-        "cannotImport": ["controllers"]
-      }
+  "rules": [
+    {
+      "from": "app/api-service",
+      "disallowImport": "worker-service",
+      "severity": "high"
     },
-    "requireTestsForBlastRadius": 3,
-    "blockHighRiskWithoutTests": true
-  }
+    {
+      "from": "services",
+      "disallowImport": "controllers",
+      "severity": "medium"
+    }
+  ]
 }`,
     },
     {

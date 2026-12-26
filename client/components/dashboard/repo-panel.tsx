@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Plus, Trash2, ExternalLink, RefreshCw } from 'lucide-react';
+import { Loader2, Plus, Trash2, ExternalLink, RefreshCw, Copy, Check, FileCode2 } from 'lucide-react';
 import { FaGithub } from 'react-icons/fa';
 import { type ActivityItem } from './activity-feed';
 import {
@@ -18,6 +18,16 @@ interface RepoPanelProps {
   onReposChange?: (repos: ApiRepo[]) => void;
 }
 
+const CORTEXRC_STARTER = `{
+  "rules": [
+    {
+      "from": "app/api-service",
+      "disallowImport": "worker-service",
+      "severity": "high"
+    }
+  ]
+}`;
+
 export function RepoPanel({ onReposChange }: RepoPanelProps) {
   const [repos, setRepos] = useState<ApiRepo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +42,17 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
 
   const [installUrl, setInstallUrl] = useState<string | null>(null);
   const [installConnected, setInstallConnected] = useState(false);
+  const [copiedPolicy, setCopiedPolicy] = useState(false);
+
+  const handleCopyPolicy = async () => {
+    try {
+      await navigator.clipboard.writeText(CORTEXRC_STARTER);
+      setCopiedPolicy(true);
+      setTimeout(() => setCopiedPolicy(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   const onReposChangeRef = useRef(onReposChange);
   useEffect(() => {
@@ -297,6 +318,51 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               );
             })
           )}
+        </div>
+
+        {/* Guard Setup & Policy card (.cortexrc.json) */}
+        <div className="resend-card-obsidian rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FileCode2 className="w-4 h-4 text-[#a1a4a5]" />
+              <h2 className="text-sm font-medium text-[#f0f0f0]">Guard Setup &amp; Policy</h2>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#46fea5]/30 bg-[#46fea5]/10 px-2.5 py-0.5 text-[10px] font-mono text-[#46fea5]">
+              Base branch enforced
+            </span>
+          </div>
+
+          <p className="text-xs leading-relaxed text-[#a1a4a5]">
+            Add <span className="font-mono text-[#f0f0f0]">.cortexrc.json</span> to your default branch
+            to block disallowed imports deterministically during every PR review. Rules are always
+            loaded from the base branch.
+          </p>
+
+          <div className="rounded-xl border border-white/[0.08] bg-black overflow-hidden">
+            <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/[0.06] text-[11px] font-mono text-[#a1a4a5]">
+              <span>.cortexrc.json</span>
+              <button
+                type="button"
+                onClick={handleCopyPolicy}
+                className="inline-flex items-center gap-1.5 text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+              >
+                {copiedPolicy ? (
+                  <>
+                    <Check className="w-3 h-3 text-[#46fea5]" />
+                    <span className="text-[#46fea5]">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-[#d4d8dd] overflow-x-auto">
+              {CORTEXRC_STARTER}
+            </pre>
+          </div>
         </div>
 
         {/* How it works strip */}

@@ -59,12 +59,43 @@ interface SymbolEdgeBlastRow {
   via_symbol: string | null;
 }
 
+const TS_JS_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.cts',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+]);
+
+export function isTsOrJsFile(filePath: string): boolean {
+  const idx = filePath.lastIndexOf('.');
+  if (idx === -1) return false;
+  return TS_JS_EXTENSIONS.has(filePath.slice(idx).toLowerCase());
+}
+
+export function partitionModifiedFiles(modifiedFiles: string[]): {
+  tsJsFiles: string[];
+  nonTsJsFiles: string[];
+} {
+  const tsJsFiles: string[] = [];
+  const nonTsJsFiles: string[] = [];
+  for (const file of modifiedFiles) {
+    if (isTsOrJsFile(file)) tsJsFiles.push(file);
+    else nonTsJsFiles.push(file);
+  }
+  return { tsJsFiles, nonTsJsFiles };
+}
+
 export class BlastRadiusService {
   /**
    * Calculates up to 3-hop downstream blast radius.
    * Prefers verified `ts-morph` `SymbolEdge` rows (scoped by file + symbol, zero name collisions)
-   * when present for the repository; falls back to the basic Tree-sitter `calls`/`resolvedImports`
-   * CTE for repos without SymbolEdge rows (or Python/C++ files).
+   * for TypeScript/JavaScript files when present for the repository; falls back to the basic
+   * Tree-sitter `calls`/`resolvedImports` CTE for non-TS/JS files (Python/C++) or repos without
+   * SymbolEdge rows.
    */
   public async calculateBlastRadius(
     repositoryId: string,
@@ -75,74 +106,87 @@ export class BlastRadiusService {
       return [];
     }
 
-    // Attempt verified ts-morph SymbolEdge traversal first
+    const { tsJsFiles, nonTsJsFiles } = partitionModifiedFiles(modifiedFiles);
+    let tsMorphResults: ImpactedChunk[] = [];
+    let hasTsMorphEdges = false;
+
+    // Attempt verified ts-morph SymbolEdge traversal for TS/JS files (or symbol-only queries)
     try {
       const edgeCount = await prisma.symbolEdge.count({ where: { repositoryId } });
       if (edgeCount > 0) {
-        const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
-          WITH RECURSIVE edge_graph AS (
-            SELECT
-              e."fromFile" AS from_file,
-              e."fromSymbol" AS from_symbol,
-              e."fromLine" AS from_line,
-              1 AS hop_depth,
-              e."toSymbol" AS via_symbol,
-              ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
-            FROM "SymbolEdge" e
-            WHERE e."repositoryId" = ${repositoryId}
-              AND (
-                (cardinality(${modifiedFiles}::text[]) > 0 AND e."toFile" = ANY(${modifiedFiles}::text[])
-                  AND (cardinality(${modifiedSymbols}::text[]) = 0 OR e."toSymbol" = ANY(${modifiedSymbols}::text[])))
-                OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
-                  AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
-              )
+        hasTsMorphEdges = true;
+        const shouldQueryTsMorph = modifiedFiles.length === 0 || tsJsFiles.length > 0;
+        if (shouldQueryTsMorph) {
+          const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
+            WITH RECURSIVE edge_graph AS (
+              SELECT
+                e."fromFile" AS from_file,
+                e."fromSymbol" AS from_symbol,
+                e."fromLine" AS from_line,
+                1 AS hop_depth,
+                e."toSymbol" AS via_symbol,
+                ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
+              FROM "SymbolEdge" e
+              WHERE e."repositoryId" = ${repositoryId}
+                AND (
+                  (cardinality(${tsJsFiles}::text[]) > 0 AND e."toFile" = ANY(${tsJsFiles}::text[])
+                    AND (cardinality(${modifiedSymbols}::text[]) = 0 OR e."toSymbol" = ANY(${modifiedSymbols}::text[])))
+                  OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
+                    AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
+                )
 
-            UNION ALL
+              UNION ALL
 
-            SELECT
-              e."fromFile" AS from_file,
-              e."fromSymbol" AS from_symbol,
-              e."fromLine" AS from_line,
-              eg.hop_depth + 1 AS hop_depth,
-              eg.from_symbol AS via_symbol,
-              eg.path || (e."fromFile" || '::' || e."fromSymbol")
-            FROM "SymbolEdge" e
-            INNER JOIN edge_graph eg
-              ON e."toFile" = eg.from_file
-              AND e."toSymbol" = eg.from_symbol
-            WHERE e."repositoryId" = ${repositoryId}
-              AND eg.hop_depth < 3
-              AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
-          )
-          SELECT DISTINCT ON (from_file, from_symbol)
-            from_file,
-            from_symbol,
-            from_line,
-            hop_depth,
-            via_symbol
-          FROM edge_graph
-          ORDER BY from_file, from_symbol, hop_depth ASC;
-        `;
+              SELECT
+                e."fromFile" AS from_file,
+                e."fromSymbol" AS from_symbol,
+                e."fromLine" AS from_line,
+                eg.hop_depth + 1 AS hop_depth,
+                eg.from_symbol AS via_symbol,
+                eg.path || (e."fromFile" || '::' || e."fromSymbol")
+              FROM "SymbolEdge" e
+              INNER JOIN edge_graph eg
+                ON e."toFile" = eg.from_file
+                AND e."toSymbol" = eg.from_symbol
+              WHERE e."repositoryId" = ${repositoryId}
+                AND eg.hop_depth < 3
+                AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
+            )
+            SELECT DISTINCT ON (from_file, from_symbol)
+              from_file,
+              from_symbol,
+              from_line,
+              hop_depth,
+              via_symbol
+            FROM edge_graph
+            ORDER BY from_file, from_symbol, hop_depth ASC;
+          `;
 
-        // When SymbolEdge rows exist for this repo, treat them as authoritative —
-        // do NOT fall back to noisy bare-name matching when 0 dependents exist.
-        return edgeRows.map((row) => ({
-          id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
-          filePath: row.from_file,
-          symbolName: row.from_symbol,
-          nodeType: 'symbol',
-          hopDepth: Number(row.hop_depth),
-          reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
-          viaSymbol: row.via_symbol,
-          referenceLine: Number(row.from_line),
-          resolution: 'ts-morph',
-        }));
+          tsMorphResults = edgeRows.map((row) => ({
+            id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
+            filePath: row.from_file,
+            symbolName: row.from_symbol,
+            nodeType: 'symbol',
+            hopDepth: Number(row.hop_depth),
+            reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
+            viaSymbol: row.via_symbol,
+            referenceLine: Number(row.from_line),
+            resolution: 'ts-morph',
+          }));
+        }
+
+        // Skip the bare-name fallback ONLY for TS/JS files (and symbol-only queries).
+        // Non-TS/JS files (e.g. Python, C++) still run the basic Tree-sitter CTE below.
+        if (modifiedFiles.length === 0 || nonTsJsFiles.length === 0) {
+          return tsMorphResults;
+        }
       }
     } catch {
       // SymbolEdge table may not exist yet on unmigrated databases — fall back to basic CTE.
     }
 
-    const targetKeys = [...buildTargetKeys(modifiedFiles)];
+    const fallbackFiles = hasTsMorphEdges ? nonTsJsFiles : modifiedFiles;
+    const targetKeys = [...buildTargetKeys(fallbackFiles)];
 
     const rows = await prisma.$queryRaw<RecursiveBlastRow[]>`
       WITH RECURSIVE blast_graph AS (
@@ -197,7 +241,7 @@ export class BlastRadiusService {
       ORDER BY id, hop_depth ASC;
     `;
 
-    return rows.map((row) => ({
+    const basicResults: ImpactedChunk[] = rows.map((row) => ({
       id: row.id,
       filePath: row.filePath,
       symbolName: row.symbolName,
@@ -212,6 +256,20 @@ export class BlastRadiusService {
       viaSymbol: row.via_symbol,
       resolution: 'basic',
     }));
+
+    if (tsMorphResults.length === 0) {
+      return basicResults;
+    }
+
+    const seen = new Set(tsMorphResults.map((r) => `${r.filePath}::${r.symbolName}`));
+    const merged = [...tsMorphResults];
+    for (const item of basicResults) {
+      const key = `${item.filePath}::${item.symbolName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged;
   }
 }
 

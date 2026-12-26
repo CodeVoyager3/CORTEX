@@ -19,18 +19,18 @@ const integrations = [
         badge: 'TS',
         file: '.cortexrc.json',
         code: `{
-  "rules": {
-    "layers": {
-      "controllers": { "cannotImport": ["prisma", "workers"] },
-      "services": { "cannotImport": ["controllers"] }
+  "rules": [
+    {
+      "from": "app/api-service",
+      "disallowImport": "worker-service",
+      "severity": "high"
     },
-    "requireTestsForBlastRadius": 3,
-    "blockHighRiskWithoutTests": true
-  },
-  "typescript": {
-    "mode": "ts-morph",
-    "projects": ["server/tsconfig.json", "client/tsconfig.json"]
-  }
+    {
+      "from": "services",
+      "disallowImport": "controllers",
+      "severity": "medium"
+    }
+  ]
 }`,
     },
     {

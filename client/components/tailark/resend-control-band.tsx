@@ -31,24 +31,24 @@ const edgeRows = [
 ]
 
 const rulesSnippet = `{
-  "rules": {
-    "layers": {
-      "controllers": {
-        "cannotImport": ["prisma", "workers"]
-      },
-      "services": {
-        "cannotImport": ["controllers"]
-      }
+  "rules": [
+    {
+      "from": "app/api-service",
+      "disallowImport": "worker-service",
+      "severity": "high"
     },
-    "requireTestsForBlastRadius": 3,
-    "blockHighRiskWithoutTests": true
-  }
+    {
+      "from": "services",
+      "disallowImport": "controllers",
+      "severity": "medium"
+    }
+  ]
 }`
 
 const ruleChecks = [
     {
-        rule: 'controllers → prisma',
-        detail: 'Direct database import detected in repos.controller.ts',
+        rule: 'app/api-service → worker-service',
+        detail: 'Disallowed cross-service import matched from base branch',
         status: 'Blocked',
         tone: 'border-[#ff2047]/30 bg-[#ff2047]/12 text-[#ff2047]',
         icon: XCircle,
@@ -61,8 +61,8 @@ const ruleChecks = [
         icon: CheckCircle2,
     },
     {
-        rule: 'Blast radius ≥ 3 tests',
-        detail: '4 downstream callers impacted with 0 test files updated',
+        rule: 'Built-in untested blast radius',
+        detail: 'Automatic check warns when ≥ 3 callers change with 0 tests updated',
         status: 'Warned',
         tone: 'border-[#ffc53d]/30 bg-[#ffc53d]/12 text-[#ffc53d]',
         icon: AlertTriangle,
