@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { prisma, upsertRepository, upsertInstallation } from '../../../package/db/prisma';
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
-import { getOctokit } from '../../../package/github/client';
+import { getPublicOctokit } from '../../../package/github/client';
 import { ragQueue } from '../queues';
 import { buildRepoAccessWhere, canMutateRepo, clerkEnabled, getRequestUserId } from '../middleware/auth';
 
@@ -165,7 +165,7 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
     // Prevent signed-in users from indexing private repos using the server's fallback GITHUB_TOKEN.
     if (clerkEnabled && (!existingRepo || !existingRepo.installationId)) {
       try {
-        const probe = getOctokit(undefined);
+        const probe = getPublicOctokit();
         const { data: ghRepo } = await probe.rest.repos.get({
           owner: parsed.owner,
           repo: parsed.name,

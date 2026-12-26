@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
+import { cacheGetJson, cacheSetJson } from '../../../package/cache/redis';
 import { BUILTIN_CALLEE_IGNORE } from '../../../package/ast/parser';
 import { normalizePath, resolveImportSpecifier } from '../../../package/ast/imports';
 import {
@@ -364,11 +366,31 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
           ...(repoId ? [{ id: repoId }] : []),
         ],
       },
-      select: { id: true },
+      select: { id: true, lastIndexedSha: true },
     });
     const allowedRepoIds = accessibleRepos.map((r) => r.id);
     if (allowedRepoIds.length === 0) {
       res.json({ unprotectedHotspots: [], deadSymbols: [], godFunctions: [] });
+      return;
+    }
+
+    const hash = crypto
+      .createHash('sha256')
+      .update(
+        accessibleRepos
+          .map((r) => `${r.id}:${r.lastIndexedSha ?? ''}`)
+          .sort()
+          .join('|'),
+      )
+      .digest('hex');
+    const cacheKey = `hotspots:${hash}`;
+    const cached = await cacheGetJson<{
+      unprotectedHotspots: unknown[];
+      deadSymbols: unknown[];
+      godFunctions: unknown[];
+    }>(cacheKey);
+    if (cached) {
+      res.json(cached);
       return;
     }
 
@@ -477,11 +499,13 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
     deadSymbols.sort((a, b) => b.lines - a.lines);
     godFunctions.sort((a, b) => b.lines + b.callCount * 10 - (a.lines + a.callCount * 10));
 
-    res.json({
+    const payload = {
       unprotectedHotspots: unprotectedHotspots.slice(0, 8),
       deadSymbols: deadSymbols.slice(0, 8),
       godFunctions: godFunctions.slice(0, 8),
-    });
+    };
+    void cacheSetJson(cacheKey, payload, 600);
+    res.json(payload);
   } catch (error) {
     console.error('[api] Error in /api/dependencies/hotspots:', error);
     res.status(500).json({ error: 'Failed to compute architecture hotspots' });

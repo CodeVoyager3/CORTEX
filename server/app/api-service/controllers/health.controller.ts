@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
-import { env, githubAppConfigured } from '../../../package/config/env';
+import { env, githubAppConfigured, upstashConfigured } from '../../../package/config/env';
 import type { QueueCounts } from '../../../package/queue';
 import { ragQueue, reviewQueue } from '../queues';
 
@@ -50,6 +50,8 @@ export async function getHealth(_req: Request, res: Response): Promise<void> {
     database,
     redis: database,
     queueBackend: 'pg-boss',
+    upstashConfigured,
+    cacheBackend: upstashConfigured ? 'upstash-redis' : 'memory',
     pineconeConfigured: Boolean(env.pineconeApiKey),
     groqConfigured: Boolean(env.groqApiKey),
     githubConfigured: Boolean(env.githubToken) || githubAppConfigured,

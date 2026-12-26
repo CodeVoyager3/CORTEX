@@ -4,6 +4,22 @@ const assert = require('node:assert/strict');
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
 const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile } = require('../dist/package/ast/diff');
 const { buildChatPrompt } = require('../dist/package/ai/chat');
+const { buildReviewPrompt, capDiffForReview, selectReviewTier } = require('../dist/package/ai/review');
+const {
+  parseRetryAfterMs,
+  isProviderOnCooldown,
+  tripProviderCooldown,
+  resetProviderCooldowns,
+  estimatePromptTokens,
+} = require('../dist/package/ai/router');
+const {
+  cacheGetJson,
+  cacheSetJson,
+  cacheIncrByWithTtl,
+  cacheAcquireLock,
+  cacheReleaseLock,
+  resetMemoryCache,
+} = require('../dist/package/cache/redis');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
 const { loadCortexRc } = require('../dist/app/worker-service/workers/review.worker');
 const { computeBlastRiskScore, isTsOrJsFile, partitionModifiedFiles } = require('../dist/app/worker-service/services/blastRadius.service');
@@ -374,4 +390,86 @@ test('parseCortexRc accepts array rules schema and ignores invalid layers object
     },
   }));
   assert.equal(invalid.rules.length, 0);
+});
+
+test('capDiffForReview preserves short diffs and truncates oversized diffs with marker', () => {
+  const short = 'diff --git a/a.ts b/a.ts\n+const x = 1;';
+  assert.equal(capDiffForReview(short, 100), short);
+
+  const long = Array.from({ length: 40 }, (_, i) => `+line ${i} ${'x'.repeat(20)}`).join('\n');
+  const capped = capDiffForReview(long, 200);
+  assert.ok(capped.includes('[... diff truncated to 200 chars for token budget ...]'));
+  assert.ok(capped.length < long.length);
+});
+
+test('selectReviewTier routes small low-risk PRs to medium and high-impact PRs to deep', () => {
+  assert.equal(selectReviewTier(0, 0, 500), 'medium');
+  assert.equal(selectReviewTier(2, 0, 5_999), 'medium');
+  assert.equal(selectReviewTier(3, 0, 100), 'deep');
+  assert.equal(selectReviewTier(0, 1, 100), 'deep');
+  assert.equal(selectReviewTier(0, 0, 6_000), 'deep');
+});
+
+test('buildReviewPrompt keeps system strictly static for prefix caching and sets maxTokens', () => {
+  const p1 = buildReviewPrompt({
+    diffText: '+const a = 1;',
+    blastRadiusSummary: 'Caller A',
+    repositoryContext: 'Context A',
+    tier: 'medium',
+  });
+  const p2 = buildReviewPrompt({
+    diffText: '+const b = 2;',
+    blastRadiusSummary: 'Caller B',
+    repositoryContext: 'Context B',
+    tier: 'deep',
+  });
+
+  assert.equal(p1.system, p2.system);
+  assert.equal(p1.maxTokens, 900);
+  assert.equal(p1.tier, 'medium');
+  assert.equal(p2.tier, 'deep');
+  assert.ok(p1.user.includes('Caller A'));
+  assert.ok(p1.user.includes('+const a = 1;'));
+  assert.ok(!p1.system.includes('Caller A'));
+});
+
+test('router circuit breaker parses Retry-After and manages provider cooldowns', () => {
+  resetProviderCooldowns();
+  assert.equal(parseRetryAfterMs({ headers: { get: (k) => (k === 'retry-after' ? '12' : null) } }), 12_000);
+  assert.equal(parseRetryAfterMs({ headers: { 'retry-after': '500' } }), 120_000);
+  assert.equal(parseRetryAfterMs({}), 30_000);
+
+  assert.equal(isProviderOnCooldown('groq-deep', 1_000), false);
+  tripProviderCooldown('groq-deep', 5_000, 1_000);
+  assert.equal(isProviderOnCooldown('groq-deep', 3_000), true);
+  assert.equal(isProviderOnCooldown('groq-deep', 6_000), false);
+  resetProviderCooldowns();
+});
+
+test('cache helpers handle JSON round-trip, counters, and singleflight locks', async () => {
+  resetMemoryCache();
+
+  await cacheSetJson('test:json', { ok: true, count: 3 }, 60);
+  assert.deepEqual(await cacheGetJson('test:json'), { ok: true, count: 3 });
+  assert.equal(await cacheGetJson('test:missing'), null);
+
+  assert.equal(await cacheIncrByWithTtl('test:tpm', 150, 60), 150);
+  assert.equal(await cacheIncrByWithTtl('test:tpm', 200, 60), 350);
+
+  assert.equal(await cacheAcquireLock('test:lock', 60), true);
+  assert.equal(await cacheAcquireLock('test:lock', 60), false);
+  await cacheReleaseLock('test:lock');
+  assert.equal(await cacheAcquireLock('test:lock', 60), true);
+  await cacheReleaseLock('test:lock');
+
+  resetMemoryCache();
+});
+
+test('estimatePromptTokens estimates input chars plus maxTokens budget', () => {
+  const est = estimatePromptTokens({
+    system: 'a'.repeat(400),
+    user: 'b'.repeat(400),
+    maxTokens: 900,
+  });
+  assert.equal(est, 1_100);
 });

@@ -43,12 +43,16 @@ export const env = {
 
   databaseUrl: str('DATABASE_URL'),
   redisUrl: str('REDIS_URL') ?? 'redis://localhost:6379',
+  upstashRedisRestUrl: str('UPSTASH_REDIS_REST_URL'),
+  upstashRedisRestToken: str('UPSTASH_REDIS_REST_TOKEN'),
+  groqTpmLimit: num('GROQ_TPM_LIMIT', 6_500),
 
   pineconeApiKey: str('PINECONE_API_KEY'),
   pineconeIndex: str('PINECONE_INDEX') ?? 'cortex-index',
 
   groqApiKey: str('GROQ_API_KEY'),
   groqModel: str('GROQ_MODEL') ?? 'openai/gpt-oss-120b',
+  groqMediumModel: str('GROQ_MEDIUM_MODEL') ?? 'openai/gpt-oss-20b',
   groqFastModel: str('GROQ_FAST_MODEL') ?? 'llama-3.1-8b-instant',
   geminiApiKey: str('GEMINI_API_KEY'),
   cfAccountId: str('CLOUDFLARE_ACCOUNT_ID'),
@@ -81,6 +85,9 @@ export function assertPresent(value: string | undefined, name: string): string {
 
 /** True when GitHub App auth is fully configured (else workers fall back to the PAT). */
 export const githubAppConfigured = Boolean(env.githubAppId && env.githubAppPrivateKey);
+
+/** True when Upstash Redis REST cache is configured (else fails open to bounded memory cache). */
+export const upstashConfigured = Boolean(env.upstashRedisRestUrl && env.upstashRedisRestToken);
 
 // DATABASE_URL is required by every service that touches Prisma.
 assertPresent(env.databaseUrl, 'DATABASE_URL');

@@ -171,7 +171,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               setShowAdd((v) => !v);
               setIndexError(null);
             }}
-            className="resend-btn-primary h-9 inline-flex items-center gap-1.5 px-4 rounded-xl text-xs font-medium cursor-pointer"
+            className="resend-btn-primary focus-ring h-9 inline-flex items-center gap-1.5 px-4 rounded-xl text-xs font-medium cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Add repository
@@ -191,7 +191,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               href={installUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[#f0f0f0] hover:underline shrink-0"
+              className="focus-ring rounded-md px-1 inline-flex items-center gap-1 font-medium text-[#f0f0f0] hover:underline shrink-0"
             >
               {isGithubConnected ? 'Configure' : 'Install'}
               <ExternalLink className="w-3 h-3" />
@@ -210,12 +210,12 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                 placeholder="owner/repo or https://github.com/owner/repo"
                 aria-label="GitHub repository"
                 disabled={Boolean(indexJob)}
-                className="flex-1 h-9 px-3 rounded-lg bg-black border border-white/[0.12] text-sm font-mono text-[#f0f0f0] placeholder:text-[#a1a4a5]/60 focus:outline-none focus:border-white/30"
+                className="flex-1 h-9 px-3 rounded-lg bg-black border border-white/[0.12] text-sm font-mono text-[#f0f0f0] placeholder:text-[#a1a4a5] focus-ring"
               />
               <button
                 type="submit"
                 disabled={!repoInput.trim() || Boolean(indexJob)}
-                className="resend-btn-primary h-9 px-5 rounded-lg disabled:opacity-45 text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                className="resend-btn-primary focus-ring h-9 px-5 rounded-lg disabled:opacity-45 text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
               >
                 {indexJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {indexJob ? 'Indexing…' : 'Index'}
@@ -224,14 +224,22 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
           </form>
         )}
 
-        {indexError && <p className="text-xs text-[#ff2047]">{indexError}</p>}
+        {indexError && (
+          <p role="alert" className="text-xs text-[#ff2047]">
+            {indexError}
+          </p>
+        )}
         {indexNotice && !indexError && (
-          <p className="text-xs text-[#a1a4a5] flex items-center gap-2">
+          <p role="status" aria-live="polite" className="text-xs text-[#a1a4a5] flex items-center gap-2">
             {indexJob && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#70b8ff]" />}
             {indexNotice}
           </p>
         )}
-        {error && <p className="text-xs text-[#ff2047]">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-[#ff2047]">
+            {error}
+          </p>
+        )}
 
         {/* Repository cards */}
         <div className="space-y-3">
@@ -264,7 +272,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                         href={`https://github.com/${repo.owner}/${repo.name}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono text-sm font-medium text-[#f0f0f0] hover:underline break-all"
+                        className="focus-ring rounded font-mono text-sm font-medium text-[#f0f0f0] hover:underline break-all"
                       >
                         {repo.owner}/{repo.name}
                       </a>
@@ -296,7 +304,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                       disabled={Boolean(indexJob)}
                       title="Re-index repository"
                       aria-label={`Re-index ${repo.owner}/${repo.name}`}
-                      className="p-2 rounded-lg text-[#a1a4a5] hover:text-[#f0f0f0] hover:bg-white/[0.08] disabled:opacity-40 transition-colors cursor-pointer"
+                      className="focus-ring min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 rounded-lg text-[#a1a4a5] hover:text-[#f0f0f0] hover:bg-white/[0.08] disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isIndexingThis ? 'animate-spin' : ''}`} />
                     </button>
@@ -305,7 +313,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                       onClick={() => void handleDelete(repo.id)}
                       disabled={deletingId === repo.id}
                       aria-label={`Delete ${repo.owner}/${repo.name}`}
-                      className="p-2 rounded-lg text-[#a1a4a5] hover:text-[#ff2047] hover:bg-[#ff2047]/10 transition-colors cursor-pointer"
+                      className="focus-ring min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 rounded-lg text-[#a1a4a5] hover:text-[#ff2047] hover:bg-[#ff2047]/10 transition-colors cursor-pointer"
                     >
                       {deletingId === repo.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -344,7 +352,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               <button
                 type="button"
                 onClick={handleCopyPolicy}
-                className="inline-flex items-center gap-1.5 text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+                className="focus-ring rounded px-1.5 py-0.5 inline-flex items-center gap-1.5 text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
               >
                 {copiedPolicy ? (
                   <>

@@ -191,6 +191,11 @@ body {
   transform: scale(0.98);
 }
 
+.focus-ring:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.78);
+  outline-offset: 2px;
+}
+
 :root:not(.dark):not([data-theme="dark"]) .resend-hairline-card {
   background: rgba(0, 0, 0, 0.015);
   border: 1px solid rgba(0, 0, 0, 0.09);

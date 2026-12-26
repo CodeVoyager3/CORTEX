@@ -1,7 +1,7 @@
 import type { Octokit } from '@octokit/rest';
 import AdmZip from 'adm-zip';
 import { QUEUE_NAMES, initQueues, type RagJobData } from '../../../package/queue';
-import { getOctokit } from '../../../package/github/client';
+import { getOctokit, getPublicOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { prisma, upsertRepository } from '../../../package/db/prisma';
@@ -152,11 +152,24 @@ async function runFullIndex(
     }
   }
 
-  const octokit = getOctokit(effectiveInstallationId);
-  const [{ data: repoMeta }, repo] = await Promise.all([
-    octokit.rest.repos.get({ owner, repo: repoName }),
-    upsertRepository(owner, repoName),
-  ]);
+  let octokit = getOctokit(effectiveInstallationId);
+  const repoPromise = upsertRepository(owner, repoName);
+  let repoMeta;
+  try {
+    ({ data: repoMeta } = await octokit.rest.repos.get({ owner, repo: repoName }));
+  } catch (err: any) {
+    const status = err?.status ?? err?.response?.status;
+    if (status === 401 && effectiveInstallationId === undefined) {
+      console.warn(
+        `[RAG Worker] GITHUB_TOKEN rejected (401 Bad credentials) — retrying unauthenticated for public repo ${owner}/${repoName}. Rotate or remove GITHUB_TOKEN in your environment.`,
+      );
+      octokit = getPublicOctokit();
+      ({ data: repoMeta } = await octokit.rest.repos.get({ owner, repo: repoName }));
+    } else {
+      throw err;
+    }
+  }
+  const repo = await repoPromise;
   await linkInstallation(repo.id, effectiveInstallationId);
 
   const { files, headSha } = await downloadRepositoryFiles(

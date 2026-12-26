@@ -14,7 +14,8 @@ import {
   type CortexRcConfig,
   type RuleCheckChunk,
 } from '../../../package/ast/rules';
-import { buildReviewPrompt, runReview, type ReviewIssue } from '../../../package/ai/review';
+import { buildReviewPrompt, runReview, selectReviewTier, type ReviewIssue } from '../../../package/ai/review';
+import { cacheAcquireLock, cacheReleaseLock } from '../../../package/cache/redis';
 
 export type { ReviewIssue };
 
@@ -278,6 +279,99 @@ export class ReviewService {
     snapshot?: ReviewSourceSnapshot,
     headSha?: string,
   ): Promise<ReviewResult> {
+    let lockKey: string | null = null;
+    if (headSha) {
+      const existing = await prisma.pRReview.findFirst({
+        where: { repositoryId, prNumber, headSha, status: 'completed' },
+        include: { issues: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (existing) {
+        const cachedBlastRadius = (
+          Array.isArray(existing.blastRadius) ? existing.blastRadius : []
+        ) as unknown as ImpactedChunk[];
+        const cachedIssues: ReviewIssue[] = existing.issues.map((i) => ({
+          filePath: i.filePath,
+          lineNumber: i.lineNumber,
+          description: i.description,
+          severity: i.severity,
+        }));
+        const cachedRisk =
+          existing.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues.length);
+        const commentBody = formatCommentBody(
+          cachedIssues,
+          cachedBlastRadius,
+          prNumber,
+          existing.changedSymbols ?? [],
+          extractChangedFilePaths(diffText),
+          cachedRisk,
+        );
+        console.log(
+          `[Review] PR #${prNumber} (${headSha.slice(0, 7)}) served from cached review ${existing.id} (0 LLM tokens).`,
+        );
+        return {
+          reviewId: existing.id,
+          status: 'completed',
+          riskScore: cachedRisk,
+          issues: cachedIssues,
+          blastRadius: cachedBlastRadius,
+          commentBody,
+        };
+      }
+
+      const candidateKey = `lock:review:${repositoryId}:${prNumber}:${headSha}`;
+      const acquired = await cacheAcquireLock(candidateKey, 120);
+      if (!acquired) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 2_500));
+        const afterWait = await prisma.pRReview.findFirst({
+          where: { repositoryId, prNumber, headSha, status: 'completed' },
+          include: { issues: true },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (afterWait) {
+          const cachedBlastRadius = (
+            Array.isArray(afterWait.blastRadius) ? afterWait.blastRadius : []
+          ) as unknown as ImpactedChunk[];
+          const cachedIssues: ReviewIssue[] = afterWait.issues.map((i) => ({
+            filePath: i.filePath,
+            lineNumber: i.lineNumber,
+            description: i.description,
+            severity: i.severity,
+          }));
+          const cachedRisk =
+            afterWait.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues.length);
+          const commentBody = formatCommentBody(
+            cachedIssues,
+            cachedBlastRadius,
+            prNumber,
+            afterWait.changedSymbols ?? [],
+            extractChangedFilePaths(diffText),
+            cachedRisk,
+          );
+          return {
+            reviewId: afterWait.id,
+            status: 'completed',
+            riskScore: cachedRisk,
+            issues: cachedIssues,
+            blastRadius: cachedBlastRadius,
+            commentBody,
+          };
+        }
+        console.log(
+          `[Review] PR #${prNumber} (${headSha.slice(0, 7)}) already in progress on another worker — skipping duplicate run.`,
+        );
+        return {
+          reviewId: '',
+          status: 'completed',
+          riskScore: 0,
+          issues: [],
+          blastRadius: [],
+          commentBody: '',
+        };
+      }
+      lockKey = candidateKey;
+    }
+
     const review = await prisma.pRReview.create({
       data: { repositoryId, prNumber, headSha: headSha ?? null, status: 'pending' },
     });
@@ -382,10 +476,16 @@ export class ReviewService {
         const repositoryContext = contextParts.join('\n\n') || 'No additional caller snippets available.';
 
         try {
+          const reviewTier = selectReviewTier(
+            blastRadius.length,
+            ruleIssues.length,
+            effectiveDiff.length,
+          );
           const prompt = buildReviewPrompt({
             diffText: effectiveDiff,
             blastRadiusSummary,
             repositoryContext,
+            tier: reviewTier,
           });
           llmIssues = await runReview(prompt);
         } catch (llmErr) {
@@ -463,6 +563,10 @@ export class ReviewService {
         data: { status: 'failed' },
       });
       throw error;
+    } finally {
+      if (lockKey) {
+        await cacheReleaseLock(lockKey);
+      }
     }
   }
 }

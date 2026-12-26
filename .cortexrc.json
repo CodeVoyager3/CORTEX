@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "name": "no-client-server-imports",
+      "from": "client/",
+      "disallowImport": "server/",
+      "severity": "high"
+    },
+    {
+      "name": "no-webhook-to-api",
+      "from": "app/webhook-service",
+      "disallowImport": "api-service",
+      "severity": "high"
+    }
+  ]
+}

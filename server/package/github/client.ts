@@ -12,6 +12,13 @@ import { createInstallationOctokit } from './app-auth';
  */
 
 let patOctokit: Octokit | null = null;
+let publicOctokit: Octokit | null = null;
+
+/** Unauthenticated Octokit instance for public-repo checks and safe fallback. */
+export function getPublicOctokit(): Octokit {
+  if (!publicOctokit) publicOctokit = new Octokit();
+  return publicOctokit;
+}
 
 export function getOctokit(installationId?: number): Octokit {
   if (installationId !== undefined && githubAppConfigured) {
@@ -25,7 +32,7 @@ export function getOctokit(installationId?: number): Octokit {
   }
 
   // Unauthenticated fallback: Allows indexing any public repository without credentials
-  return new Octokit();
+  return getPublicOctokit();
 }
 
 /** Public "Install CORTEX" URL for the GitHub App repo picker. */
