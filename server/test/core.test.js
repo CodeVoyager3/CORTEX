@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
 const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile } = require('../dist/package/ast/diff');
 const { buildChatPrompt } = require('../dist/package/ai/chat');
-const { buildReviewPrompt, capDiffForReview, selectReviewTier } = require('../dist/package/ai/review');
+const { buildReviewPrompt, capDiffForReview, selectReviewTier, parseReviewIssuesJson } = require('../dist/package/ai/review');
 const {
   parseRetryAfterMs,
   isProviderOnCooldown,
@@ -29,6 +29,7 @@ const {
   BASIC_LANG_FILE_REGEX,
   partitionModifiedFiles,
   buildBlastFallbackPlan,
+  dedupeBasicBlastResults,
 } = require('../dist/app/worker-service/services/blastRadius.service');
 const {
   buildBlastMermaid,
@@ -531,4 +532,45 @@ test('estimatePromptTokens estimates input chars plus maxTokens budget', () => {
     maxTokens: 900,
   });
   assert.equal(est, 1_100);
+});
+
+test('dedupeBasicBlastResults collapses duplicate file-level direct_import rows', () => {
+  const input = [
+    { id: 'vm1', filePath: 'engine/src/vm.cpp', symbolName: 'fn1', nodeType: 'function', hopDepth: 1, reason: 'direct_import', referenceLine: 10 },
+    { id: 'vm2', filePath: 'engine/src/vm.cpp', symbolName: 'fn2', nodeType: 'function', hopDepth: 1, reason: 'direct_import', referenceLine: 40 },
+    { id: 'vm3', filePath: 'engine/src/vm.cpp', symbolName: 'fn3', nodeType: 'function', hopDepth: 1, reason: 'direct_import', referenceLine: 90 },
+    { id: 'p1', filePath: 'engine/src/parser.cpp', symbolName: 'parse', nodeType: 'function', hopDepth: 1, reason: 'direct_call', referenceLine: 12 },
+    { id: 'p2', filePath: 'engine/src/parser.cpp', symbolName: 'other', nodeType: 'function', hopDepth: 1, reason: 'direct_import', referenceLine: 55 },
+    { id: 'p3', filePath: 'engine/src/parser.cpp', symbolName: 'helper', nodeType: 'function', hopDepth: 2, reason: 'transitive', referenceLine: 80 },
+  ];
+
+  const deduped = dedupeBasicBlastResults(input);
+  assert.equal(deduped.length, 3);
+
+  const vmEntry = deduped.find((d) => d.filePath === 'engine/src/vm.cpp');
+  assert.ok(vmEntry);
+  assert.equal(vmEntry.reason, 'direct_import');
+  assert.equal(vmEntry.symbolName, '(file import)');
+  assert.equal(vmEntry.referenceLine, null);
+
+  const parserEntries = deduped.filter((d) => d.filePath === 'engine/src/parser.cpp');
+  assert.deepEqual(
+    parserEntries.map((e) => e.symbolName).sort(),
+    ['helper', 'parse'],
+  );
+});
+
+test('parseReviewIssuesJson handles plain, fenced, and prose-wrapped JSON and rejects non-JSON', () => {
+  const sample = { issues: [{ filePath: 'a.ts', lineNumber: 4, description: 'Bug', severity: 'high' }] };
+  assert.deepEqual(parseReviewIssuesJson(JSON.stringify(sample)), sample.issues);
+  assert.deepEqual(
+    parseReviewIssuesJson('```json\n' + JSON.stringify(sample) + '\n```'),
+    sample.issues,
+  );
+  assert.deepEqual(
+    parseReviewIssuesJson('Here is the result:\n' + JSON.stringify(sample) + '\nDone.'),
+    sample.issues,
+  );
+  assert.throws(() => parseReviewIssuesJson('no json here'));
+  assert.throws(() => parseReviewIssuesJson('{"wrongKey":[]}'));
 });

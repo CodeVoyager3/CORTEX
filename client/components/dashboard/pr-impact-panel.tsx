@@ -1093,19 +1093,26 @@ export function PRImpactPanel({
                                 {changedLabel}
                               </td>
                               <td className="py-3 px-6 break-all">
-                                {href ? (
-                                  <a
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="focus-ring rounded inline-flex items-center gap-1.5 text-[#70b8ff] hover:underline underline-offset-2"
-                                  >
-                                    <span>{label}</span>
-                                    <ExternalLink className="w-3 h-3 shrink-0" />
-                                  </a>
-                                ) : (
-                                  <span className="text-[#70b8ff]">{label}</span>
-                                )}
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  {href ? (
+                                    <a
+                                      href={href}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="focus-ring rounded inline-flex items-center gap-1.5 text-[#70b8ff] hover:underline underline-offset-2"
+                                    >
+                                      <span>{label}</span>
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                    </a>
+                                  ) : (
+                                    <span className="text-[#70b8ff]">{label}</span>
+                                  )}
+                                  {item.symbolName && (
+                                    <span className="text-[#a1a4a5] text-xs">
+                                      · {item.symbolName}
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );

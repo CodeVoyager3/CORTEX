@@ -81,6 +81,40 @@ export function buildReviewPrompt({
   };
 }
 
+/**
+ * Parses LLM JSON review output even if wrapped in markdown fences or brief prose.
+ */
+export function parseReviewIssuesJson(raw: string): ReviewIssue[] {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error('LLM returned an empty review response');
+  }
+
+  let candidate = trimmed;
+  const fenceMatch = candidate.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenceMatch?.[1]) {
+    candidate = fenceMatch[1].trim();
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(candidate);
+  } catch {
+    const firstBrace = candidate.indexOf('{');
+    const lastBrace = candidate.lastIndexOf('}');
+    if (firstBrace === -1 || lastBrace <= firstBrace) {
+      throw new Error('LLM review response did not contain a valid JSON object');
+    }
+    parsed = JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { issues?: unknown }).issues)) {
+    throw new Error('LLM review JSON is missing an "issues" array');
+  }
+
+  return (parsed as { issues: ReviewIssue[] }).issues;
+}
+
 /** Calls the multi-provider LLM router and returns the parsed issue list. */
 export async function runReview(prompt: LlmPromptPayload | string): Promise<ReviewIssue[]> {
   const payload: LlmPromptPayload =
@@ -96,7 +130,6 @@ export async function runReview(prompt: LlmPromptPayload | string): Promise<Revi
         }
       : prompt;
 
-  const text = (await runLlmRouter(payload)) || '{"issues":[]}';
-  const parsed = JSON.parse(text) as { issues?: ReviewIssue[] };
-  return Array.isArray(parsed.issues) ? parsed.issues : [];
+  const text = await runLlmRouter(payload);
+  return parseReviewIssuesJson(text);
 }

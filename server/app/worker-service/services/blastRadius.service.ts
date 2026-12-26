@@ -18,9 +18,46 @@ interface RecursiveBlastRow {
   filePath: string;
   symbolName: string;
   nodeType: string;
+  startLine: number;
   hop_depth: number;
   match_reason: string;
   via_symbol: string | null;
+}
+
+/**
+ * Collapses file-level `direct_import` rows in the basic Tree-sitter fallback so
+ * importing a changed file emits at most one entry per file (instead of one row
+ * per function in that file), and drops `direct_import` for files that already
+ * have a real `direct_call` match.
+ */
+export function dedupeBasicBlastResults(items: ImpactedChunk[]): ImpactedChunk[] {
+  const filesWithDirectCall = new Set<string>();
+  for (const item of items) {
+    if (item.reason === 'direct_call') {
+      filesWithDirectCall.add(item.filePath);
+    }
+  }
+
+  const seenImportFiles = new Set<string>();
+  const output: ImpactedChunk[] = [];
+
+  for (const item of items) {
+    if (item.reason !== 'direct_import') {
+      output.push(item);
+      continue;
+    }
+    if (filesWithDirectCall.has(item.filePath) || seenImportFiles.has(item.filePath)) {
+      continue;
+    }
+    seenImportFiles.add(item.filePath);
+    output.push({
+      ...item,
+      symbolName: '(file import)',
+      referenceLine: null,
+    });
+  }
+
+  return output;
 }
 
 export function computeBlastRiskScore(
@@ -272,12 +309,13 @@ export class BlastRadiusService {
           "filePath",
           "symbolName",
           "nodeType",
+          "startLine",
           1 AS hop_depth,
           CASE
-            WHEN cardinality(${targetKeys}::text[]) > 0
-              AND "resolvedImports" && ${targetKeys}::text[]
-              THEN 'direct_import'
-            ELSE 'direct_call'
+            WHEN cardinality(${modifiedSymbols}::text[]) > 0
+              AND "calls" && ${modifiedSymbols}::text[]
+              THEN 'direct_call'
+            ELSE 'direct_import'
           END AS match_reason,
           NULL::text AS via_symbol,
           ARRAY[id] AS path
@@ -296,6 +334,7 @@ export class BlastRadiusService {
           c."filePath",
           c."symbolName",
           c."nodeType",
+          c."startLine",
           bg.hop_depth + 1 AS hop_depth,
           'transitive' AS match_reason,
           bg."symbolName" AS via_symbol,
@@ -313,6 +352,7 @@ export class BlastRadiusService {
         "filePath",
         "symbolName",
         "nodeType",
+        "startLine",
         hop_depth,
         match_reason,
         via_symbol
@@ -320,21 +360,24 @@ export class BlastRadiusService {
       ORDER BY id, hop_depth ASC;
     `;
 
-    const basicResults: ImpactedChunk[] = rows.map((row) => ({
-      id: row.id,
-      filePath: row.filePath,
-      symbolName: row.symbolName,
-      nodeType: row.nodeType,
-      hopDepth: Number(row.hop_depth),
-      reason:
-        row.match_reason === 'direct_import'
-          ? 'direct_import'
-          : row.match_reason === 'direct_call'
-            ? 'direct_call'
-            : 'transitive',
-      viaSymbol: row.via_symbol,
-      resolution: 'basic',
-    }));
+    const basicResults: ImpactedChunk[] = dedupeBasicBlastResults(
+      rows.map((row) => ({
+        id: row.id,
+        filePath: row.filePath,
+        symbolName: row.symbolName,
+        nodeType: row.nodeType,
+        hopDepth: Number(row.hop_depth),
+        reason:
+          row.match_reason === 'direct_import'
+            ? 'direct_import'
+            : row.match_reason === 'direct_call'
+              ? 'direct_call'
+              : 'transitive',
+        viaSymbol: row.via_symbol,
+        referenceLine: Number(row.startLine) > 0 ? Number(row.startLine) : null,
+        resolution: 'basic',
+      })),
+    );
 
     if (tsMorphResults.length === 0) {
       return basicResults;

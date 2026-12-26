@@ -294,6 +294,7 @@ export async function runLlmRouter(payload: LlmPromptPayload): Promise<string> {
         }
         return text;
       }
+      console.warn(`[ai/router] Provider ${attempt.name} returned empty content`);
     } catch (err) {
       lastError = err;
       const status = getErrorStatus(err);
