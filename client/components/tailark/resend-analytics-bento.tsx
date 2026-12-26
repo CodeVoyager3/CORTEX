@@ -62,7 +62,7 @@ export default function ResendAnalyticsBento() {
                         </div>
                     </div>
 
-                    {/* Right card: Volumetric emerald glow analytics card matching Resend Broadcast analytics */}
+                    {/* Right card: Volumetric emerald glow analytics card */}
                     <div className="flex flex-col">
                         <div className="relative h-[280px] overflow-hidden rounded-t-[20px] border-t border-x border-white/[0.08] bg-[radial-gradient(ellipse_70%_55%_at_55%_10%,rgba(16,185,129,0.16),transparent_70%)] p-8">
                             <div className="flex gap-4">
@@ -93,7 +93,7 @@ export default function ResendAnalyticsBento() {
                                     </div>
                                 </div>
 
-                                {/* Fading peek card matching Resend Engagement card */}
+                                {/* Fading peek card */}
                                 <div className="hidden sm:block w-44 shrink-0 rounded-2xl border border-white/[0.06] bg-[#060709]/60 p-5 opacity-45">
                                     <p className="text-[10px] uppercase tracking-wider text-[#a1a4a5]">Coverage (example)</p>
                                     <p className="mt-2 text-4xl font-normal tracking-tight text-[#f0f0f0]">64</p>

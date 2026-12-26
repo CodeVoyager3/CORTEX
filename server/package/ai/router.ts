@@ -11,6 +11,7 @@ export interface LlmPromptPayload {
   temperature?: number;
   jsonMode?: boolean;
   maxTokens?: number;
+  reasoningEffort?: 'none' | 'default' | 'low' | 'medium' | 'high';
 }
 
 const DEFAULT_MAX_TOKENS = 1024;
@@ -104,7 +105,10 @@ async function callGroq(
     ],
     model,
     temperature: payload.temperature ?? 0.2,
-    max_tokens: payload.maxTokens ?? DEFAULT_MAX_TOKENS,
+    max_completion_tokens: payload.maxTokens ?? DEFAULT_MAX_TOKENS,
+    ...(payload.reasoningEffort && model.includes('gpt-oss')
+      ? { reasoning_effort: payload.reasoningEffort }
+      : {}),
     ...(payload.jsonMode ? { response_format: { type: 'json_object' } } : {}),
   });
 

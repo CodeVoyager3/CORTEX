@@ -151,7 +151,7 @@ export default function ResendIntegrateSection() {
     return (
         <section id="integrate" className="relative bg-black py-28 sm:py-36 px-6">
             <div className="mx-auto max-w-6xl text-center">
-                {/* Glossy 3D dark square icon badge (matching Resend Integrate tonight) */}
+                {/* 3D dark square code icon badge */}
                 <div
                     aria-hidden
                     className="mx-auto mb-8 flex size-24 items-center justify-center rounded-[26px] border border-white/12 bg-[radial-gradient(circle_at_50%_30%,rgba(167,139,250,0.22),rgba(17,19,23,0.95)_68%)] shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.2)]"
@@ -163,7 +163,7 @@ export default function ResendIntegrateSection() {
                 </div>
 
                 <h2 className="font-editorial text-4xl sm:text-5xl lg:text-[3.5rem] font-normal tracking-[-0.02em] text-foreground">
-                    Integrate <span className="text-[#c4b5fd]">tonight</span>
+                    Drop in <span className="text-[#c4b5fd]">minutes</span>
                 </h2>
                 <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[#a1a4a5]">
                     Connect your GitHub repository once and drop in a{' '}
@@ -253,7 +253,7 @@ export default function ResendIntegrateSection() {
                         </pre>
                     </div>
 
-                    {/* Bottom utility strip matching Resend */}
+                    {/* Bottom utility strip */}
                     <div className="flex flex-wrap items-center gap-5 border-t border-border/70 bg-[#060709]/80 px-5 py-3 text-xs text-[#a1a4a5]">
                         <a
                             href="https://github.com/CodeVoyager3/CORTEX"

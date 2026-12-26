@@ -65,7 +65,8 @@ export function buildReviewPrompt({
     tier: tier ?? 'deep',
     temperature: 0,
     jsonMode: true,
-    maxTokens: maxTokens ?? 900,
+    maxTokens: maxTokens ?? 2000,
+    reasoningEffort: 'low',
     system: STATIC_REVIEW_SYSTEM_PROMPT,
     user: [
       'Downstream Blast Radius:',
@@ -88,7 +89,8 @@ export async function runReview(prompt: LlmPromptPayload | string): Promise<Revi
           tier: 'deep',
           temperature: 0,
           jsonMode: true,
-          maxTokens: 900,
+          maxTokens: 2000,
+          reasoningEffort: 'low',
           system: STATIC_REVIEW_SYSTEM_PROMPT,
           user: prompt,
         }

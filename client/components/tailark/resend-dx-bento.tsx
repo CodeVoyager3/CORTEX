@@ -82,7 +82,7 @@ export default function ResendDxBento() {
         ])
     }
 
-    // Subtle live stream rotation matching Resend's webhook timeline
+    // Subtle live stream rotation for the webhook timeline
     React.useEffect(() => {
         const media = window.matchMedia('(prefers-reduced-motion: reduce)')
         if (media.matches) return
@@ -116,10 +116,10 @@ export default function ResendDxBento() {
                 </div>
 
                 <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-2">
-                    {/* Card 1: Borderless bottom-fading Resend surface — Base & head analysis */}
+                    {/* Card 1: Borderless bottom-fading surface — Base & head analysis */}
                     <div className="group flex flex-col">
                         <div className="relative h-[290px] overflow-hidden rounded-t-[20px] border-t border-x border-white/[0.08] bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(255,255,255,0.055),transparent_70%)] pt-12 px-6">
-                            {/* Floating interactive control pill (matching Resend Send bar) */}
+                            {/* Floating interactive control pill */}
                             <div className="relative z-10 mx-auto flex w-full max-w-[390px] items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-[#0a0b0d]/90 px-2.5 py-2 shadow-[0_18px_50px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md">
                                 <div className="flex min-w-0 items-center gap-2">
                                     <span className="shrink-0 rounded-md border border-[#46fea5]/30 bg-[#46fea5]/12 px-2 py-0.5 text-[11px] font-medium text-[#46fea5]">

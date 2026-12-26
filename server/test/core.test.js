@@ -483,7 +483,8 @@ test('buildReviewPrompt keeps system strictly static for prefix caching and sets
   });
 
   assert.equal(p1.system, p2.system);
-  assert.equal(p1.maxTokens, 900);
+  assert.equal(p1.maxTokens, 2000);
+  assert.equal(p1.reasoningEffort, 'low');
   assert.equal(p1.tier, 'medium');
   assert.equal(p2.tier, 'deep');
   assert.ok(p1.user.includes('Caller A'));

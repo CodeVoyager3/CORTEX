@@ -82,7 +82,7 @@ export default function ResendControlBand() {
     return (
         <section id="security" className="bg-black py-28 sm:py-36 px-6">
             <div className="mx-auto max-w-6xl text-center">
-                {/* Glossy emerald dark square badge matching Resend "Everything in your control" */}
+                {/* Emerald dark square shield badge */}
                 <div
                     aria-hidden
                     className="mx-auto mb-8 flex size-24 items-center justify-center rounded-[26px] border border-white/12 bg-[radial-gradient(circle_at_50%_70%,rgba(70,254,165,0.22),rgba(17,19,23,0.96)_68%)] shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.18)]"
@@ -91,7 +91,7 @@ export default function ResendControlBand() {
                 </div>
 
                 <h2 className="font-sans text-4xl sm:text-[3.5rem] font-normal tracking-[-0.03em] leading-[1.12] bg-gradient-to-b from-white via-[#f0f2f5] to-[#9fa3a8] bg-clip-text text-transparent">
-                    Everything in your control
+                    Deterministic guardrails on every PR
                 </h2>
                 <p className="mx-auto mt-4 max-w-xl text-[15.5px] leading-relaxed text-[#a1a4a5]">
                     All the guardrails you need to review pull requests with real AST evidence, protect repository access, and ship without surprises.
@@ -134,7 +134,7 @@ export default function ResendControlBand() {
                     })}
                 </div>
 
-                {/* Full Resend-style obsidian app window preview with bottom pitch-black fade */}
+                {/* Obsidian app window preview with bottom pitch-black fade */}
                 <div className="relative mx-auto mt-8 max-w-5xl overflow-hidden rounded-t-[22px] border-t border-x border-white/[0.1] bg-[#050608] text-left shadow-[0_32px_90px_rgba(0,0,0,0.9)]">
                     {/* App window chrome */}
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#08090c]/90 px-5 py-3.5">

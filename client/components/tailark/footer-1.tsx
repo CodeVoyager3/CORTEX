@@ -51,7 +51,7 @@ export default function FooterSection() {
         <footer className="border-t border-border/60 bg-background py-16 sm:py-20 px-6">
             <div className="mx-auto max-w-6xl">
                 <div className="grid grid-cols-2 gap-10 md:grid-cols-6">
-                    {/* Left brand + pulsing status pill matching Resend footer */}
+                    {/* Left brand + pulsing status pill */}
                     <div className="col-span-2 flex flex-col justify-between gap-6">
                         <div className="space-y-4">
                             <Link href="/" className="inline-flex items-center">

@@ -39,7 +39,7 @@ export default function HeroSection() {
         <>
             <HeroHeader />
             <main className="relative overflow-hidden bg-black text-[#f0f0f0]">
-                {/* Diagonal volumetric light beams matching Resend hero */}
+                {/* Diagonal volumetric light beams */}
                 <div
                     aria-hidden
                     className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_45%_at_72%_32%,rgba(255,255,255,0.065),transparent_70%)]"

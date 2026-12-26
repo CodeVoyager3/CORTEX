@@ -559,6 +559,8 @@ export function PRImpactPanel({
                     className={`text-[11px] font-mono ${
                       rev.status === 'failed'
                         ? 'text-[#ff2047]'
+                        : rev.llmSkipped
+                        ? 'text-[#ffc53d]'
                         : issueCount === 0 && rev.status === 'completed'
                         ? 'text-[#46fea5]'
                         : 'text-[#a1a4a5]'
@@ -946,11 +948,19 @@ export function PRImpactPanel({
                                 <p className="font-mono text-xs text-[#f0f0f0]">
                                   PR #{rev.prNumber}
                                 </p>
-                                <p className="text-[11px] text-[#a1a4a5] truncate">
+                                <p
+                                  className={`text-[11px] truncate ${
+                                    rev.llmSkipped ? 'text-[#ffc53d]' : 'text-[#a1a4a5]'
+                                  }`}
+                                >
                                   {issueCount > 0
-                                    ? `${issueCount} finding${issueCount === 1 ? '' : 's'}`
+                                    ? rev.llmSkipped
+                                      ? `${issueCount} finding${issueCount === 1 ? '' : 's'} · no AI`
+                                      : `${issueCount} finding${issueCount === 1 ? '' : 's'}`
                                     : rev.status === 'completed'
-                                    ? 'Clean'
+                                    ? rev.llmSkipped
+                                      ? 'AI skipped'
+                                      : 'Clean'
                                     : rev.status}
                                 </p>
                               </div>

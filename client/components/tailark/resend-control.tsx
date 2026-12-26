@@ -60,7 +60,7 @@ export default function ResendControlSection() {
                     </button>
                 </div>
 
-                {/* Dual window diagram matching Resend MCP split */}
+                {/* Dual window diagram */}
                 <div className="relative mx-auto mt-16 grid max-w-5xl grid-cols-1 items-stretch gap-6 lg:grid-cols-2 lg:gap-12">
                     {/* Horizontal hairline connector behind center mark */}
                     <div
@@ -116,7 +116,7 @@ export default function ResendControlSection() {
                         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black to-transparent" />
                     </div>
 
-                    {/* Right: Glossy header + compact status table matching Resend Domain card */}
+                    {/* Right: Glossy header + compact status table */}
                     <div className="relative flex min-h-[340px] flex-col overflow-hidden rounded-t-[20px] border-t border-x border-white/[0.09] bg-[radial-gradient(ellipse_80%_55%_at_50%_0%,rgba(255,197,61,0.06),transparent_70%)] p-6 text-left">
                         <div className="flex items-center justify-between pb-5">
                             <div className="flex items-center gap-1.5">
@@ -140,7 +140,7 @@ export default function ResendControlSection() {
                             </div>
                         </div>
 
-                        {/* Glossy amber/slate header matching Resend Domain badge */}
+                        {/* Glossy amber/slate header */}
                         <div className="flex items-center gap-4">
                             <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-[#ffc53d]/30 bg-[radial-gradient(circle_at_35%_25%,rgba(255,197,61,0.3),rgba(20,16,8,0.95)_70%)] shadow-[0_12px_30px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.2)]">
                                 <ShieldAlert className="size-6 text-[#ffd873]" strokeWidth={1.6} />
