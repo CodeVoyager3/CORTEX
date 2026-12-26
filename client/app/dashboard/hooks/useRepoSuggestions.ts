@@ -4,46 +4,52 @@ import { useEffect, useState } from 'react';
 import { getSuggestions, type DynamicPrompt, type SymbolSummary } from '@/lib/api';
 
 export function useRepoSuggestions(activeRepoId?: string) {
-  const [data, setData] = useState<{
+  const currentKey = activeRepoId ?? '__all__';
+  const [state, setState] = useState<{
+    key: string;
     repository: string | null;
     repositoryId: string | null;
     prompts: DynamicPrompt[];
     topSymbols: SymbolSummary[];
-    loading: boolean;
   }>({
+    key: '',
     repository: null,
     repositoryId: null,
     prompts: [],
     topSymbols: [],
-    loading: true,
   });
 
   useEffect(() => {
     let mounted = true;
-    setData((prev) => ({ ...prev, loading: true }));
 
     getSuggestions(activeRepoId)
       .then((res) => {
         if (mounted) {
-          setData({
+          setState({
+            key: currentKey,
             repository: res.repository,
             repositoryId: res.repositoryId,
             prompts: res.prompts ?? [],
             topSymbols: res.topSymbols ?? [],
-            loading: false,
           });
         }
       })
       .catch(() => {
         if (mounted) {
-          setData((prev) => ({ ...prev, loading: false }));
+          setState((prev) => ({ ...prev, key: currentKey }));
         }
       });
 
     return () => {
       mounted = false;
     };
-  }, [activeRepoId]);
+  }, [activeRepoId, currentKey]);
 
-  return data;
+  return {
+    repository: state.repository,
+    repositoryId: state.repositoryId,
+    prompts: state.prompts,
+    topSymbols: state.topSymbols,
+    loading: state.key !== currentKey,
+  };
 }

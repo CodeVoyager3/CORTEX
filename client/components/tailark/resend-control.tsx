@@ -146,8 +146,8 @@ export default function ResendControlSection() {
                                 <ShieldAlert className="size-6 text-[#ffd873]" strokeWidth={1.6} />
                             </div>
                             <div className="min-w-0">
-                                <p className="text-[11px] text-[#a1a4a5]">Repository</p>
-                                <p className="truncate text-lg font-medium text-[#f0f0f0]">acme/web-platform</p>
+                                <p className="text-[11px] text-[#a1a4a5]">Example repository</p>
+                                <p className="truncate text-lg font-medium text-[#f0f0f0]">example/web-platform</p>
                             </div>
                         </div>
 

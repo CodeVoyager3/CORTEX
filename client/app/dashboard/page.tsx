@@ -28,7 +28,7 @@ export default function DashboardPage() {
     const initialView = params.get('view');
     const requestedRepo = params.get('repo');
     if (initialView === 'repositories') {
-      setView('repositories');
+      queueMicrotask(() => setView('repositories'));
     }
     initialUrlSyncDone.current = true;
 

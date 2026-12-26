@@ -34,10 +34,12 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem('cortex:sidebar-collapsed');
-      if (saved === 'true') setCollapsed(true);
-    } catch {}
+    queueMicrotask(() => {
+      try {
+        const saved = window.localStorage.getItem('cortex:sidebar-collapsed');
+        if (saved === 'true') setCollapsed(true);
+      } catch {}
+    });
   }, []);
 
   const toggleCollapsed = () => {

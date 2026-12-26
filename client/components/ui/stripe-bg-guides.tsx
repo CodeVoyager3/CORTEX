@@ -96,19 +96,13 @@ export function StripeBgGuides({
   }, [])
 
   useEffect(() => {
-    setActiveColumns(columns.map(() => true))
-  }, [columns])
-
-  useEffect(() => {
     if (randomize && animated) {
       const intervalId = setInterval(() => {
         setActiveColumns(getRandomColumns())
       }, randomInterval)
       return () => clearInterval(intervalId)
-    } else {
-      setActiveColumns(columns.map(() => true))
     }
-  }, [randomize, animated, randomInterval, getRandomColumns, columns])
+  }, [randomize, animated, randomInterval, getRandomColumns])
 
   const getAnimationVariants = useCallback(() => {
     const variants = {
@@ -187,7 +181,7 @@ export function StripeBgGuides({
                 }
               >
                 <AnimatePresence>
-                  {animated && activeColumns[index] && (
+                  {animated && (randomize ? (activeColumns[index] ?? true) : true) && (
                     <motion.div
                       key={`glow-${index}`}
                       className="absolute w-full"

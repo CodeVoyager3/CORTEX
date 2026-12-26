@@ -79,14 +79,40 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
   }, []);
 
   useEffect(() => {
-    void loadRepos();
+    let mounted = true;
+    listRepos()
+      .then((data) => {
+        if (!mounted) return;
+        setError(null);
+        setRepos(data);
+        onReposChangeRef.current?.(data);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setError(
+          err instanceof TypeError
+            ? 'Could not reach the server. Please try again.'
+            : err instanceof Error
+            ? err.message
+            : 'Failed to load repositories.',
+        );
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
     getInstall()
       .then((res) => {
+        if (!mounted) return;
         if (res.configured && res.installUrl) setInstallUrl(res.installUrl);
         setInstallConnected(Boolean(res.connected));
       })
       .catch(() => {});
-  }, [loadRepos]);
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const startIndex = async (target: string) => {
     if (!target || indexJob) return;

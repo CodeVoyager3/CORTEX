@@ -52,8 +52,18 @@ export function OverviewPanel({
   }, []);
 
   useEffect(() => {
-    void loadStats();
-  }, [loadStats]);
+    let mounted = true;
+    getStats()
+      .then((res) => {
+        if (mounted) setStats(res);
+      })
+      .catch(() => {
+        // Backend offline / not ready — cards keep showing their last values.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const fmt = (value: number | undefined) =>
     value === undefined ? '—' : value.toLocaleString('en-US');

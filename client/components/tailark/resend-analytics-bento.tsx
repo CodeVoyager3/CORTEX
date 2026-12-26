@@ -72,7 +72,7 @@ export default function ResendAnalyticsBento() {
                                         aria-hidden
                                         className="pointer-events-none absolute -right-6 -top-10 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(52,211,153,0.42)_0%,rgba(16,185,129,0.14)_45%,transparent_72%)] blur-xl"
                                     />
-                                    <p className="relative text-[10px] uppercase tracking-wider text-[#a1a4a5]">Verified edges</p>
+                                    <p className="relative text-[10px] uppercase tracking-wider text-[#a1a4a5]">Verified edges (example)</p>
                                     <p className="relative mt-2 text-4xl font-normal tracking-tight text-[#f0f0f0]">100%</p>
 
                                     <div className="relative mt-6 space-y-2.5 text-xs">
@@ -95,7 +95,7 @@ export default function ResendAnalyticsBento() {
 
                                 {/* Fading peek card matching Resend Engagement card */}
                                 <div className="hidden sm:block w-44 shrink-0 rounded-2xl border border-white/[0.06] bg-[#060709]/60 p-5 opacity-45">
-                                    <p className="text-[10px] uppercase tracking-wider text-[#a1a4a5]">Coverage</p>
+                                    <p className="text-[10px] uppercase tracking-wider text-[#a1a4a5]">Coverage (example)</p>
                                     <p className="mt-2 text-4xl font-normal tracking-tight text-[#f0f0f0]">64</p>
                                     <div className="mt-6 space-y-2.5 text-xs text-[#a1a4a5]">
                                         <div className="flex items-center gap-2">

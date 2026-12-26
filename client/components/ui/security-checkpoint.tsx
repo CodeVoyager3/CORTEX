@@ -258,10 +258,15 @@ export function SecurityCheckpoint({
   }, [])
 
   useEffect(() => {
-    measure()
-    setMounted(true)
+    const rafId = requestAnimationFrame(() => {
+      measure()
+      setMounted(true)
+    })
     window.addEventListener("resize", measure)
-    return () => window.removeEventListener("resize", measure)
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener("resize", measure)
+    }
   }, [measure])
 
   return (
@@ -300,8 +305,7 @@ export function SecurityCheckpoint({
   )
 }
 
-export interface SecurityCheckpointDemoProps
-  extends React.ComponentProps<"div"> {}
+export type SecurityCheckpointDemoProps = React.ComponentProps<"div">;
 
 export default function SecurityCheckpointDemo({
   className,

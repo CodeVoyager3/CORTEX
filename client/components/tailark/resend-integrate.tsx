@@ -108,10 +108,10 @@ console.log({ riskScore: impact.riskScore, callers: impact.blastRadius.length })
         file: 'webhook-event.json',
         code: `{
   "event": "pull_request.synchronize",
-  "repository": "acme/web-platform",
+  "repository": "example/web-platform",
   "number": 41,
   "queue": "pg-boss",
-  "singletonKey": "review:acme/web-platform:41",
+  "singletonKey": "review:example/web-platform:41",
   "action": "Enqueued idempotent PR impact analysis"
 }`,
     },

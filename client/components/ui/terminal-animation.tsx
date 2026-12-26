@@ -389,8 +389,13 @@ export function TerminalAnimationRoot({
   )
 
   useEffect(() => {
-    animateTab(activeTab)
-    return clearTimeouts
+    const t = setTimeout(() => {
+      animateTab(activeTab)
+    }, 0)
+    return () => {
+      clearTimeout(t)
+      clearTimeouts()
+    }
   }, [activeTab, animateTab, clearTimeouts])
 
   const currentTab = tabs[activeTab] ?? tabs[0]

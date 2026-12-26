@@ -3,7 +3,7 @@
 /* ─── Class & data-theme dark mode (works with both Tailwind and Arc) ─── */
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
-/* ─── CORTEX Design Tokens — Pure Black Default Theme (Resend.com) ─── */
+/* ─── CORTEX Design Tokens — Pure Black Default Theme ─── */
 :root {
   color-scheme: dark;
   --background: #000000;
@@ -40,7 +40,7 @@
   --sidebar-ring: rgba(214, 235, 253, 0.35);
 }
 
-/* ─── Exact Resend.com Tokens (extracted via dembrandt) — Dark Mode ─── */
+/* ─── CORTEX Dark Mode Tokens ─── */
 :root.dark,
 :root[data-theme="dark"],
 .dark,

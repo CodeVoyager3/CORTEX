@@ -278,6 +278,7 @@ export interface ReviewListItem {
   prNumber: number;
   headSha?: string | null;
   status: string;
+  llmSkipped?: boolean;
   riskScore?: number | null;
   changedSymbols?: string[];
   blastRadius?: ReviewBlastItem[] | null;

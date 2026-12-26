@@ -174,7 +174,7 @@ export function useTooltipPosition({
   onPosition: (side: TooltipSide) => void;
   pointer: ReturnType<typeof useTooltipPointer>;
 }) {
-  const { cursor, onMove } = pointer;
+  const { cursor, onMoveRef } = pointer;
   const preferred: Placement = align === "center" ? side : `${side}-${align}`;
   const cursorSide = useRef<Placement | null>(null);
   useLayoutEffect(() => {
@@ -193,11 +193,11 @@ export function useTooltipPosition({
     });
   }, []);
   useLayoutEffect(() => {
-    onMove.current = schedule;
+    onMoveRef.current = schedule;
     return () => {
-      onMove.current = null;
+      onMoveRef.current = null;
     };
-  }, [onMove, schedule]);
+  }, [onMoveRef, schedule]);
   const pointX = anchorPoint?.x;
   const pointY = anchorPoint?.y;
 
@@ -337,7 +337,7 @@ export function useTooltipPosition({
 /** Pointer lifetime belongs to the anchor, including the opening delay. */
 export function useTooltipPointer(anchor: TooltipAnchor | null, followCursor: boolean) {
   const cursor = useRef<TooltipPoint | null>(null);
-  const onMove = useRef<(() => void) | null>(null);
+  const onMoveRef = useRef<(() => void) | null>(null);
   const pointerFocus = useRef(false);
   useLayoutEffect(() => {
     if (!anchor || !followCursor) return;
@@ -345,17 +345,17 @@ export function useTooltipPointer(anchor: TooltipAnchor | null, followCursor: bo
       if (event.type === "pointermove" && event.pointerType === "touch" && !event.buttons) return;
       cursor.current = { x: event.clientX, y: event.clientY };
       if (event.type === "pointerdown") pointerFocus.current = true;
-      onMove.current?.();
+      onMoveRef.current?.();
     };
     const keyboard = () => {
       cursor.current = null;
       pointerFocus.current = false;
-      onMove.current?.();
+      onMoveRef.current?.();
     };
     const focus = () => {
       if (!pointerFocus.current) cursor.current = null;
       pointerFocus.current = false;
-      onMove.current?.();
+      onMoveRef.current?.();
     };
     const leave = () => {
       cursor.current = null;
@@ -379,5 +379,5 @@ export function useTooltipPointer(anchor: TooltipAnchor | null, followCursor: bo
     };
   }, [anchor, followCursor]);
 
-  return useMemo(() => ({ cursor, onMove }), []);
+  return useMemo(() => ({ cursor, onMoveRef }), []);
 }

@@ -29,10 +29,18 @@ export interface ReviewSourceSnapshot {
 export interface ReviewResult {
   reviewId: string;
   status: 'completed' | 'failed';
+  llmSkipped?: boolean;
   riskScore: number;
   issues: ReviewIssue[];
   blastRadius: ImpactedChunk[];
   commentBody: string;
+}
+
+export function isReusableCachedReview(review: {
+  status: string;
+  llmSkipped?: boolean | null;
+}): boolean {
+  return review.status === 'completed' && !review.llmSkipped;
 }
 
 const SUPPORTED_AST_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.cpp', '.cc', '.cxx']);
@@ -195,13 +203,14 @@ export function buildBlastMermaid(
   return lines.join('\n');
 }
 
-function formatCommentBody(
+export function formatCommentBody(
   issues: ReviewIssue[],
   blastRadius: ImpactedChunk[],
   prNumber: number,
   modifiedSymbols: string[],
   changedFiles: string[],
   riskScore: number,
+  llmSkipped = false,
 ): string {
   const severityOrder: Record<string, number> = {
     critical: 0,
@@ -251,6 +260,12 @@ function formatCommentBody(
   return [
     `<!-- cortex-review:pr-${prNumber} -->`,
     `## CORTEX v2.0 Review · Blast Risk Score: **${riskScore}/100** (${riskLabel})`,
+    ...(llmSkipped
+      ? [
+          '',
+          '> **Note:** AI summary was skipped due to an LLM error; deterministic AST & rule findings are shown below. Re-run this review to retry AI analysis.',
+        ]
+      : []),
     '',
     '### Issues',
     issueLines,
@@ -282,7 +297,7 @@ export class ReviewService {
     let lockKey: string | null = null;
     if (headSha) {
       const existing = await prisma.pRReview.findFirst({
-        where: { repositoryId, prNumber, headSha, status: 'completed' },
+        where: { repositoryId, prNumber, headSha, status: 'completed', llmSkipped: false },
         include: { issues: true },
         orderBy: { createdAt: 'desc' },
       });
@@ -305,6 +320,7 @@ export class ReviewService {
           existing.changedSymbols ?? [],
           extractChangedFilePaths(diffText),
           cachedRisk,
+          false,
         );
         console.log(
           `[Review] PR #${prNumber} (${headSha.slice(0, 7)}) served from cached review ${existing.id} (0 LLM tokens).`,
@@ -312,6 +328,7 @@ export class ReviewService {
         return {
           reviewId: existing.id,
           status: 'completed',
+          llmSkipped: false,
           riskScore: cachedRisk,
           issues: cachedIssues,
           blastRadius: cachedBlastRadius,
@@ -324,7 +341,7 @@ export class ReviewService {
       if (!acquired) {
         await new Promise<void>((resolve) => setTimeout(resolve, 2_500));
         const afterWait = await prisma.pRReview.findFirst({
-          where: { repositoryId, prNumber, headSha, status: 'completed' },
+          where: { repositoryId, prNumber, headSha, status: 'completed', llmSkipped: false },
           include: { issues: true },
           orderBy: { createdAt: 'desc' },
         });
@@ -347,10 +364,12 @@ export class ReviewService {
             afterWait.changedSymbols ?? [],
             extractChangedFilePaths(diffText),
             cachedRisk,
+            false,
           );
           return {
             reviewId: afterWait.id,
             status: 'completed',
+            llmSkipped: false,
             riskScore: cachedRisk,
             issues: cachedIssues,
             blastRadius: cachedBlastRadius,
@@ -426,6 +445,7 @@ export class ReviewService {
           ruleIssues.length === 0);
 
       let llmIssues: ReviewIssue[] = [];
+      let llmSkipped = false;
       if (!onlyNonLogicOrSkipped) {
         const blastRadiusSummary =
           blastRadius.length > 0
@@ -489,7 +509,9 @@ export class ReviewService {
           });
           llmIssues = await runReview(prompt);
         } catch (llmErr) {
-          // LLM summary is optional on the PR path — deterministic findings still post.
+          // LLM summary is optional on the PR path — deterministic findings still post,
+          // and llmSkipped=true prevents caching this partial review as reusable.
+          llmSkipped = true;
           console.warn(`[Review] PR #${prNumber} LLM summary skipped: ${(llmErr as Error).message}`);
         }
       } else {
@@ -531,6 +553,7 @@ export class ReviewService {
         where: { id: review.id },
         data: {
           status: 'completed',
+          llmSkipped,
           ...(headSha ? { headSha } : {}),
           riskScore,
           changedSymbols: changedSymbolNames,
@@ -545,12 +568,14 @@ export class ReviewService {
         changedSymbolNames,
         changedFilePaths,
         riskScore,
+        llmSkipped,
       );
-      console.log(`[Review] PR #${prNumber} completed (risk=${riskScore}/100).`);
+      console.log(`[Review] PR #${prNumber} completed (risk=${riskScore}/100, llmSkipped=${llmSkipped}).`);
 
       return {
         reviewId: review.id,
         status: 'completed',
+        llmSkipped,
         riskScore,
         issues,
         blastRadius,

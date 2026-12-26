@@ -79,6 +79,7 @@ model PRReview {
   prNumber       Int
   headSha        String?
   status         String     // "pending" | "completed" | "failed"
+  llmSkipped     Boolean    @default(false)
   riskScore      Int?
   changedSymbols String[]   @default([])
   blastRadius    Json?

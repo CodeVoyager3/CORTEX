@@ -76,17 +76,92 @@ export function isTsOrJsFile(filePath: string): boolean {
   return TS_JS_EXTENSIONS.has(filePath.slice(idx).toLowerCase());
 }
 
+const BASIC_LANG_EXTENSIONS = new Set([
+  '.py',
+  '.cpp',
+  '.cc',
+  '.cxx',
+  '.c',
+  '.h',
+  '.hpp',
+  '.hh',
+  '.hxx',
+]);
+
+export const BASIC_LANG_FILE_REGEX = '\\.(py|cpp|cc|cxx|c|h|hpp|hh|hxx)$';
+
+export function isBasicLangFile(filePath: string): boolean {
+  const idx = filePath.lastIndexOf('.');
+  if (idx === -1) return false;
+  return BASIC_LANG_EXTENSIONS.has(filePath.slice(idx).toLowerCase());
+}
+
 export function partitionModifiedFiles(modifiedFiles: string[]): {
   tsJsFiles: string[];
   nonTsJsFiles: string[];
+  ignoredFiles: string[];
 } {
   const tsJsFiles: string[] = [];
   const nonTsJsFiles: string[] = [];
+  const ignoredFiles: string[] = [];
   for (const file of modifiedFiles) {
     if (isTsOrJsFile(file)) tsJsFiles.push(file);
-    else nonTsJsFiles.push(file);
+    else if (isBasicLangFile(file)) nonTsJsFiles.push(file);
+    else ignoredFiles.push(file);
   }
-  return { tsJsFiles, nonTsJsFiles };
+  return { tsJsFiles, nonTsJsFiles, ignoredFiles };
+}
+
+export interface BlastFallbackPlan {
+  tsJsFiles: string[];
+  nonTsJsFiles: string[];
+  ignoredFiles: string[];
+  shouldRunTsMorph: boolean;
+  shouldRunBasicFallback: boolean;
+  fallbackFiles: string[];
+  restrictFallbackToBasicLangs: boolean;
+}
+
+export function buildBlastFallbackPlan(
+  modifiedFiles: string[],
+  hasTsMorphEdges: boolean,
+): BlastFallbackPlan {
+  const { tsJsFiles, nonTsJsFiles, ignoredFiles } = partitionModifiedFiles(modifiedFiles);
+
+  if (modifiedFiles.length === 0) {
+    return {
+      tsJsFiles,
+      nonTsJsFiles,
+      ignoredFiles,
+      shouldRunTsMorph: hasTsMorphEdges,
+      shouldRunBasicFallback: !hasTsMorphEdges,
+      fallbackFiles: [],
+      restrictFallbackToBasicLangs: false,
+    };
+  }
+
+  if (hasTsMorphEdges) {
+    return {
+      tsJsFiles,
+      nonTsJsFiles,
+      ignoredFiles,
+      shouldRunTsMorph: tsJsFiles.length > 0,
+      shouldRunBasicFallback: nonTsJsFiles.length > 0,
+      fallbackFiles: nonTsJsFiles,
+      restrictFallbackToBasicLangs: true,
+    };
+  }
+
+  const fallbackFiles = [...tsJsFiles, ...nonTsJsFiles];
+  return {
+    tsJsFiles,
+    nonTsJsFiles,
+    ignoredFiles,
+    shouldRunTsMorph: false,
+    shouldRunBasicFallback: fallbackFiles.length > 0,
+    fallbackFiles,
+    restrictFallbackToBasicLangs: tsJsFiles.length === 0 && nonTsJsFiles.length > 0,
+  };
 }
 
 export class BlastRadiusService {
@@ -94,8 +169,8 @@ export class BlastRadiusService {
    * Calculates up to 3-hop downstream blast radius.
    * Prefers verified `ts-morph` `SymbolEdge` rows (scoped by file + symbol, zero name collisions)
    * for TypeScript/JavaScript files when present for the repository; falls back to the basic
-   * Tree-sitter `calls`/`resolvedImports` CTE for non-TS/JS files (Python/C++) or repos without
-   * SymbolEdge rows.
+   * Tree-sitter `calls`/`resolvedImports` CTE only for Python/C++ files (or repos without
+   * SymbolEdge rows). Non-code files (README.md, JSON, YAML, etc.) never trigger fallback matching.
    */
   public async calculateBlastRadius(
     repositoryId: string,
@@ -106,87 +181,89 @@ export class BlastRadiusService {
       return [];
     }
 
-    const { tsJsFiles, nonTsJsFiles } = partitionModifiedFiles(modifiedFiles);
     let tsMorphResults: ImpactedChunk[] = [];
     let hasTsMorphEdges = false;
 
-    // Attempt verified ts-morph SymbolEdge traversal for TS/JS files (or symbol-only queries)
     try {
       const edgeCount = await prisma.symbolEdge.count({ where: { repositoryId } });
-      if (edgeCount > 0) {
-        hasTsMorphEdges = true;
-        const shouldQueryTsMorph = modifiedFiles.length === 0 || tsJsFiles.length > 0;
-        if (shouldQueryTsMorph) {
-          const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
-            WITH RECURSIVE edge_graph AS (
-              SELECT
-                e."fromFile" AS from_file,
-                e."fromSymbol" AS from_symbol,
-                e."fromLine" AS from_line,
-                1 AS hop_depth,
-                e."toSymbol" AS via_symbol,
-                ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
-              FROM "SymbolEdge" e
-              WHERE e."repositoryId" = ${repositoryId}
-                AND (
-                  (cardinality(${tsJsFiles}::text[]) > 0 AND e."toFile" = ANY(${tsJsFiles}::text[])
-                    AND (cardinality(${modifiedSymbols}::text[]) = 0 OR e."toSymbol" = ANY(${modifiedSymbols}::text[])))
-                  OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
-                    AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
-                )
-
-              UNION ALL
-
-              SELECT
-                e."fromFile" AS from_file,
-                e."fromSymbol" AS from_symbol,
-                e."fromLine" AS from_line,
-                eg.hop_depth + 1 AS hop_depth,
-                eg.from_symbol AS via_symbol,
-                eg.path || (e."fromFile" || '::' || e."fromSymbol")
-              FROM "SymbolEdge" e
-              INNER JOIN edge_graph eg
-                ON e."toFile" = eg.from_file
-                AND e."toSymbol" = eg.from_symbol
-              WHERE e."repositoryId" = ${repositoryId}
-                AND eg.hop_depth < 3
-                AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
-            )
-            SELECT DISTINCT ON (from_file, from_symbol)
-              from_file,
-              from_symbol,
-              from_line,
-              hop_depth,
-              via_symbol
-            FROM edge_graph
-            ORDER BY from_file, from_symbol, hop_depth ASC;
-          `;
-
-          tsMorphResults = edgeRows.map((row) => ({
-            id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
-            filePath: row.from_file,
-            symbolName: row.from_symbol,
-            nodeType: 'symbol',
-            hopDepth: Number(row.hop_depth),
-            reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
-            viaSymbol: row.via_symbol,
-            referenceLine: Number(row.from_line),
-            resolution: 'ts-morph',
-          }));
-        }
-
-        // Skip the bare-name fallback ONLY for TS/JS files (and symbol-only queries).
-        // Non-TS/JS files (e.g. Python, C++) still run the basic Tree-sitter CTE below.
-        if (modifiedFiles.length === 0 || nonTsJsFiles.length === 0) {
-          return tsMorphResults;
-        }
-      }
+      hasTsMorphEdges = edgeCount > 0;
     } catch {
       // SymbolEdge table may not exist yet on unmigrated databases — fall back to basic CTE.
+      hasTsMorphEdges = false;
     }
 
-    const fallbackFiles = hasTsMorphEdges ? nonTsJsFiles : modifiedFiles;
-    const targetKeys = [...buildTargetKeys(fallbackFiles)];
+    const plan = buildBlastFallbackPlan(modifiedFiles, hasTsMorphEdges);
+
+    // Attempt verified ts-morph SymbolEdge traversal for TS/JS files (or symbol-only queries)
+    if (plan.shouldRunTsMorph) {
+      try {
+        const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
+          WITH RECURSIVE edge_graph AS (
+            SELECT
+              e."fromFile" AS from_file,
+              e."fromSymbol" AS from_symbol,
+              e."fromLine" AS from_line,
+              1 AS hop_depth,
+              e."toSymbol" AS via_symbol,
+              ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
+            FROM "SymbolEdge" e
+            WHERE e."repositoryId" = ${repositoryId}
+              AND (
+                (cardinality(${plan.tsJsFiles}::text[]) > 0 AND e."toFile" = ANY(${plan.tsJsFiles}::text[])
+                  AND (cardinality(${modifiedSymbols}::text[]) = 0 OR e."toSymbol" = ANY(${modifiedSymbols}::text[])))
+                OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
+                  AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
+              )
+
+            UNION ALL
+
+            SELECT
+              e."fromFile" AS from_file,
+              e."fromSymbol" AS from_symbol,
+              e."fromLine" AS from_line,
+              eg.hop_depth + 1 AS hop_depth,
+              eg.from_symbol AS via_symbol,
+              eg.path || (e."fromFile" || '::' || e."fromSymbol")
+            FROM "SymbolEdge" e
+            INNER JOIN edge_graph eg
+              ON e."toFile" = eg.from_file
+              AND e."toSymbol" = eg.from_symbol
+            WHERE e."repositoryId" = ${repositoryId}
+              AND eg.hop_depth < 3
+              AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
+          )
+          SELECT DISTINCT ON (from_file, from_symbol)
+            from_file,
+            from_symbol,
+            from_line,
+            hop_depth,
+            via_symbol
+          FROM edge_graph
+          ORDER BY from_file, from_symbol, hop_depth ASC;
+        `;
+
+        tsMorphResults = edgeRows.map((row) => ({
+          id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
+          filePath: row.from_file,
+          symbolName: row.from_symbol,
+          nodeType: 'symbol',
+          hopDepth: Number(row.hop_depth),
+          reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
+          viaSymbol: row.via_symbol,
+          referenceLine: Number(row.from_line),
+          resolution: 'ts-morph',
+        }));
+      } catch {
+        // Ignore query error and allow returning empty / fallback results below.
+      }
+    }
+
+    if (!plan.shouldRunBasicFallback) {
+      return tsMorphResults;
+    }
+
+    const targetKeys = [...buildTargetKeys(plan.fallbackFiles)];
+    const allowAllLangs = !plan.restrictFallbackToBasicLangs;
 
     const rows = await prisma.$queryRaw<RecursiveBlastRow[]>`
       WITH RECURSIVE blast_graph AS (
@@ -206,6 +283,7 @@ export class BlastRadiusService {
           ARRAY[id] AS path
         FROM "CodeChunk"
         WHERE "repositoryId" = ${repositoryId}
+          AND (${allowAllLangs} OR "filePath" ~* ${BASIC_LANG_FILE_REGEX})
           AND (
             (cardinality(${targetKeys}::text[]) > 0 AND "resolvedImports" && ${targetKeys}::text[])
             OR (cardinality(${modifiedSymbols}::text[]) > 0 AND "calls" && ${modifiedSymbols}::text[])
@@ -226,6 +304,7 @@ export class BlastRadiusService {
         INNER JOIN blast_graph bg
           ON c."calls" @> ARRAY[bg."symbolName"]
         WHERE c."repositoryId" = ${repositoryId}
+          AND (${allowAllLangs} OR c."filePath" ~* ${BASIC_LANG_FILE_REGEX})
           AND bg.hop_depth < 3
           AND NOT (c.id = ANY(bg.path))
       )

@@ -39,12 +39,10 @@ export function TextScramble({
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
-      setDisplay(text);
       return;
     }
 
     if (reduce || !glyphs) {
-      setDisplay(text);
       return;
     }
 

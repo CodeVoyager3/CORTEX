@@ -22,8 +22,20 @@ const {
 } = require('../dist/package/cache/redis');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
 const { loadCortexRc } = require('../dist/app/worker-service/workers/review.worker');
-const { computeBlastRiskScore, isTsOrJsFile, partitionModifiedFiles } = require('../dist/app/worker-service/services/blastRadius.service');
-const { buildBlastMermaid, findModifiedSymbolsFromSnapshots } = require('../dist/app/worker-service/services/review.service');
+const {
+  computeBlastRiskScore,
+  isTsOrJsFile,
+  isBasicLangFile,
+  BASIC_LANG_FILE_REGEX,
+  partitionModifiedFiles,
+  buildBlastFallbackPlan,
+} = require('../dist/app/worker-service/services/blastRadius.service');
+const {
+  buildBlastMermaid,
+  findModifiedSymbolsFromSnapshots,
+  isReusableCachedReview,
+  formatCommentBody,
+} = require('../dist/app/worker-service/services/review.service');
 const { buildDynamicPrompts } = require('../dist/app/api-service/controllers/suggestions.controller');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
 const { ASTParser } = require('../dist/package/ast/parser');
@@ -356,21 +368,67 @@ test('buildChatPrompt separates static system prefix from dynamic user question'
   assert.equal(payload.user, 'Where is auth?');
 });
 
-test('partitionModifiedFiles splits TS/JS files from Python/C++ files', () => {
+test('partitionModifiedFiles splits TS/JS, Python/C++, and ignored non-code files', () => {
   assert.equal(isTsOrJsFile('src/index.ts'), true);
   assert.equal(isTsOrJsFile('client/app/page.tsx'), true);
   assert.equal(isTsOrJsFile('lib/helper.mjs'), true);
   assert.equal(isTsOrJsFile('scripts/job.py'), false);
   assert.equal(isTsOrJsFile('engine/core.cpp'), false);
+  assert.equal(isTsOrJsFile('README.md'), false);
 
-  const { tsJsFiles, nonTsJsFiles } = partitionModifiedFiles([
+  assert.equal(isBasicLangFile('scripts/job.py'), true);
+  assert.equal(isBasicLangFile('engine/core.hpp'), true);
+  assert.equal(isBasicLangFile('README.md'), false);
+  assert.equal(isBasicLangFile('package.json'), false);
+
+  const { tsJsFiles, nonTsJsFiles, ignoredFiles } = partitionModifiedFiles([
     'src/index.ts',
     'scripts/job.py',
     'client/app/page.tsx',
     'engine/core.cpp',
+    'README.md',
+    'package.json',
   ]);
   assert.deepEqual(tsJsFiles, ['src/index.ts', 'client/app/page.tsx']);
   assert.deepEqual(nonTsJsFiles, ['scripts/job.py', 'engine/core.cpp']);
+  assert.deepEqual(ignoredFiles, ['README.md', 'package.json']);
+});
+
+test('buildBlastFallbackPlan prevents non-code files from triggering bare-name fallback', () => {
+  const tsAndDocs = buildBlastFallbackPlan(['src/a.ts', 'README.md'], true);
+  assert.equal(tsAndDocs.shouldRunTsMorph, true);
+  assert.equal(tsAndDocs.shouldRunBasicFallback, false);
+  assert.deepEqual(tsAndDocs.fallbackFiles, []);
+
+  const docsOnly = buildBlastFallbackPlan(['README.md', 'docs/guide.md'], false);
+  assert.equal(docsOnly.shouldRunTsMorph, false);
+  assert.equal(docsOnly.shouldRunBasicFallback, false);
+
+  const mixed = buildBlastFallbackPlan(['src/a.ts', 'scripts/job.py', 'README.md'], true);
+  assert.equal(mixed.shouldRunTsMorph, true);
+  assert.equal(mixed.shouldRunBasicFallback, true);
+  assert.deepEqual(mixed.fallbackFiles, ['scripts/job.py']);
+  assert.equal(mixed.restrictFallbackToBasicLangs, true);
+
+  const basicRe = new RegExp(BASIC_LANG_FILE_REGEX, 'i');
+  assert.equal(basicRe.test('a.py'), true);
+  assert.equal(basicRe.test('b.cpp'), true);
+  assert.equal(basicRe.test('c.hpp'), true);
+  assert.equal(basicRe.test('a.ts'), false);
+  assert.equal(basicRe.test('b.tsx'), false);
+  assert.equal(basicRe.test('README.md'), false);
+});
+
+test('isReusableCachedReview excludes llmSkipped reviews and formatCommentBody notes retry', () => {
+  assert.equal(isReusableCachedReview({ status: 'completed', llmSkipped: false }), true);
+  assert.equal(isReusableCachedReview({ status: 'completed', llmSkipped: true }), false);
+  assert.equal(isReusableCachedReview({ status: 'failed', llmSkipped: false }), false);
+
+  const skippedComment = formatCommentBody([], [], 41, [], ['a.ts'], 10, true);
+  assert.ok(skippedComment.includes('AI summary was skipped'));
+
+  const okComment = formatCommentBody([], [], 41, [], ['a.ts'], 10, false);
+  assert.equal(okComment.includes('AI summary was skipped'), false);
 });
 
 test('parseCortexRc accepts array rules schema and ignores invalid layers object', () => {

@@ -112,22 +112,39 @@ export function PRImpactPanel({
   userFirstName,
   onNavigateRepos,
 }: PRImpactPanelProps) {
+  const activeRepoId = activeRepo?.id;
+  const scopeKey = activeRepoId ?? '__all__';
+
   const [reviews, setReviews] = useState<ReviewListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const [manualLoading, setManualLoading] = useState(false);
+  const loading = manualLoading || loadedScope !== scopeKey;
   const [error, setError] = useState<string | null>(null);
 
-  const [hotspots, setHotspots] = useState<HotspotsResponse | null>(null);
-  const [hotspotsLoading, setHotspotsLoading] = useState(false);
+  const [hotspotsState, setHotspotsState] = useState<{
+    repoId: string;
+    data: HotspotsResponse | null;
+  }>({ repoId: '', data: null });
   const [radarTab, setRadarTab] = useState<RadarTab>('hotspots');
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<ReviewDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailState, setDetailState] = useState<{
+    id: string;
+    data: ReviewDetail | null;
+  }>({ id: '', data: null });
+  const detail = selectedId && detailState.id === selectedId ? detailState.data : null;
+  const detailLoading = Boolean(selectedId) && detailState.id !== selectedId;
   const [showTransitive, setShowTransitive] = useState(false);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [copiedLink, setCopiedLink] = useState(false);
   const prInputRef = useRef<HTMLInputElement>(null);
   const initialPrSyncedRef = useRef(false);
+
+  const selectReview = useCallback((nextId: string | null) => {
+    setSelectedId(nextId);
+    setShowTransitive(false);
+    setSeverityFilter('all');
+  }, []);
 
   const [prNumber, setPrNumber] = useState('');
   const [runningJob, setRunningJob] = useState<{ jobId: string; prNumber: number } | null>(null);
@@ -135,26 +152,34 @@ export function PRImpactPanel({
 
   const [greeting, setGreeting] = useState('Welcome back');
   const [todayLabel, setTodayLabel] = useState('');
+  const [nowMs, setNowMs] = useState(0);
 
   useEffect(() => {
-    const now = new Date();
-    setGreeting(getGreetingForHour(now.getHours()));
-    setTodayLabel(
-      now.toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      }),
-    );
+    queueMicrotask(() => {
+      const now = new Date();
+      setNowMs(now.getTime());
+      setGreeting(getGreetingForHour(now.getHours()));
+      setTodayLabel(
+        now.toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }),
+      );
+    });
   }, []);
 
   const targetRepo = activeRepo ?? repos[0];
+  const targetRepoId = targetRepo?.id ?? '';
+  const hotspots =
+    targetRepoId && hotspotsState.repoId === targetRepoId ? hotspotsState.data : null;
+  const hotspotsLoading = Boolean(targetRepoId) && hotspotsState.repoId !== targetRepoId;
 
   const loadReviews = useCallback(async () => {
-    setLoading(true);
+    setManualLoading(true);
     setError(null);
     try {
-      const data = await listReviews(activeRepo?.id);
+      const data = await listReviews(activeRepoId);
       setReviews(data);
       setSelectedId((prev) => {
         if (!initialPrSyncedRef.current) {
@@ -178,40 +203,66 @@ export function PRImpactPanel({
           : 'Failed to load reviews.',
       );
     } finally {
-      setLoading(false);
+      setLoadedScope(scopeKey);
+      setManualLoading(false);
     }
-  }, [activeRepo?.id]);
+  }, [activeRepoId, scopeKey]);
 
   useEffect(() => {
-    void loadReviews();
-  }, [loadReviews]);
-
-  useEffect(() => {
-    if (!targetRepo?.id) {
-      setHotspots(null);
-      return;
-    }
     let mounted = true;
-    setHotspotsLoading(true);
-    getHotspots(targetRepo.id)
-      .then((res) => {
-        if (mounted) setHotspots(res);
+    listReviews(activeRepoId)
+      .then((data) => {
+        if (!mounted) return;
+        setError(null);
+        setReviews(data);
+        setSelectedId((prev) => {
+          if (!initialPrSyncedRef.current) {
+            initialPrSyncedRef.current = true;
+            const requestedPr =
+              typeof window !== 'undefined'
+                ? new URLSearchParams(window.location.search).get('pr')
+                : null;
+            if (requestedPr && data.some((r) => r.id === requestedPr)) {
+              return requestedPr;
+            }
+          }
+          return prev && data.some((r) => r.id === prev) ? prev : null;
+        });
       })
-      .catch(() => {
-        if (mounted) setHotspots(null);
+      .catch((err) => {
+        if (!mounted) return;
+        setError(
+          err instanceof TypeError
+            ? 'Could not reach the server. Please try again.'
+            : err instanceof Error
+            ? err.message
+            : 'Failed to load reviews.',
+        );
       })
       .finally(() => {
-        if (mounted) setHotspotsLoading(false);
+        if (mounted) setLoadedScope(scopeKey);
       });
     return () => {
       mounted = false;
     };
-  }, [targetRepo?.id]);
+  }, [activeRepoId, scopeKey]);
 
   useEffect(() => {
-    setShowTransitive(false);
-    setSeverityFilter('all');
+    if (!targetRepoId) return;
+    let mounted = true;
+    getHotspots(targetRepoId)
+      .then((res) => {
+        if (mounted) setHotspotsState({ repoId: targetRepoId, data: res });
+      })
+      .catch(() => {
+        if (mounted) setHotspotsState({ repoId: targetRepoId, data: null });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [targetRepoId]);
 
+  useEffect(() => {
     if (typeof window !== 'undefined' && initialPrSyncedRef.current) {
       const url = new URL(window.location.href);
       if (selectedId) {
@@ -225,21 +276,15 @@ export function PRImpactPanel({
       }
     }
 
-    if (!selectedId) {
-      setDetail(null);
-      return;
-    }
+    if (!selectedId) return;
     let mounted = true;
-    setDetailLoading(true);
-    getReview(selectedId)
+    const requestedId = selectedId;
+    getReview(requestedId)
       .then((res) => {
-        if (mounted) setDetail(res);
+        if (mounted) setDetailState({ id: requestedId, data: res });
       })
       .catch(() => {
-        if (mounted) setDetail(null);
-      })
-      .finally(() => {
-        if (mounted) setDetailLoading(false);
+        if (mounted) setDetailState({ id: requestedId, data: null });
       });
     return () => {
       mounted = false;
@@ -303,9 +348,11 @@ export function PRImpactPanel({
           prInputRef.current.focus();
         }
       } else if (e.key === 'Escape') {
-        setSelectedId(null);
+        selectReview(null);
       } else if (e.key === 'j' && reviews.length > 0) {
         e.preventDefault();
+        setShowTransitive(false);
+        setSeverityFilter('all');
         setSelectedId((prev) => {
           if (!prev) return reviews[0]!.id;
           const idx = reviews.findIndex((r) => r.id === prev);
@@ -313,6 +360,8 @@ export function PRImpactPanel({
         });
       } else if (e.key === 'k' && reviews.length > 0) {
         e.preventDefault();
+        setShowTransitive(false);
+        setSeverityFilter('all');
         setSelectedId((prev) => {
           if (!prev) return reviews[reviews.length - 1]!.id;
           const idx = reviews.findIndex((r) => r.id === prev);
@@ -323,7 +372,7 @@ export function PRImpactPanel({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [reviews]);
+  }, [reviews, selectReview]);
 
   const handleCopyLink = async () => {
     try {
@@ -336,8 +385,9 @@ export function PRImpactPanel({
   };
 
   const { attentionReviews, weeklyReviews, avgRisk, riskyCount } = useMemo(() => {
-    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const weekly = reviews.filter((r) => new Date(r.createdAt).getTime() >= weekAgo);
+    const weekAgo = nowMs > 0 ? nowMs - 7 * 24 * 60 * 60 * 1000 : 0;
+    const weekly =
+      nowMs > 0 ? reviews.filter((r) => new Date(r.createdAt).getTime() >= weekAgo) : [];
     const attention = reviews.filter(
       (r) =>
         r.status === 'failed' ||
@@ -356,7 +406,7 @@ export function PRImpactPanel({
       avgRisk: avg,
       riskyCount: risky,
     };
-  }, [reviews]);
+  }, [reviews, nowMs]);
 
   const blastItems: ReviewBlastItem[] = Array.isArray(detail?.blastRadius)
     ? detail.blastRadius
@@ -425,7 +475,7 @@ export function PRImpactPanel({
         <div className="px-4 py-3 flex items-center justify-between border-b border-white/[0.06]">
           <button
             type="button"
-            onClick={() => setSelectedId(null)}
+            onClick={() => selectReview(null)}
             className="focus-ring rounded px-1 -ml-1 text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
           >
             {selectedId ? '← Overview' : 'PR list'}
@@ -471,14 +521,18 @@ export function PRImpactPanel({
                   : rev.status === 'pending'
                   ? 'running'
                   : issueCount === 0
-                  ? 'clean'
+                  ? rev.llmSkipped
+                    ? 'AI skipped'
+                    : 'clean'
+                  : rev.llmSkipped
+                  ? `${issueCount} issue${issueCount === 1 ? '' : 's'} · no AI`
                   : `${issueCount} issue${issueCount === 1 ? '' : 's'}`;
 
               return (
                 <button
                   key={rev.id}
                   type="button"
-                  onClick={() => setSelectedId(rev.id)}
+                  onClick={() => selectReview(rev.id)}
                   className={`focus-ring w-full min-h-[44px] flex items-center justify-between gap-2 px-4 py-3 text-left text-sm transition-colors cursor-pointer ${
                     selected
                       ? 'bg-white/[0.08] text-white font-medium'
@@ -610,7 +664,7 @@ export function PRImpactPanel({
                       </p>
                       <button
                         type="button"
-                        onClick={() => setSelectedId(attentionReviews[0]!.id)}
+                        onClick={() => selectReview(attentionReviews[0]!.id)}
                         className="inline-flex items-center gap-1 text-xs font-medium text-[#ffc53d] hover:underline cursor-pointer"
                       >
                         Open PR #{attentionReviews[0]!.prNumber}
@@ -885,7 +939,7 @@ export function PRImpactPanel({
                             <button
                               key={rev.id}
                               type="button"
-                              onClick={() => setSelectedId(rev.id)}
+                              onClick={() => selectReview(rev.id)}
                               className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] px-2 -mx-2 rounded-lg transition-colors cursor-pointer"
                             >
                               <div className="min-w-0">
@@ -930,7 +984,7 @@ export function PRImpactPanel({
               <header className="resend-card-obsidian rounded-2xl p-6 space-y-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedId(null)}
+                  onClick={() => selectReview(null)}
                   className="md:hidden inline-flex items-center gap-1.5 min-h-[44px] px-2 -ml-2 -mt-2 text-xs font-mono text-[#a1a4a5] hover:text-white rounded-lg focus-ring cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -940,7 +994,7 @@ export function PRImpactPanel({
                   <h1 className="text-2xl font-editorial font-normal text-[#f0f0f0] tracking-tight">
                     Pull Request #{detail.prNumber}
                   </h1>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void handleCopyLink()}
@@ -959,6 +1013,11 @@ export function PRImpactPanel({
                         </>
                       )}
                     </button>
+                    {detail.llmSkipped && (
+                      <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        AI skipped
+                      </span>
+                    )}
                     {risk ? (
                       <span className={`rounded-full border px-3 py-1 text-xs font-mono font-medium ${risk.badge}`}>
                         Risk {detail.riskScore} · {risk.label}
@@ -971,6 +1030,11 @@ export function PRImpactPanel({
                   </div>
                 </div>
                 <p className="text-sm text-[#a1a4a5]">{verdictLine}</p>
+                {detail.llmSkipped && (
+                  <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                    AI summary was skipped due to an LLM error; deterministic AST &amp; rule findings are shown below. Re-run this PR to retry AI analysis.
+                  </p>
+                )}
               </header>
 
               {/* 2. Changed & Affected Call Sites Table (Progressive Disclosure) */}

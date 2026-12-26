@@ -18,7 +18,7 @@ const tabs: Array<{
 ]
 
 const edgeMetrics = [
-    { label: 'Verified edges', value: '237', accent: 'text-[#46fea5]' },
+    { label: 'Verified edges (example)', value: '237', accent: 'text-[#46fea5]' },
     { label: 'Bare-name fallbacks', value: '0', accent: 'text-[#f0f0f0]' },
     { label: 'tsconfig projects', value: '2', accent: 'text-[#70b8ff]' },
 ]
@@ -147,7 +147,7 @@ export default function ResendControlBand() {
                         </div>
                         <div className="flex items-center gap-2.5">
                             <span className="rounded-lg border border-white/[0.09] bg-black px-2.5 py-1 font-mono text-[11px] text-[#d4d8dd]">
-                                acme/web-platform
+                                example/web-platform (example)
                             </span>
                             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#46fea5]/25 bg-[#46fea5]/10 px-2.5 py-1 font-mono text-[10px] text-[#46fea5]">
                                 <span className="size-1.5 rounded-full bg-[#46fea5]" />

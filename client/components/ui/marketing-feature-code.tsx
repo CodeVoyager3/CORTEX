@@ -435,7 +435,7 @@ function NetworkPolicySection({
               </NetworkPolicyCodeLine>
               <NetworkPolicyCodeLine>
                 {"\t"}
-                policy: <NetworkPolicyString>'allow-all'</NetworkPolicyString>,
+                policy: <NetworkPolicyString>{"'allow-all'"}</NetworkPolicyString>,
               </NetworkPolicyCodeLine>
               <NetworkPolicyCodeLine>
                 {"\t"}
@@ -452,8 +452,8 @@ function NetworkPolicySection({
                 <NetworkPolicyKeyword>await</NetworkPolicyKeyword> sandbox.
                 <NetworkPolicyMethod>runCommand</NetworkPolicyMethod>
                 {"({ cmd: "}
-                <NetworkPolicyString>'npm'</NetworkPolicyString>, args: [
-                <NetworkPolicyString>'install'</NetworkPolicyString>] {"});"}
+                <NetworkPolicyString>{"'npm'"}</NetworkPolicyString>, args: [
+                <NetworkPolicyString>{"'install'"}</NetworkPolicyString>] {"});"}
               </NetworkPolicyCodeLine>
               <NetworkPolicyCodeLine />
               <NetworkPolicyCodeLine>
@@ -469,15 +469,15 @@ function NetworkPolicySection({
               <NetworkPolicyCodeLine>
                 {"\t"}
                 policy:{" "}
-                <NetworkPolicyString>'user-defined'</NetworkPolicyString>,
+                <NetworkPolicyString>{"'user-defined'"}</NetworkPolicyString>,
               </NetworkPolicyCodeLine>
               <NetworkPolicyCodeLine>
                 {"\t"}
                 allowedDomains: [
                 <NetworkPolicyString>
-                  'api.openai.com'
+                  {"'api.openai.com'"}
                 </NetworkPolicyString>,{" "}
-                <NetworkPolicyString>'*.vercel.app'</NetworkPolicyString>],
+                <NetworkPolicyString>{"'*.vercel.app'"}</NetworkPolicyString>],
               </NetworkPolicyCodeLine>
               <NetworkPolicyCodeLine>
                 {"\t"}
@@ -492,13 +492,13 @@ function NetworkPolicySection({
               <NetworkPolicyCodeLine>
                 {"\t\t"}
                 domain:{" "}
-                <NetworkPolicyString>'api.openai.com'</NetworkPolicyString>,
+                <NetworkPolicyString>{"'api.openai.com'"}</NetworkPolicyString>,
               </NetworkPolicyCodeLine>
               <NetworkPolicyCodeLine>
                 {"\t\t"}
                 headers: {"{"} Authorization:{" "}
                 <NetworkPolicyString>
-                  'Bearer $OPENAI_API_KEY'
+                  {"'Bearer $OPENAI_API_KEY'"}
                 </NetworkPolicyString>{" "}
                 {"}"},
               </NetworkPolicyCodeLine>

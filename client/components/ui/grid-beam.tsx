@@ -595,17 +595,19 @@ export function useGridBeam({
     strength,
     breathe,
   })
-  configRef.current = {
-    rows,
-    cols,
-    palette,
-    active,
-    fadingOut,
-    fadeStart,
-    duration,
-    strength,
-    breathe,
-  }
+  useEffect(() => {
+    configRef.current = {
+      rows,
+      cols,
+      palette,
+      active,
+      fadingOut,
+      fadeStart,
+      duration,
+      strength,
+      breathe,
+    }
+  }, [rows, cols, palette, active, fadingOut, fadeStart, duration, strength, breathe])
 
   useBeamCanvas(canvasRef, configRef)
 

@@ -156,10 +156,12 @@ export function CollapsibleTrigger({
 }: CollapsibleTriggerProps) {
   const context = useCollapsibleContext("CollapsibleTrigger");
   const child = render as ReactElement<HTMLMotionProps<"button">> | undefined;
-  const childRef = child?.props.ref;
-  const mergedRef = useMemo(
-    () => mergeRefs(context.triggerRef, ref, childRef),
-    [context.triggerRef, ref, childRef],
+  const setTriggerRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      const childRef = child?.props.ref;
+      mergeRefs(context.triggerRef, ref, childRef)(node);
+    },
+    [context.triggerRef, ref, child],
   );
   const unavailable = context.disabled || disabled || child?.props.disabled;
   const handleClick: NonNullable<HTMLMotionProps<"button">["onClick"]> = (event) => {
@@ -177,7 +179,7 @@ export function CollapsibleTrigger({
     "data-state": context.open ? "open" : "closed",
     "data-disabled": unavailable || undefined,
     onClick: handleClick,
-    ref: mergedRef,
+    ref: setTriggerRef,
   };
 
   if (child) {
@@ -187,6 +189,8 @@ export function CollapsibleTrigger({
     const forwarded = typeof child.type === "string"
       ? Object.fromEntries(Object.entries(props).filter(([key]) => !isValidMotionProp(key)))
       : props;
+    // React Compiler flags passing a ref-merging callback into cloneElement for render-prop composition.
+    // eslint-disable-next-line react-hooks/refs
     return cloneElement(child, {
       ...forwarded,
       ...triggerProps,
@@ -282,7 +286,7 @@ export function CollapsibleContent({
   );
 }
 
-export interface CollapsibleIndicatorProps extends HTMLMotionProps<"span"> {}
+export type CollapsibleIndicatorProps = HTMLMotionProps<"span">;
 
 export function CollapsibleIndicator({ className, children, ...props }: CollapsibleIndicatorProps) {
   const { open, reduce } = useCollapsibleContext("CollapsibleIndicator");

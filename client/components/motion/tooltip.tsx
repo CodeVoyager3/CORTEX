@@ -539,6 +539,8 @@ export function TooltipTrigger({ asChild = false, children, ref, ...props }: Too
 
   if (asChild) {
     if (!child) return children;
+    // React Compiler flags passing a ref-merging callback into cloneElement for asChild composition.
+    // eslint-disable-next-line react-hooks/refs
     return cloneElement(child as ReactElement<Record<string, unknown>>, { ref: setRef, ...aria });
   }
 

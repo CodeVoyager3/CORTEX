@@ -92,14 +92,6 @@ export function DependencyPanel({
     };
   }, [activeRepoId]);
 
-  useEffect(() => {
-    if (initialSymbol) {
-      void handleSearch(initialSymbol);
-      onClearInitialSymbol?.();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialSymbol]);
-
   const handleSearch = async (entity?: string) => {
     const target = entity ?? query.trim();
     if (!target || isLoading) return;
@@ -141,6 +133,16 @@ export function DependencyPanel({
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (initialSymbol) {
+      queueMicrotask(() => {
+        void handleSearch(initialSymbol);
+        onClearInitialSymbol?.();
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSymbol]);
 
   const toggleDep = (dep: string) =>
     setExpandedDeps((prev) => {

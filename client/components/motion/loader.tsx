@@ -337,7 +337,6 @@ function Scramble({ size, speed, reduce, target }: PartProps & { target: string 
   const [text, setText] = useState(target);
   useEffect(() => {
     if (reduce) {
-      setText(target);
       return;
     }
     let tick = 0;
@@ -367,7 +366,7 @@ function Scramble({ size, speed, reduce, target }: PartProps & { target: string 
       className="font-mono font-medium tracking-[0.2em] tabular-nums"
       style={{ fontSize: size * 0.42 }}
     >
-      {text}
+      {reduce ? target : text}
     </span>
   );
 }
