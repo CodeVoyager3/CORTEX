@@ -48,31 +48,34 @@ const severityOrder: Record<string, number> = {
 };
 
 const severityPill: Record<string, string> = {
-  critical: 'bg-[#ff2047]/15 text-[#ff2047] border-[#ff2047]/30',
-  high: 'bg-[#ff2047]/15 text-[#ff2047] border-[#ff2047]/30',
-  medium: 'bg-[#ffc53d]/15 text-[#ffc53d] border-[#ffc53d]/30',
-  low: 'bg-white/[0.06] text-[#a1a4a5] border-white/[0.12]',
+  critical: 'bg-[#FDECE8] text-[#B82914] border-[#B82914]/30',
+  high: 'bg-[#FDECE8] text-[#B82914] border-[#B82914]/30',
+  medium: 'bg-[#FEF3DC] text-[#9A4A06] border-[#B45309]/35',
+  low: 'bg-[#E6E2D8] text-[#5B5A56] border-[#232323]/18',
 };
 
-function riskLabel(score: number): { label: string; cls: string; badge: string } {
+function riskLabel(score: number): { label: string; cls: string; badge: string; darkBadge: string } {
   if (score >= 65) {
     return {
       label: 'High',
-      cls: 'text-[#ff2047]',
-      badge: 'bg-[#ff2047]/15 text-[#ff2047] border-[#ff2047]/30',
+      cls: 'text-[#B82914]',
+      badge: 'bg-[#FDECE8] text-[#B82914] border-[#B82914]/30',
+      darkBadge: 'bg-[#D94826]/20 text-[#FF8A70] border-[#FF6B4A]/40',
     };
   }
   if (score >= 30) {
     return {
       label: 'Moderate',
-      cls: 'text-[#ffc53d]',
-      badge: 'bg-[#ffc53d]/15 text-[#ffc53d] border-[#ffc53d]/30',
+      cls: 'text-[#9A4A06]',
+      badge: 'bg-[#FEF3DC] text-[#9A4A06] border-[#B45309]/35',
+      darkBadge: 'bg-[#FF9100]/15 text-[#FFB84D] border-[#FF9100]/40',
     };
   }
   return {
     label: 'Low',
-    cls: 'text-[#46fea5]',
-    badge: 'bg-[#46fea5]/12 text-[#46fea5] border-[#46fea5]/25',
+    cls: 'text-[#1F6340]',
+    badge: 'bg-[#E6F5EC] text-[#1F6340] border-[#1F6340]/30',
+    darkBadge: 'bg-[#4ADE80]/15 text-[#4ADE80] border-[#4ADE80]/35',
   };
 }
 
@@ -480,47 +483,47 @@ export function PRImpactPanel({
   const deadList = hotspots?.deadSymbols ?? [];
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-black text-[#f0f0f0]">
-      {/* Left: PR list sidebar (hidden on mobile when a PR detail view is open) */}
+    <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-[#F1EEE7] text-[#232323]">
+      {/* Left: Dark architectural PR list rail (hidden on mobile when a PR detail view is open) */}
       <aside
         className={`${
           selectedId ? 'hidden md:flex' : 'flex'
-        } w-full md:w-64 lg:w-72 border-b md:border-b-0 md:border-r border-white/[0.08] bg-[#030405] flex-col shrink-0`}
+        } w-full md:w-64 lg:w-72 border-b md:border-b-0 md:border-r border-black/20 bg-[#191919] text-[#DEDEDE] flex-col shrink-0`}
       >
-        <div className="px-4 py-3 flex items-center justify-between border-b border-white/[0.06]">
+        <div className="px-4 py-3 flex items-center justify-between border-b border-white/[0.08]">
           <button
             type="button"
             onClick={() => selectReview(null)}
-            className="focus-ring rounded px-1 -ml-1 text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+            className="ca-focus rounded-[3px] px-1 -ml-1 text-[11px] font-mono uppercase tracking-[0.06em] text-[#B5B3AC] hover:text-white transition-colors cursor-pointer"
           >
             {selectedId ? '← Overview' : 'PR list'}
           </button>
-          <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-mono text-[#a1a4a5]">
+          <span className="rounded-[3px] border border-white/[0.12] bg-[#232323] px-1.5 py-0.5 text-[10px] font-mono text-[#DEDEDE] tabular-nums">
             {reviews.length}
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto scrollbar-hide divide-y divide-white/[0.05]">
+        <div className="flex-1 overflow-y-auto scrollbar-hide divide-y divide-white/[0.06]">
           {loading ? (
-            <div className="p-4 flex items-center gap-2 text-xs text-[#a1a4a5]">
+            <div className="p-4 flex items-center gap-2 text-xs font-mono text-[#9E9C95]">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Loading…
             </div>
           ) : error ? (
-            <p role="alert" className="p-4 text-xs text-[#ff2047]">
+            <p role="alert" className="p-4 text-xs font-mono text-[#FF8A70]">
               {error}
             </p>
           ) : reviews.length === 0 ? (
-            <div className="p-5 space-y-3 text-xs text-[#a1a4a5]">
-              <div className="flex size-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0a0b0e]">
-                <GitPullRequest className="w-4 h-4 text-[#a1a4a5]" />
+            <div className="p-5 space-y-3 text-xs text-[#9E9C95]">
+              <div className="flex size-9 items-center justify-center rounded-[4px] border border-white/[0.1] bg-[#232323]">
+                <GitPullRequest className="w-4 h-4 text-[#DEDEDE]" />
               </div>
               <p className="leading-relaxed">No PR reviews yet. Trigger one below or open a pull request on GitHub.</p>
               {repos.length === 0 && (
                 <button
                   type="button"
                   onClick={onNavigateRepos}
-                  className="text-[#f0f0f0] font-medium hover:underline cursor-pointer"
+                  className="font-mono text-[11px] uppercase tracking-[0.05em] text-[#F1EEE7] hover:text-[#FF9100] transition-colors cursor-pointer"
                 >
                   Add a repository →
                 </button>
@@ -548,24 +551,24 @@ export function PRImpactPanel({
                   key={rev.id}
                   type="button"
                   onClick={() => selectReview(rev.id)}
-                  className={`focus-ring w-full min-h-[44px] flex items-center justify-between gap-2 px-4 py-3 text-left text-sm transition-colors cursor-pointer ${
+                  className={`ca-focus w-full min-h-[44px] flex items-center justify-between gap-2 px-4 py-3 text-left text-sm transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-white/[0.08] text-white font-medium'
-                      : 'text-[#a1a4a5] hover:bg-white/[0.03] hover:text-[#f0f0f0]'
+                      ? 'bg-[#2A2A2A] text-white font-medium shadow-[inset_2px_0_0_0_#FF9100]'
+                      : 'text-[#B5B3AC] hover:bg-white/[0.04] hover:text-[#F1EEE7]'
                   }`}
                 >
-                  <span className="flex items-center gap-2 font-mono text-xs">
+                  <span className="flex items-center gap-2 font-mono text-xs tabular-nums">
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                         selected
-                          ? 'bg-white'
+                          ? 'bg-[#FF9100]'
                           : rev.status === 'failed'
-                          ? 'bg-[#ff2047]'
+                          ? 'bg-[#FF6B4A]'
                           : typeof rev.riskScore === 'number' && rev.riskScore >= 65
-                          ? 'bg-[#ff2047]'
+                          ? 'bg-[#FF6B4A]'
                           : typeof rev.riskScore === 'number' && rev.riskScore >= 30
-                          ? 'bg-[#ffc53d]'
-                          : 'bg-[#46fea5]/70'
+                          ? 'bg-[#FFB84D]'
+                          : 'bg-[#4ADE80]/80'
                       }`}
                     />
                     #{rev.prNumber}
@@ -573,12 +576,12 @@ export function PRImpactPanel({
                   <span
                     className={`text-[11px] font-mono ${
                       rev.status === 'failed'
-                        ? 'text-[#ff2047]'
+                        ? 'text-[#FF8A70]'
                         : rev.llmSkipped
-                        ? 'text-[#ffc53d]'
+                        ? 'text-[#FFB84D]'
                         : issueCount === 0 && rev.status === 'completed'
-                        ? 'text-[#46fea5]'
-                        : 'text-[#a1a4a5]'
+                        ? 'text-[#4ADE80]'
+                        : 'text-[#9E9C95]'
                     }`}
                   >
                     {summary}
@@ -591,7 +594,7 @@ export function PRImpactPanel({
 
         {/* Bottom inline review trigger */}
         {targetRepo && (
-          <div className="p-3 border-t border-white/[0.08] space-y-1.5 shrink-0 bg-black/60">
+          <div className="p-3 border-t border-white/[0.1] space-y-1.5 shrink-0 bg-[#141414]">
             <form onSubmit={handleRunReview} className="flex items-center gap-2">
               <input
                 ref={prInputRef}
@@ -601,12 +604,12 @@ export function PRImpactPanel({
                 onChange={(e) => setPrNumber(e.target.value)}
                 placeholder="PR #"
                 aria-label="Pull request number"
-                className="focus-ring flex-1 min-w-0 h-9 sm:h-8 px-2.5 text-xs font-mono rounded-lg bg-[#0a0b0e] border border-white/[0.12] text-[#f0f0f0] placeholder:text-[#a1a4a5]"
+                className="ca-focus flex-1 min-w-0 h-9 sm:h-8 px-2.5 text-xs font-mono rounded-[4px] bg-[#232323] border border-white/[0.14] text-[#F1EEE7] placeholder:text-[#8E8C84]"
               />
               <button
                 type="submit"
                 disabled={!prNumber || Boolean(runningJob)}
-                className="resend-btn-primary focus-ring h-9 sm:h-8 px-3 rounded-lg disabled:opacity-45 text-xs font-medium shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+                className="ca-focus h-9 sm:h-8 px-3 rounded-[4px] bg-[#F1EEE7] text-[#191919] hover:bg-white disabled:opacity-45 font-mono text-[11px] uppercase tracking-[0.05em] font-medium shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 {runningJob && <Loader2 className="w-3 h-3 animate-spin" />}
                 Review
@@ -616,13 +619,13 @@ export function PRImpactPanel({
               <p
                 role="status"
                 aria-live="polite"
-                className="text-[11px] font-mono text-[#a1a4a5]"
+                className="text-[11px] font-mono text-[#FFB84D]"
               >
                 Reviewing PR #{runningJob.prNumber}…
               </p>
             )}
             {runError && (
-              <p role="alert" className="text-[11px] text-[#ff2047] truncate" title={runError}>
+              <p role="alert" className="text-[11px] text-[#FF8A70] truncate" title={runError}>
                 {runError}
               </p>
             )}
@@ -630,59 +633,53 @@ export function PRImpactPanel({
         )}
 
         {/* Keyboard navigation hint (desktop) */}
-        <div className="hidden md:flex items-center justify-between px-3 py-1.5 border-t border-white/[0.06] text-[10px] font-mono text-[#a1a4a5]">
+        <div className="hidden md:flex items-center justify-between px-3 py-1.5 border-t border-white/[0.08] text-[10px] font-mono uppercase tracking-[0.04em] text-[#8E8C84]">
           <span>j/k nav</span>
           <span>/ PR #</span>
           <span>esc home</span>
         </div>
       </aside>
 
-      {/* Right: Rich Obsidian Bento Home View OR Verdict → Affected → Findings */}
-      <section className="relative flex-1 overflow-y-auto scrollbar-hide bg-black">
-        {/* Subtle Resend overhead spotlight inside dashboard canvas */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-[340px] resend-spotlight"
-        />
-
+      {/* Right: Warm Archival Paper Workspace OR Dark Verdict + Paper Tables */}
+      <section className="relative flex-1 overflow-y-auto scrollbar-hide bg-[#F1EEE7] text-[#232323]">
         <div className="relative z-10 p-5 sm:p-8 lg:p-10">
           {!selectedId ? (
-            <div className="max-w-6xl mx-auto space-y-7 animate-fade-in">
-              {/* Editorial Header Row */}
-              <header className="space-y-2 pb-1">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+            <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+              {/* Header Row */}
+              <header className="space-y-1.5 pb-5 border-b border-[#232323]/[0.14]">
+                <p className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#5B5A56]">
                   {todayLabel}
                   {targetRepo ? ` · ${targetRepo.owner}/${targetRepo.name}` : ''}
                 </p>
-                <h1 className="font-editorial text-4xl sm:text-5xl font-normal tracking-[-0.02em] leading-[1.02] bg-gradient-to-b from-white via-[#f0f2f5] to-[#9fa3a8] bg-clip-text text-transparent">
+                <h1 className="font-sans text-3xl sm:text-4xl lg:text-[42px] font-medium tracking-[-0.03em] leading-[1.05] text-[#232323]">
                   {greeting}
                   {userFirstName ? `, ${userFirstName}` : ''}
                 </h1>
-                <p className="text-sm text-[#a1a4a5] max-w-xl">{summaryLine}</p>
+                <p className="text-sm text-[#5B5A56] max-w-xl">{summaryLine}</p>
               </header>
 
               {/* 3-Column KPI Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="resend-card-obsidian rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:border-white/[0.24]">
+                <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[#232323]/30">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#5B5A56]">
                       Needs attention
                     </span>
                     {attentionReviews.length > 0 ? (
-                      <AlertTriangle className="w-4 h-4 text-[#ffc53d]" />
+                      <AlertTriangle className="w-4 h-4 text-[#B45309]" />
                     ) : (
-                      <ShieldCheck className="w-4 h-4 text-[#46fea5]" />
+                      <ShieldCheck className="w-4 h-4 text-[#1F6340]" />
                     )}
                   </div>
                   {attentionReviews.length > 0 ? (
                     <div className="space-y-1.5">
-                      <p className="text-3xl font-normal tracking-tight font-mono text-[#f0f0f0]">
+                      <p className="text-4xl font-medium tracking-[-0.04em] font-sans tabular-nums text-[#232323]">
                         {attentionReviews.length}
                       </p>
                       <button
                         type="button"
                         onClick={() => selectReview(attentionReviews[0]!.id)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#ffc53d] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.05em] font-medium text-[#9A4A06] hover:underline cursor-pointer"
                       >
                         Open PR #{attentionReviews[0]!.prNumber}
                         <ArrowRight className="w-3 h-3" />
@@ -690,27 +687,27 @@ export function PRImpactPanel({
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <p className="text-3xl font-normal tracking-tight font-mono text-[#f0f0f0]">0</p>
-                      <p className="text-xs text-[#46fea5]/90">Nothing flagged</p>
+                      <p className="text-4xl font-medium tracking-[-0.04em] font-sans tabular-nums text-[#232323]">0</p>
+                      <p className="text-xs font-mono text-[#1F6340]">Nothing flagged</p>
                     </div>
                   )}
                 </div>
 
-                <div className="resend-card-obsidian rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:border-white/[0.24]">
+                <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[#232323]/30">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#5B5A56]">
                       Reviews (7d)
                     </span>
-                    <GitPullRequest className="w-4 h-4 text-[#a1a4a5]" />
+                    <GitPullRequest className="w-4 h-4 text-[#5B5A56]" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-3xl font-normal tracking-tight font-mono text-[#f0f0f0]">
+                    <p className="text-4xl font-medium tracking-[-0.04em] font-sans tabular-nums text-[#232323]">
                       {weeklyReviews.length}{' '}
-                      <span className="text-xs font-normal text-[#a1a4a5]">
+                      <span className="text-xs font-mono font-normal text-[#5B5A56]">
                         PR{weeklyReviews.length === 1 ? '' : 's'}
                       </span>
                     </p>
-                    <p className="text-xs font-mono text-[#a1a4a5]">
+                    <p className="text-xs font-mono text-[#5B5A56]">
                       {weeklyReviews.length > 0
                         ? `${riskyCount} risky · avg risk ${avgRisk}`
                         : 'No reviews in past 7d'}
@@ -718,30 +715,30 @@ export function PRImpactPanel({
                   </div>
                 </div>
 
-                <div className="resend-card-obsidian rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:border-white/[0.24]">
+                <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[#232323]/30">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#5B5A56]">
                       Indexed codebase
                     </span>
-                    <FolderGit2 className="w-4 h-4 text-[#70b8ff]" />
+                    <FolderGit2 className="w-4 h-4 text-[#1D4E89]" />
                   </div>
                   {targetRepo ? (
                     <div className="space-y-1">
-                      <p className="text-3xl font-normal tracking-tight font-mono text-[#f0f0f0]">
+                      <p className="text-4xl font-medium tracking-[-0.04em] font-sans tabular-nums text-[#232323]">
                         {targetRepo.fileCount}{' '}
-                        <span className="text-xs font-normal text-[#a1a4a5]">files</span>
+                        <span className="text-xs font-mono font-normal text-[#5B5A56]">files</span>
                       </p>
-                      <p className="text-xs font-mono text-[#a1a4a5]">
+                      <p className="text-xs font-mono text-[#5B5A56]">
                         {targetRepo.chunkCount} indexed symbols
                       </p>
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      <p className="text-sm font-medium text-[#f0f0f0]">No repo connected</p>
+                      <p className="text-sm font-medium text-[#232323]">No repo connected</p>
                       <button
                         type="button"
                         onClick={onNavigateRepos}
-                        className="text-xs font-medium text-[#70b8ff] hover:underline cursor-pointer"
+                        className="font-mono text-[11px] uppercase tracking-[0.05em] font-medium text-[#1D4E89] hover:underline cursor-pointer"
                       >
                         Add repository →
                       </button>
@@ -756,12 +753,12 @@ export function PRImpactPanel({
                 <div
                   className={`${
                     reviews.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
-                  } resend-card-obsidian rounded-2xl p-5 sm:p-6 flex flex-col`}
+                  } bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-5 sm:p-6 flex flex-col`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#232323]/[0.12]">
                     <div>
-                      <h2 className="text-sm font-medium text-[#f0f0f0]">Architecture Radar</h2>
-                      <p className="text-xs text-[#a1a4a5] mt-0.5">
+                      <h2 className="text-sm font-medium text-[#232323]">Architecture Radar</h2>
+                      <p className="text-xs text-[#5B5A56] mt-0.5">
                         Live static signals from your indexed PostgreSQL graph
                       </p>
                     </div>
@@ -770,7 +767,7 @@ export function PRImpactPanel({
                       <div
                         role="tablist"
                         aria-label="Architecture radar categories"
-                        className="flex items-center gap-1 rounded-lg border border-white/[0.09] bg-black p-1"
+                        className="flex items-center gap-1 rounded-[4px] border border-[#232323]/[0.14] bg-[#E6E2D8] p-1"
                       >
                         {[
                           { id: 'hotspots' as RadarTab, label: 'Hotspots', count: unprotectedList.length, icon: Flame },
@@ -786,15 +783,15 @@ export function PRImpactPanel({
                               aria-selected={active}
                               type="button"
                               onClick={() => setRadarTab(tab.id)}
-                              className={`focus-ring inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                              className={`ca-focus inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
                                 active
-                                  ? 'bg-white/[0.12] text-white'
-                                  : 'text-[#a1a4a5] hover:text-[#f0f0f0]'
+                                  ? 'bg-[#191919] text-[#F1EEE7]'
+                                  : 'text-[#5B5A56] hover:text-[#232323]'
                               }`}
                             >
                               <Icon className="w-3 h-3" />
                               <span>{tab.label}</span>
-                              <span className="font-mono text-[10px]">{tab.count}</span>
+                              <span className="text-[10px] tabular-nums">{tab.count}</span>
                             </button>
                           );
                         })}
@@ -804,7 +801,7 @@ export function PRImpactPanel({
                         <button
                           type="button"
                           onClick={onNavigateRepos}
-                          className="text-xs font-medium text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+                          className="font-mono text-[11px] uppercase tracking-[0.05em] text-[#5B5A56] hover:text-[#232323] transition-colors cursor-pointer"
                         >
                           Manage repositories →
                         </button>
@@ -815,13 +812,13 @@ export function PRImpactPanel({
                   <div className="flex-1 pt-4">
                     {!targetRepo ? (
                       <div className="py-12 text-center space-y-3">
-                        <p className="text-sm text-[#a1a4a5]">
+                        <p className="text-sm text-[#5B5A56]">
                           Connect a repository to inspect unprotected hotspots and high-coupling functions.
                         </p>
                         <button
                           type="button"
                           onClick={onNavigateRepos}
-                          className="resend-btn-primary h-8 px-4 rounded-lg text-xs font-medium cursor-pointer"
+                          className="ca-focus h-9 px-4 rounded-[4px] bg-[#191919] text-[#F1EEE7] hover:bg-[#2B2B2B] font-mono text-[11px] uppercase tracking-[0.05em] cursor-pointer"
                         >
                           Connect repository
                         </button>
@@ -831,39 +828,39 @@ export function PRImpactPanel({
                         {[0, 1, 2, 3].map((i) => (
                           <div
                             key={i}
-                            className="h-12 rounded-xl border border-white/[0.06] bg-white/[0.02] animate-pulse"
+                            className="h-12 rounded-[4px] border border-[#232323]/[0.08] bg-[#ECE8DF] animate-pulse"
                           />
                         ))}
                       </div>
                     ) : radarTab === 'hotspots' ? (
                       unprotectedList.length === 0 ? (
                         <div className="py-12 text-center space-y-1.5">
-                          <ShieldCheck className="w-5 h-5 text-[#46fea5] mx-auto" />
-                          <p className="text-sm text-[#f0f0f0]">No unprotected hotspots detected</p>
-                          <p className="text-xs text-[#a1a4a5]">
+                          <ShieldCheck className="w-5 h-5 text-[#1F6340] mx-auto" />
+                          <p className="text-sm font-medium text-[#232323]">No unprotected hotspots detected</p>
+                          <p className="text-xs text-[#5B5A56]">
                             High fan-in symbols either have test callers or low coupling.
                           </p>
                         </div>
                       ) : (
-                        <div className="divide-y divide-white/[0.06]">
+                        <div className="divide-y divide-[#232323]/[0.1]">
                           {unprotectedList.slice(0, 6).map((item, idx) => (
                             <div
                               key={`${item.filePath}-${item.symbolName}-${idx}`}
                               className="py-3 flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0 space-y-0.5">
-                                <p className="font-mono text-xs sm:text-[13px] text-[#f0f0f0] truncate">
+                                <p className="font-mono text-xs sm:text-[13px] font-medium text-[#232323] truncate">
                                   {item.symbolName}
                                 </p>
-                                <p className="font-mono text-[11px] text-[#70b8ff] truncate">
+                                <p className="font-mono text-[11px] text-[#1D4E89] truncate">
                                   {item.filePath}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
-                                <span className="rounded-md border border-[#ffc53d]/30 bg-[#ffc53d]/12 px-2 py-0.5 text-[#ffc53d]">
+                                <span className="rounded-[3px] border border-[#B45309]/35 bg-[#FEF3DC] px-2 py-0.5 text-[#9A4A06]">
                                   {item.fanIn} callers
                                 </span>
-                                <span className="rounded-md border border-[#ff2047]/30 bg-[#ff2047]/12 px-2 py-0.5 text-[#ff2047]">
+                                <span className="rounded-[3px] border border-[#B82914]/30 bg-[#FDECE8] px-2 py-0.5 text-[#B82914]">
                                   {item.testCallers} tests
                                 </span>
                               </div>
@@ -874,31 +871,31 @@ export function PRImpactPanel({
                     ) : radarTab === 'god' ? (
                       godList.length === 0 ? (
                         <div className="py-12 text-center space-y-1.5">
-                          <p className="text-sm text-[#f0f0f0]">No oversized functions found</p>
-                          <p className="text-xs text-[#a1a4a5]">
+                          <p className="text-sm font-medium text-[#232323]">No oversized functions found</p>
+                          <p className="text-xs text-[#5B5A56]">
                             Functions stay well within complexity and length thresholds.
                           </p>
                         </div>
                       ) : (
-                        <div className="divide-y divide-white/[0.06]">
+                        <div className="divide-y divide-[#232323]/[0.1]">
                           {godList.slice(0, 6).map((item, idx) => (
                             <div
                               key={`${item.filePath}-${item.symbolName}-${idx}`}
                               className="py-3 flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0 space-y-0.5">
-                                <p className="font-mono text-xs sm:text-[13px] text-[#f0f0f0] truncate">
+                                <p className="font-mono text-xs sm:text-[13px] font-medium text-[#232323] truncate">
                                   {item.symbolName}
                                 </p>
-                                <p className="font-mono text-[11px] text-[#70b8ff] truncate">
+                                <p className="font-mono text-[11px] text-[#1D4E89] truncate">
                                   {item.filePath}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
-                                <span className="rounded-md border border-white/[0.12] bg-white/[0.05] px-2 py-0.5 text-[#f0f0f0]">
+                                <span className="rounded-[3px] border border-[#232323]/18 bg-[#ECE8DF] px-2 py-0.5 text-[#232323]">
                                   {item.lines} lines
                                 </span>
-                                <span className="rounded-md border border-[#ffc53d]/30 bg-[#ffc53d]/12 px-2 py-0.5 text-[#ffc53d]">
+                                <span className="rounded-[3px] border border-[#B45309]/35 bg-[#FEF3DC] px-2 py-0.5 text-[#9A4A06]">
                                   {item.callCount} calls
                                 </span>
                               </div>
@@ -908,27 +905,27 @@ export function PRImpactPanel({
                       )
                     ) : deadList.length === 0 ? (
                       <div className="py-12 text-center space-y-1.5">
-                        <p className="text-sm text-[#f0f0f0]">No unreferenced symbols found</p>
-                        <p className="text-xs text-[#a1a4a5]">
+                        <p className="text-sm font-medium text-[#232323]">No unreferenced symbols found</p>
+                        <p className="text-xs text-[#5B5A56]">
                           All indexed non-entrypoint symbols appear referenced.
                         </p>
                       </div>
                     ) : (
-                      <div className="divide-y divide-white/[0.06]">
+                      <div className="divide-y divide-[#232323]/[0.1]">
                         {deadList.slice(0, 6).map((item, idx) => (
                           <div
                             key={`${item.filePath}-${item.symbolName}-${idx}`}
                             className="py-3 flex items-center justify-between gap-3"
                           >
                             <div className="min-w-0 space-y-0.5">
-                              <p className="font-mono text-xs sm:text-[13px] text-[#f0f0f0] truncate">
+                              <p className="font-mono text-xs sm:text-[13px] font-medium text-[#232323] truncate">
                                 {item.symbolName}
                               </p>
-                              <p className="font-mono text-[11px] text-[#70b8ff] truncate">
+                              <p className="font-mono text-[11px] text-[#1D4E89] truncate">
                                 {item.filePath}
                               </p>
                             </div>
-                            <span className="shrink-0 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-[#a1a4a5]">
+                            <span className="shrink-0 rounded-[3px] border border-[#232323]/18 bg-[#ECE8DF] px-2 py-0.5 font-mono text-[11px] text-[#5B5A56]">
                               {item.lines} lines
                             </span>
                           </div>
@@ -941,14 +938,14 @@ export function PRImpactPanel({
                 {/* Right: Recent Activity */}
                 {reviews.length > 0 && (
                   <div className="lg:col-span-5 flex flex-col gap-5">
-                    <div className="resend-card-obsidian rounded-2xl p-5 space-y-3 flex-1">
-                      <div className="flex items-center justify-between">
-                        <h2 className="text-sm font-medium text-[#f0f0f0]">Recent Activity</h2>
-                        <span className="text-[11px] font-mono text-[#a1a4a5]">
+                    <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-5 space-y-3 flex-1">
+                      <div className="flex items-center justify-between pb-3 border-b border-[#232323]/[0.1]">
+                        <h2 className="text-sm font-medium text-[#232323]">Recent Activity</h2>
+                        <span className="text-[11px] font-mono text-[#5B5A56]">
                           Last {Math.min(reviews.length, 6)}
                         </span>
                       </div>
-                      <div className="divide-y divide-white/[0.06]">
+                      <div className="divide-y divide-[#232323]/[0.08]">
                         {reviews.slice(0, 6).map((rev) => {
                           const issueCount = rev._count?.issues ?? 0;
                           const r = typeof rev.riskScore === 'number' ? riskLabel(rev.riskScore) : null;
@@ -957,15 +954,15 @@ export function PRImpactPanel({
                               key={rev.id}
                               type="button"
                               onClick={() => selectReview(rev.id)}
-                              className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] px-2 -mx-2 rounded-lg transition-colors cursor-pointer"
+                              className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#ECE8DF] px-2 -mx-2 rounded-[4px] transition-colors cursor-pointer"
                             >
                               <div className="min-w-0">
-                                <p className="font-mono text-xs text-[#f0f0f0]">
+                                <p className="font-mono text-xs font-medium text-[#232323]">
                                   PR #{rev.prNumber}
                                 </p>
                                 <p
-                                  className={`text-[11px] truncate ${
-                                    rev.llmSkipped ? 'text-[#ffc53d]' : 'text-[#a1a4a5]'
+                                  className={`text-[11px] font-mono truncate ${
+                                    rev.llmSkipped ? 'text-[#9A4A06]' : 'text-[#5B5A56]'
                                   }`}
                                 >
                                   {issueCount > 0
@@ -981,11 +978,11 @@ export function PRImpactPanel({
                               </div>
                               <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
                                 {r && (
-                                  <span className={`rounded-md border px-2 py-0.5 ${r.badge}`}>
+                                  <span className={`rounded-[3px] border px-2 py-0.5 ${r.badge}`}>
                                     Risk {rev.riskScore}
                                   </span>
                                 )}
-                                <span className="text-[#a1a4a5]">{timeAgo(rev.createdAt)}</span>
+                                <span className="text-[#5B5A56]">{timeAgo(rev.createdAt)}</span>
                               </div>
                             </button>
                           );
@@ -997,26 +994,26 @@ export function PRImpactPanel({
               </div>
             </div>
           ) : detailLoading ? (
-            <div className="flex items-center gap-2 text-sm text-[#a1a4a5]">
+            <div className="flex items-center gap-2 text-sm font-mono text-[#5B5A56]">
               <Loader2 className="w-4 h-4 animate-spin" />
               Loading review…
             </div>
           ) : !detail ? (
-            <p className="text-sm text-[#a1a4a5]">Could not load this pull request review.</p>
+            <p className="text-sm text-[#5B5A56]">Could not load this pull request review.</p>
           ) : (
             <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
-              {/* 1. Verdict */}
-              <header className="resend-card-obsidian rounded-2xl p-6 space-y-2">
+              {/* 1. Dark Architectural Verdict Banner */}
+              <header className="bg-[#191919] text-[#F1EEE7] border border-black/20 rounded-[6px] p-6 space-y-3">
                 <button
                   type="button"
                   onClick={() => selectReview(null)}
-                  className="md:hidden inline-flex items-center gap-1.5 min-h-[44px] px-2 -ml-2 -mt-2 text-xs font-mono text-[#a1a4a5] hover:text-white rounded-lg focus-ring cursor-pointer"
+                  className="md:hidden inline-flex items-center gap-1.5 min-h-[40px] px-2 -ml-2 -mt-2 text-xs font-mono text-[#B5B3AC] hover:text-white rounded-[4px] ca-focus cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   All PRs
                 </button>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h1 className="text-2xl font-editorial font-normal text-[#f0f0f0] tracking-tight">
+                  <h1 className="text-2xl sm:text-3xl font-sans font-medium text-white tracking-[-0.025em]">
                     Pull Request #{detail.prNumber}
                   </h1>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1024,12 +1021,12 @@ export function PRImpactPanel({
                       type="button"
                       onClick={() => void handleCopyLink()}
                       aria-label="Copy link to this PR review"
-                      className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] px-3 py-1 text-xs font-mono text-[#a1a4a5] hover:text-[#f0f0f0] hover:bg-white/[0.08] transition-colors cursor-pointer"
+                      className="ca-focus inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.16] bg-[#232323] px-3 py-1 text-xs font-mono text-[#DEDEDE] hover:text-white hover:bg-[#2E2E2E] transition-colors cursor-pointer"
                     >
                       {copiedLink ? (
                         <>
-                          <Check className="w-3 h-3 text-[#46fea5]" />
-                          <span className="text-[#46fea5]">Copied</span>
+                          <Check className="w-3 h-3 text-[#4ADE80]" />
+                          <span className="text-[#4ADE80]">Copied</span>
                         </>
                       ) : (
                         <>
@@ -1039,54 +1036,54 @@ export function PRImpactPanel({
                       )}
                     </button>
                     {detail.llmSkipped && (
-                      <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                      <span className="rounded-[4px] border border-[#FF9100]/40 bg-[#FF9100]/15 px-3 py-1 text-xs font-mono font-medium text-[#FFB84D]">
                         AI skipped
                       </span>
                     )}
                     {risk ? (
-                      <span className={`rounded-full border px-3 py-1 text-xs font-mono font-medium ${risk.badge}`}>
+                      <span className={`rounded-[4px] border px-3 py-1 text-xs font-mono font-medium ${risk.darkBadge}`}>
                         Risk {detail.riskScore} · {risk.label}
                       </span>
                     ) : (
-                      <span className="rounded-full border border-white/[0.12] bg-white/[0.04] px-3 py-1 text-xs font-mono text-[#a1a4a5]">
+                      <span className="rounded-[4px] border border-white/[0.16] bg-[#232323] px-3 py-1 text-xs font-mono text-[#DEDEDE]">
                         {detail.status}
                       </span>
                     )}
                   </div>
                 </div>
-                <p className="text-sm text-[#a1a4a5]">{verdictLine}</p>
+                <p className="text-sm text-[#DEDEDE]/85">{verdictLine}</p>
                 {detail.llmSkipped && (
-                  <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  <p className="rounded-[4px] border border-[#FF9100]/35 bg-[#FF9100]/12 px-3 py-2 text-xs text-[#FFD18C]">
                     AI summary was skipped due to an LLM error; deterministic AST &amp; rule findings are shown below. Re-run this PR to retry AI analysis.
                   </p>
                 )}
               </header>
 
-              {/* 2. Changed & Affected Call Sites Table (Progressive Disclosure) */}
-              <div className="resend-card-obsidian rounded-2xl overflow-hidden">
-                <div className="px-6 py-3.5 border-b border-white/[0.07] flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#a1a4a5]">
+              {/* 2. Changed & Affected Call Sites Table */}
+              <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] overflow-hidden">
+                <div className="px-6 py-3.5 border-b border-[#232323]/[0.12] flex items-center justify-between">
+                  <h2 className="text-[11px] font-mono font-medium uppercase tracking-[0.08em] text-[#5B5A56]">
                     Affected call sites
                   </h2>
-                  <span className="text-[11px] font-mono text-[#a1a4a5]">
+                  <span className="text-[11px] font-mono text-[#5B5A56]">
                     {blastItems.length} reference{blastItems.length === 1 ? '' : 's'}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-sm">
                     <thead>
-                      <tr className="border-b border-white/[0.06] bg-black/50 text-[10px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+                      <tr className="border-b border-[#232323]/[0.12] bg-[#ECE8DF] text-[10px] font-mono uppercase tracking-[0.08em] text-[#5B5A56]">
                         <th className="py-2.5 px-6 font-medium w-2/5">Changed</th>
                         <th className="py-2.5 px-6 font-medium">Affected (file:line)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[0.05] font-mono text-xs sm:text-[13px]">
+                    <tbody className="divide-y divide-[#232323]/[0.08] font-mono text-xs sm:text-[13px]">
                       {visibleBlastItems.length === 0 ? (
                         <tr>
-                          <td className="py-4 px-6 text-[#f0f0f0] align-top">
+                          <td className="py-4 px-6 text-[#232323] align-top">
                             {changedSymbols.length > 0 ? changedSymbols.join(', ') : '—'}
                           </td>
-                          <td className="py-4 px-6 text-[#a1a4a5]">
+                          <td className="py-4 px-6 text-[#5B5A56]">
                             No affected call sites recorded.
                           </td>
                         </tr>
@@ -1103,8 +1100,8 @@ export function PRImpactPanel({
                               : null;
 
                           return (
-                            <tr key={`${item.id}-${idx}`} className="align-top hover:bg-white/[0.02]">
-                              <td className="py-3 px-6 text-[#f0f0f0] break-words">
+                            <tr key={`${item.id}-${idx}`} className="align-top hover:bg-[#EFECE4]">
+                              <td className="py-3 px-6 text-[#232323] font-medium break-words">
                                 {changedLabel}
                               </td>
                               <td className="py-3 px-6 break-all">
@@ -1114,16 +1111,16 @@ export function PRImpactPanel({
                                       href={href}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="focus-ring rounded inline-flex items-center gap-1.5 text-[#70b8ff] hover:underline underline-offset-2"
+                                      className="ca-focus rounded inline-flex items-center gap-1.5 text-[#1D4E89] hover:underline underline-offset-2"
                                     >
                                       <span>{label}</span>
                                       <ExternalLink className="w-3 h-3 shrink-0" />
                                     </a>
                                   ) : (
-                                    <span className="text-[#70b8ff]">{label}</span>
+                                    <span className="text-[#1D4E89]">{label}</span>
                                   )}
                                   {item.symbolName && (
-                                    <span className="text-[#a1a4a5] text-xs">
+                                    <span className="text-[#5B5A56] text-xs">
                                       · {item.symbolName}
                                     </span>
                                   )}
@@ -1137,12 +1134,12 @@ export function PRImpactPanel({
                   </table>
                 </div>
                 {directItems.length > 0 && transitiveItems.length > 0 && (
-                  <div className="border-t border-white/[0.06] px-6 py-2.5 bg-black/40">
+                  <div className="border-t border-[#232323]/[0.1] px-6 py-2.5 bg-[#ECE8DF]/70">
                     <button
                       type="button"
                       aria-expanded={showTransitive}
                       onClick={() => setShowTransitive((v) => !v)}
-                      className="focus-ring rounded px-1 -ml-1 inline-flex items-center gap-1.5 text-xs font-mono text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+                      className="ca-focus rounded px-1 -ml-1 inline-flex items-center gap-1.5 text-xs font-mono text-[#5B5A56] hover:text-[#232323] transition-colors cursor-pointer"
                     >
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform ${
@@ -1160,13 +1157,13 @@ export function PRImpactPanel({
               </div>
 
               {/* 3. Findings (Severity Filter Pills) */}
-              <div className="resend-card-obsidian rounded-2xl overflow-hidden">
-                <div className="px-6 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] overflow-hidden">
+                <div className="px-6 py-3.5 border-b border-[#232323]/[0.12] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#a1a4a5]">
+                    <h2 className="text-[11px] font-mono font-medium uppercase tracking-[0.08em] text-[#5B5A56]">
                       Findings
                     </h2>
-                    <span className="text-[11px] font-mono text-[#a1a4a5]">
+                    <span className="text-[11px] font-mono text-[#5B5A56]">
                       {filteredIssues.length}
                     </span>
                   </div>
@@ -1187,10 +1184,10 @@ export function PRImpactPanel({
                             type="button"
                             aria-pressed={active}
                             onClick={() => setSeverityFilter(pill.id)}
-                            className={`focus-ring rounded-md border px-2 py-0.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                            className={`ca-focus rounded-[3px] border px-2 py-0.5 text-[11px] font-mono transition-colors cursor-pointer ${
                               active
-                                ? 'border-white/25 bg-white/[0.12] text-white'
-                                : 'border-white/[0.08] bg-black/50 text-[#a1a4a5] hover:text-[#f0f0f0]'
+                                ? 'border-[#191919] bg-[#191919] text-[#F1EEE7]'
+                                : 'border-[#232323]/18 bg-[#F1EEE7] text-[#5B5A56] hover:text-[#232323]'
                             }`}
                           >
                             {pill.label} {pill.count}
@@ -1201,30 +1198,30 @@ export function PRImpactPanel({
                   )}
                 </div>
                 {sortedIssues.length === 0 ? (
-                  <p className="px-6 py-6 text-sm text-[#46fea5]">No findings reported.</p>
+                  <p className="px-6 py-6 text-sm font-mono text-[#1F6340]">No findings reported.</p>
                 ) : filteredIssues.length === 0 ? (
-                  <p className="px-6 py-6 text-sm text-[#a1a4a5]">
+                  <p className="px-6 py-6 text-sm text-[#5B5A56]">
                     No {severityFilter} severity findings for this PR.
                   </p>
                 ) : (
-                  <div className="divide-y divide-white/[0.05]">
+                  <div className="divide-y divide-[#232323]/[0.08]">
                     {filteredIssues.map((issue) => (
                       <div
                         key={issue.id}
                         className="px-6 py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4"
                       >
                         <span
-                          className={`inline-flex w-fit rounded-md border px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wide shrink-0 ${
+                          className={`inline-flex w-fit rounded-[3px] border px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wide shrink-0 ${
                             severityPill[issue.severity] ?? severityPill.low
                           }`}
                         >
                           {issue.severity}
                         </span>
                         <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-sm text-[#f0f0f0] leading-relaxed">
+                          <p className="text-sm text-[#232323] leading-relaxed">
                             {issue.description}
                           </p>
-                          <p className="text-[11px] font-mono text-[#70b8ff] break-all">
+                          <p className="text-[11px] font-mono text-[#1D4E89] break-all">
                             {issue.filePath}:{issue.lineNumber}
                           </p>
                         </div>

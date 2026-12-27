@@ -60,7 +60,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-black text-[#f0f0f0]">
+      <body className="min-h-full flex flex-col bg-[#F1EEE7] text-[#232323]">
         <ClerkProvider afterSignOutUrl="/">
           <ThemeProvider attribute="data-theme" defaultTheme="dark" forcedTheme="dark" enableSystem={false}>
             {children}

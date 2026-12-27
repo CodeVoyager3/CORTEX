@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { UserButton, useAuth, useUser } from '@clerk/nextjs';
 import Link from 'next/link';
-import { CortexLogo } from '@/components/brand/cortex-logo';
+import { CortexMark } from '@/components/brand/cortex-logo';
+import { RollText } from '@/components/blueprint/primitives';
 import { PRImpactPanel } from '@/components/dashboard/pr-impact-panel';
 import { RepoPanel } from '@/components/dashboard/repo-panel';
 import { listRepos, registerAuthTokenGetter, type ApiRepo } from '@/lib/api';
@@ -77,38 +78,47 @@ export default function DashboardPage() {
   const activeRepo = repos.find((r) => r.id === activeRepoId);
 
   return (
-    <div className="min-h-dvh h-dvh bg-black text-[#f0f0f0] flex flex-col overflow-hidden font-sans">
+    <div className="min-h-dvh h-dvh bg-[#F1EEE7] text-[#232323] flex flex-col overflow-hidden font-sans">
       <a
         href="#dashboard-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-black"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[4px] focus:bg-[#F1EEE7] focus:px-3 focus:py-2 focus:font-mono focus:text-xs focus:font-medium focus:text-[#232323]"
       >
         Skip to main content
       </a>
 
-      {/* Single clean top bar: Cortex [repo ▾] | Reviews | Repositories | (avatar) */}
-      <header className="w-full h-14 px-4 sm:px-6 border-b border-white/[0.08] bg-black/90 backdrop-blur-xl flex items-center justify-between gap-3 shrink-0">
+      {/* Dark architectural top chrome */}
+      <header className="w-full h-14 px-4 sm:px-6 border-b border-black bg-[#191919] text-[#F1EEE7] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <Link href="/" className="flex items-center shrink-0 rounded-md focus-ring">
-            <CortexLogo variant="mono" markClassName="size-5" textClassName="hidden sm:inline text-[21px]" />
+          <Link
+            href="/"
+            className="ca-focus flex items-center gap-2 shrink-0 rounded-[3px] px-1 py-0.5 text-white hover:opacity-90 transition-opacity"
+          >
+            <CortexMark variant="mono" className="size-4 text-white" strokeWidth={3.5} />
+            <span className="hidden sm:inline font-mono text-[13px] font-medium uppercase tracking-[0.06em] leading-none">
+              CORTEX
+            </span>
           </Link>
 
           {repos.length > 0 && (
-            <select
-              value={activeRepoId}
-              onChange={(e) => setActiveRepoId(e.target.value)}
-              aria-label="Active repository"
-              className="hidden sm:block h-8 max-w-[240px] px-2.5 text-xs font-mono rounded-lg bg-[#060709] border border-white/[0.12] text-[#f0f0f0] focus-ring transition-colors truncate"
-            >
-              {repos.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.owner}/{r.name}
-                </option>
-              ))}
-            </select>
+            <>
+              <span className="hidden sm:inline-block h-4 w-px bg-white/15" aria-hidden />
+              <select
+                value={activeRepoId}
+                onChange={(e) => setActiveRepoId(e.target.value)}
+                aria-label="Active repository"
+                className="ca-focus hidden sm:block h-8 max-w-[260px] px-2.5 text-xs font-mono rounded-[4px] bg-[#232323] border border-white/[0.14] text-[#F1EEE7] transition-colors truncate"
+              >
+                {repos.map((r) => (
+                  <option key={r.id} value={r.id} className="bg-[#191919] text-[#F1EEE7]">
+                    {r.owner}/{r.name}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <nav className="flex items-center gap-1" aria-label="Dashboard sections">
             {(['reviews', 'repositories'] as View[]).map((tab) => {
               const active = view === tab;
@@ -118,13 +128,16 @@ export default function DashboardPage() {
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setView(tab)}
-                  className={`focus-ring px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-150 capitalize border cursor-pointer ${
+                  className={`ca-roll-trigger ca-focus inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-8 rounded-[4px] font-mono text-[11px] uppercase tracking-[0.05em] transition-colors cursor-pointer ${
                     active
-                      ? 'text-white bg-white/[0.1] border-white/[0.1]'
-                      : 'text-[#a1a4a5] border-transparent hover:text-[#f0f0f0] hover:bg-white/[0.04]'
+                      ? 'bg-[#F1EEE7] text-[#191919] font-medium'
+                      : 'text-[#DEDEDE] hover:text-white hover:bg-white/[0.08]'
                   }`}
                 >
-                  {tab}
+                  <RollText text={tab} />
+                  {active && (
+                    <span className="size-[5px] rounded-full bg-[#FF9100]" aria-hidden />
+                  )}
                 </button>
               );
             })}
@@ -133,24 +146,24 @@ export default function DashboardPage() {
           <UserButton
             appearance={{
               elements: {
-                avatarBox: 'h-7 w-7 rounded-full ring-1 ring-white/15',
+                avatarBox: 'h-7 w-7 rounded-[4px] ring-1 ring-white/20',
               },
             }}
           />
         </div>
       </header>
 
-      {/* Dedicated mobile repo selector row so it never overlaps Reviews */}
+      {/* Dedicated mobile repo selector row */}
       {repos.length > 0 && (
-        <div className="sm:hidden px-4 py-2 border-b border-white/[0.08] bg-black shrink-0">
+        <div className="sm:hidden px-4 py-2 border-b border-black/20 bg-[#232323] shrink-0">
           <select
             value={activeRepoId}
             onChange={(e) => setActiveRepoId(e.target.value)}
             aria-label="Active repository"
-            className="w-full h-9 px-3 text-xs font-mono rounded-lg bg-[#060709] border border-white/[0.12] text-[#f0f0f0] focus-ring transition-colors truncate"
+            className="ca-focus w-full h-9 px-3 text-xs font-mono rounded-[4px] bg-[#191919] border border-white/[0.14] text-[#F1EEE7] transition-colors truncate"
           >
             {repos.map((r) => (
-              <option key={r.id} value={r.id}>
+              <option key={r.id} value={r.id} className="bg-[#191919] text-[#F1EEE7]">
                 {r.owner}/{r.name}
               </option>
             ))}

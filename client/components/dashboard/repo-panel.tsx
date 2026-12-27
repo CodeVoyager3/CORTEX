@@ -189,20 +189,18 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
   const isGithubConnected = installConnected || repos.some((r) => Boolean(r.installationId));
 
   return (
-    <div className="relative flex-1 overflow-y-auto scrollbar-hide bg-black text-[#f0f0f0]">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[300px] resend-spotlight"
-      />
-
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-7 animate-fade-in">
-        {/* Title + single primary specular button */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="relative flex-1 overflow-y-auto scrollbar-hide bg-[#F1EEE7] text-[#232323]">
+      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6 animate-fade-in">
+        {/* Title + dark architectural primary button */}
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#232323]/[0.14]">
           <div className="space-y-1.5">
-            <h1 className="font-editorial text-4xl font-normal tracking-[-0.02em] bg-gradient-to-b from-white via-[#f0f2f5] to-[#9fa3a8] bg-clip-text text-transparent">
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#5B5A56]">
+              WORKSPACE / REPOSITORIES
+            </p>
+            <h1 className="font-sans text-3xl sm:text-4xl font-medium tracking-[-0.03em] text-[#232323]">
               Repositories
             </h1>
-            <p className="text-sm text-[#a1a4a5]">
+            <p className="text-sm text-[#5B5A56]">
               Manage indexed codebases, symbol edge engines, and GitHub App webhooks.
             </p>
           </div>
@@ -212,18 +210,18 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               setShowAdd((v) => !v);
               setIndexError(null);
             }}
-            className="resend-btn-primary focus-ring h-9 inline-flex items-center gap-1.5 px-4 rounded-xl text-xs font-medium cursor-pointer"
+            className="ca-focus h-10 inline-flex items-center gap-2 px-4 rounded-[4px] bg-[#191919] text-[#F1EEE7] hover:bg-[#2B2B2B] font-mono text-[11px] uppercase tracking-[0.06em] transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 text-[#FF9100]" />
             Add repository
           </button>
         </div>
 
         {/* One-line GitHub App status */}
         {installUrl && (
-          <div className="resend-card-obsidian flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-xs text-[#a1a4a5]">
+          <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] flex items-center justify-between gap-3 px-4 py-3 rounded-[5px] text-xs text-[#5B5A56]">
             <span className="inline-flex items-center gap-2.5 min-w-0 truncate">
-              <FaGithub className="w-4 h-4 text-[#f0f0f0] shrink-0" />
+              <FaGithub className="w-4 h-4 text-[#232323] shrink-0" />
               {isGithubConnected
                 ? 'GitHub App connected for automatic PR reviews.'
                 : 'Install the GitHub App for automatic PR reviews.'}
@@ -232,7 +230,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               href={installUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="focus-ring rounded-md px-1 inline-flex items-center gap-1 font-medium text-[#f0f0f0] hover:underline shrink-0"
+              className="ca-focus rounded-[3px] px-1.5 py-0.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.05em] font-medium text-[#232323] hover:text-[#D94826] transition-colors shrink-0"
             >
               {isGithubConnected ? 'Configure' : 'Install'}
               <ExternalLink className="w-3 h-3" />
@@ -242,7 +240,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
 
         {/* Inline Add Repository form */}
         {showAdd && (
-          <form onSubmit={handleAdd} className="resend-card-obsidian space-y-2 p-4 rounded-2xl">
+          <form onSubmit={handleAdd} className="bg-[#F7F5F0] border border-[#232323]/[0.2] space-y-2 p-4 rounded-[5px]">
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
                 type="text"
@@ -251,14 +249,14 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                 placeholder="owner/repo or https://github.com/owner/repo"
                 aria-label="GitHub repository"
                 disabled={Boolean(indexJob)}
-                className="flex-1 h-9 px-3 rounded-lg bg-black border border-white/[0.12] text-sm font-mono text-[#f0f0f0] placeholder:text-[#a1a4a5] focus-ring"
+                className="ca-focus flex-1 h-10 px-3 rounded-[4px] bg-[#F1EEE7] border border-[#232323]/20 text-sm font-mono text-[#232323] placeholder:text-[#7A766E]"
               />
               <button
                 type="submit"
                 disabled={!repoInput.trim() || Boolean(indexJob)}
-                className="resend-btn-primary focus-ring h-9 px-5 rounded-lg disabled:opacity-45 text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                className="ca-focus h-10 px-5 rounded-[4px] bg-[#191919] text-[#F1EEE7] hover:bg-[#2B2B2B] disabled:opacity-45 font-mono text-[11px] uppercase tracking-[0.06em] inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
               >
-                {indexJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {indexJob && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF9100]" />}
                 {indexJob ? 'Indexing…' : 'Index'}
               </button>
             </div>
@@ -266,18 +264,18 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
         )}
 
         {indexError && (
-          <p role="alert" className="text-xs text-[#ff2047]">
+          <p role="alert" className="text-xs font-mono text-[#B82914]">
             {indexError}
           </p>
         )}
         {indexNotice && !indexError && (
-          <p role="status" aria-live="polite" className="text-xs text-[#a1a4a5] flex items-center gap-2">
-            {indexJob && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#70b8ff]" />}
+          <p role="status" aria-live="polite" className="text-xs font-mono text-[#5B5A56] flex items-center gap-2">
+            {indexJob && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B45309]" />}
             {indexNotice}
           </p>
         )}
         {error && (
-          <p role="alert" className="text-xs text-[#ff2047]">
+          <p role="alert" className="text-xs font-mono text-[#B82914]">
             {error}
           </p>
         )}
@@ -285,12 +283,12 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
         {/* Repository cards */}
         <div className="space-y-3">
           {loading ? (
-            <div className="py-8 flex items-center gap-2 text-sm text-[#a1a4a5]">
+            <div className="py-8 flex items-center gap-2 text-sm text-[#5B5A56]">
               <Loader2 className="w-4 h-4 animate-spin" />
               Loading repositories…
             </div>
           ) : repos.length === 0 ? (
-            <div className="resend-card-obsidian py-14 text-sm text-[#a1a4a5] text-center rounded-2xl border-dashed">
+            <div className="bg-[#F7F5F0] border border-dashed border-[#232323]/25 py-14 text-sm text-[#5B5A56] text-center rounded-[5px]">
               No repositories indexed yet.
             </div>
           ) : (
@@ -300,34 +298,34 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               return (
                 <div
                   key={repo.id}
-                  className="resend-card-obsidian p-5 rounded-2xl flex items-center justify-between gap-4 transition-colors hover:border-white/[0.26]"
+                  className="bg-[#F7F5F0] border border-[#232323]/[0.14] hover:border-[#232323]/35 p-5 rounded-[5px] flex items-center justify-between gap-4 transition-colors"
                 >
                   <div className="min-w-0 space-y-2">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span
                         className={`w-2 h-2 rounded-full shrink-0 ${
-                          repo.lastIndexedSha ? 'bg-[#46fea5]' : 'bg-[#ffc53d]'
+                          repo.lastIndexedSha ? 'bg-[#1F6340]' : 'bg-[#B45309]'
                         }`}
                       />
                       <a
                         href={`https://github.com/${repo.owner}/${repo.name}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="focus-ring rounded font-mono text-sm font-medium text-[#f0f0f0] hover:underline break-all"
+                        className="ca-focus rounded-[3px] font-mono text-sm font-medium text-[#232323] hover:text-[#D94826] hover:underline break-all"
                       >
                         {repo.owner}/{repo.name}
                       </a>
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-mono ${
+                        className={`rounded-[3px] border px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.04em] ${
                           edges > 0
-                            ? 'border-[#46fea5]/30 bg-[#46fea5]/10 text-[#46fea5]'
-                            : 'border-[#70b8ff]/30 bg-[#70b8ff]/10 text-[#70b8ff]'
+                            ? 'border-[#1F6340]/30 bg-[#E6F5EC] text-[#1F6340]'
+                            : 'border-[#1D4E89]/30 bg-[#E8F0FA] text-[#1D4E89]'
                         }`}
                       >
                         {edges > 0 ? `ts-morph · ${edges} edges` : 'basic AST'}
                       </span>
                     </div>
-                    <p className="text-xs font-mono text-[#a1a4a5] pl-4.5">
+                    <p className="text-xs font-mono text-[#5B5A56] pl-4.5">
                       {repo.lastIndexedSha ? repo.lastIndexedSha.slice(0, 7) : 'not indexed'}
                       {' · '}
                       {repo.fileCount} files
@@ -345,7 +343,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                       disabled={Boolean(indexJob)}
                       title="Re-index repository"
                       aria-label={`Re-index ${repo.owner}/${repo.name}`}
-                      className="focus-ring min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 rounded-lg text-[#a1a4a5] hover:text-[#f0f0f0] hover:bg-white/[0.08] disabled:opacity-40 transition-colors cursor-pointer"
+                      className="ca-focus min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 rounded-[4px] text-[#5B5A56] hover:text-[#232323] hover:bg-[#E6E2D8] disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isIndexingThis ? 'animate-spin' : ''}`} />
                     </button>
@@ -354,7 +352,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                       onClick={() => void handleDelete(repo.id)}
                       disabled={deletingId === repo.id}
                       aria-label={`Delete ${repo.owner}/${repo.name}`}
-                      className="focus-ring min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 rounded-lg text-[#a1a4a5] hover:text-[#ff2047] hover:bg-[#ff2047]/10 transition-colors cursor-pointer"
+                      className="ca-focus min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 rounded-[4px] text-[#5B5A56] hover:text-[#B82914] hover:bg-[#FDECE8] transition-colors cursor-pointer"
                     >
                       {deletingId === repo.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -370,35 +368,35 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
         </div>
 
         {/* Guard Setup & Policy card (.cortexrc.json) */}
-        <div className="resend-card-obsidian rounded-2xl p-6 space-y-4">
+        <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FileCode2 className="w-4 h-4 text-[#a1a4a5]" />
-              <h2 className="text-sm font-medium text-[#f0f0f0]">Guard Setup &amp; Policy</h2>
+              <FileCode2 className="w-4 h-4 text-[#232323]" />
+              <h2 className="text-sm font-medium text-[#232323]">Guard Setup &amp; Policy</h2>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#46fea5]/30 bg-[#46fea5]/10 px-2.5 py-0.5 text-[10px] font-mono text-[#46fea5]">
+            <span className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#1F6340]/30 bg-[#E6F5EC] px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-[0.04em] text-[#1F6340]">
               Base branch enforced
             </span>
           </div>
 
-          <p className="text-xs leading-relaxed text-[#a1a4a5]">
-            Add <span className="font-mono text-[#f0f0f0]">.cortexrc.json</span> to your default branch
+          <p className="text-xs leading-relaxed text-[#5B5A56]">
+            Add <span className="font-mono text-[#232323]">.cortexrc.json</span> to your default branch
             to block disallowed imports deterministically during every PR review. Rules are always
             loaded from the base branch.
           </p>
 
-          <div className="rounded-xl border border-white/[0.08] bg-black overflow-hidden">
-            <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/[0.06] text-[11px] font-mono text-[#a1a4a5]">
+          <div className="rounded-[5px] border border-black/15 bg-[#191919] text-[#F1EEE7] overflow-hidden">
+            <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/[0.08] text-[11px] font-mono text-[#B5B3AC] bg-[#232323]">
               <span>.cortexrc.json</span>
               <button
                 type="button"
                 onClick={handleCopyPolicy}
-                className="focus-ring rounded px-1.5 py-0.5 inline-flex items-center gap-1.5 text-[#a1a4a5] hover:text-[#f0f0f0] transition-colors cursor-pointer"
+                className="ca-focus rounded-[3px] px-1.5 py-0.5 inline-flex items-center gap-1.5 text-[#DEDEDE] hover:text-white transition-colors cursor-pointer"
               >
                 {copiedPolicy ? (
                   <>
-                    <Check className="w-3 h-3 text-[#46fea5]" />
-                    <span className="text-[#46fea5]">Copied</span>
+                    <Check className="w-3 h-3 text-[#4ADE80]" />
+                    <span className="text-[#4ADE80]">Copied</span>
                   </>
                 ) : (
                   <>
@@ -408,7 +406,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
                 )}
               </button>
             </div>
-            <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-[#d4d8dd] overflow-x-auto">
+            <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-[#E5E1D8] overflow-x-auto">
               {CORTEXRC_STARTER}
             </pre>
           </div>
@@ -416,25 +414,31 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
 
         {/* How it works strip */}
         {!loading && repos.length <= 3 && (
-          <div className="resend-card-obsidian rounded-2xl p-6 space-y-4">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-[#a1a4a5]">
+          <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] rounded-[5px] p-6 space-y-4">
+            <p className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#5B5A56]">
               How CORTEX guards your PRs
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 text-xs text-[#a1a4a5]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 text-xs text-[#5B5A56]">
               <div className="space-y-1.5">
-                <p className="font-mono font-medium text-[#f0f0f0]">1. Index &amp; connect</p>
+                <p className="font-mono font-medium text-[#232323]">
+                  <span className="text-[#D94826] mr-1.5">01</span>Index &amp; connect
+                </p>
                 <p className="leading-relaxed">
                   Adds TypeScript/JavaScript symbol edges from your repo&apos;s tsconfig.
                 </p>
               </div>
               <div className="space-y-1.5">
-                <p className="font-mono font-medium text-[#f0f0f0]">2. Open a PR</p>
+                <p className="font-mono font-medium text-[#232323]">
+                  <span className="text-[#D94826] mr-1.5">02</span>Open a PR
+                </p>
                 <p className="leading-relaxed">
                   Analyzes exact base and head commits against `.cortexrc.json` rules.
                 </p>
               </div>
               <div className="space-y-1.5">
-                <p className="font-mono font-medium text-[#f0f0f0]">3. Get impact report</p>
+                <p className="font-mono font-medium text-[#232323]">
+                  <span className="text-[#D94826] mr-1.5">03</span>Get impact report
+                </p>
                 <p className="leading-relaxed">
                   Posts risk score, affected `file:line` callers, and missing test warnings.
                 </p>

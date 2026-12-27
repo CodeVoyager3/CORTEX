@@ -1,44 +1,28 @@
-import HeroSection from '@/components/tailark/hero-section-1'
-import { ResendReveal } from '@/components/tailark/resend-reveal'
-import ResendIntegrateSection from '@/components/tailark/resend-integrate'
-import ResendDxBento from '@/components/tailark/resend-dx-bento'
-import ResendControlSection from '@/components/tailark/resend-control'
-import ResendEditorSplit from '@/components/tailark/resend-editor-split'
-import ResendAnalyticsBento from '@/components/tailark/resend-analytics-bento'
-import ResendControlBand from '@/components/tailark/resend-control-band'
-import FAQs from '@/components/tailark/faqs-1'
-import CallToAction from '@/components/tailark/call-to-action-1'
-import FooterSection from '@/components/tailark/footer-1'
+import { SmoothScrollProvider } from '@/components/blueprint/smooth-scroll';
+import { BlueprintNav } from '@/components/blueprint/blueprint-nav';
+import { BlueprintHero } from '@/components/blueprint/blueprint-hero';
+import { BlueprintPipeline } from '@/components/blueprint/blueprint-pipeline';
+import { BlueprintIde } from '@/components/blueprint/blueprint-ide';
+import { BlueprintGuardrails } from '@/components/blueprint/blueprint-guardrails';
+import { BlueprintQuickstart } from '@/components/blueprint/blueprint-quickstart';
+import { BlueprintFaq } from '@/components/blueprint/blueprint-faq';
+import { BlueprintFooter } from '@/components/blueprint/blueprint-footer';
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-black text-[#f0f0f0] overflow-x-clip">
-      <HeroSection />
-      <ResendReveal>
-        <ResendIntegrateSection />
-      </ResendReveal>
-      <ResendReveal>
-        <ResendDxBento />
-      </ResendReveal>
-      <ResendReveal>
-        <ResendControlSection />
-      </ResendReveal>
-      <ResendReveal>
-        <ResendEditorSplit />
-      </ResendReveal>
-      <ResendReveal>
-        <ResendAnalyticsBento />
-      </ResendReveal>
-      <ResendReveal>
-        <ResendControlBand />
-      </ResendReveal>
-      <ResendReveal>
-        <FAQs />
-      </ResendReveal>
-      <ResendReveal>
-        <CallToAction />
-      </ResendReveal>
-      <FooterSection />
-    </div>
-  )
+    <SmoothScrollProvider>
+      <div className="min-h-screen bg-[#F1EEE7] text-[#232323] selection:bg-[#232323] selection:text-[#F1EEE7] overflow-x-clip">
+        <BlueprintNav />
+        <main>
+          <BlueprintHero />
+          <BlueprintPipeline />
+          <BlueprintIde />
+          <BlueprintGuardrails />
+          <BlueprintQuickstart />
+          <BlueprintFaq />
+        </main>
+        <BlueprintFooter />
+      </div>
+    </SmoothScrollProvider>
+  );
 }
