@@ -95,6 +95,74 @@ export async function loadCortexRc(
   return undefined;
 }
 
+export interface PostCommentResult {
+  posted: boolean;
+  action?: 'created' | 'updated';
+  commentId?: number;
+  skippedReason?: string;
+}
+
+/**
+ * Posts or updates the CORTEX PR comment on GitHub.
+ *
+ * When a user checks a PR on a public/third-party repo where the GitHub App is not
+ * installed (or the token lacks write permission), GitHub returns 401/403/404/410/422.
+ * Treat those as non-fatal skips so the saved dashboard review completes instead of
+ * retrying and failing the whole background job.
+ */
+export async function postPrComment(
+  octokit: Octokit,
+  owner: string,
+  repoName: string,
+  prNumber: number,
+  commentBody: string,
+): Promise<PostCommentResult> {
+  const marker = `<!-- cortex-review:pr-${prNumber} -->`;
+  try {
+    const { data: comments } = await octokit.rest.issues.listComments({
+      owner,
+      repo: repoName,
+      issue_number: prNumber,
+      per_page: 100,
+    });
+    const existing = comments.find((c) => c.body?.includes(marker));
+
+    if (existing) {
+      await octokit.rest.issues.updateComment({
+        owner,
+        repo: repoName,
+        comment_id: existing.id,
+        body: commentBody,
+      });
+      console.log(`[Review Worker] Updated CORTEX comment #${existing.id} on PR #${prNumber}`);
+      return { posted: true, action: 'updated', commentId: existing.id };
+    }
+
+    const created = await octokit.rest.issues.createComment({
+      owner,
+      repo: repoName,
+      issue_number: prNumber,
+      body: commentBody,
+    });
+    console.log(`[Review Worker] Posted CORTEX comment on PR #${prNumber}`);
+    return {
+      posted: true,
+      action: 'created',
+      ...(created?.data?.id !== undefined ? { commentId: created.data.id } : {}),
+    };
+  } catch (err: any) {
+    const status = err?.status ?? err?.response?.status;
+    const message = err?.message ?? String(err);
+    if (status === 401 || status === 403 || status === 404 || status === 410 || status === 422) {
+      console.warn(
+        `[Review Worker] Skipping GitHub comment on ${owner}/${repoName}#${prNumber} (${status}: ${message}). Review is saved in the dashboard.`,
+      );
+      return { posted: false, skippedReason: `GitHub ${status}: ${message}` };
+    }
+    throw err;
+  }
+}
+
 async function processReviewJob(data: ReviewJobData): Promise<void> {
   const { owner, repo: repoName, prNumber, installationId } = data;
   console.log(`[Review Worker] Processing PR #${prNumber} for ${owner}/${repoName}`);
@@ -148,32 +216,7 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
     return;
   }
 
-  const marker = `<!-- cortex-review:pr-${prNumber} -->`;
-  const { data: comments } = await octokit.rest.issues.listComments({
-    owner,
-    repo: repoName,
-    issue_number: prNumber,
-    per_page: 100,
-  });
-  const existing = comments.find((c) => c.body?.includes(marker));
-
-  if (existing) {
-    await octokit.rest.issues.updateComment({
-      owner,
-      repo: repoName,
-      comment_id: existing.id,
-      body: result.commentBody,
-    });
-    console.log(`[Review Worker] Updated CORTEX comment #${existing.id} on PR #${prNumber}`);
-  } else {
-    await octokit.rest.issues.createComment({
-      owner,
-      repo: repoName,
-      issue_number: prNumber,
-      body: result.commentBody,
-    });
-    console.log(`[Review Worker] Posted CORTEX comment on PR #${prNumber}`);
-  }
+  await postPrComment(octokit, owner, repoName, prNumber, result.commentBody);
 }
 
 export async function startReviewWorker(): Promise<void> {

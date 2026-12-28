@@ -21,7 +21,7 @@ const {
   resetMemoryCache,
 } = require('../dist/package/cache/redis');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
-const { loadCortexRc } = require('../dist/app/worker-service/workers/review.worker');
+const { loadCortexRc, postPrComment } = require('../dist/app/worker-service/workers/review.worker');
 const {
   computeBlastRiskScore,
   isTsOrJsFile,
@@ -611,4 +611,74 @@ test('parseReviewIssuesJson handles plain, fenced, and prose-wrapped JSON and re
   );
   assert.throws(() => parseReviewIssuesJson('no json here'));
   assert.throws(() => parseReviewIssuesJson('{"wrongKey":[]}'));
+});
+
+test('postPrComment skips gracefully on 401/403/404 and updates existing marker comment', async () => {
+  const forbiddenOctokit = {
+    rest: {
+      issues: {
+        listComments: async () => ({ data: [] }),
+        createComment: async () => {
+          const err = new Error('Resource not accessible by personal access token');
+          err.status = 403;
+          throw err;
+        },
+        updateComment: async () => ({}),
+      },
+    },
+  };
+  const skipped = await postPrComment(forbiddenOctokit, 'fursonek', 'smooth', 1273, 'body');
+  assert.equal(skipped.posted, false);
+  assert.ok(skipped.skippedReason.includes('403'));
+
+  const unauthOctokit = {
+    rest: {
+      issues: {
+        listComments: async () => {
+          const err = new Error('Requires authentication');
+          err.status = 401;
+          throw err;
+        },
+        createComment: async () => ({}),
+        updateComment: async () => ({}),
+      },
+    },
+  };
+  const skipped401 = await postPrComment(unauthOctokit, 'owner', 'repo', 5, 'body');
+  assert.equal(skipped401.posted, false);
+  assert.ok(skipped401.skippedReason.includes('401'));
+
+  let updatedId = null;
+  const updateOctokit = {
+    rest: {
+      issues: {
+        listComments: async () => ({
+          data: [{ id: 99, body: '<!-- cortex-review:pr-7 --> old' }],
+        }),
+        createComment: async () => ({}),
+        updateComment: async ({ comment_id }) => {
+          updatedId = comment_id;
+          return {};
+        },
+      },
+    },
+  };
+  const updated = await postPrComment(updateOctokit, 'owner', 'repo', 7, 'new body');
+  assert.deepEqual(updated, { posted: true, action: 'updated', commentId: 99 });
+  assert.equal(updatedId, 99);
+
+  const serverErrorOctokit = {
+    rest: {
+      issues: {
+        listComments: async () => ({ data: [] }),
+        createComment: async () => {
+          const err = new Error('Internal Server Error');
+          err.status = 500;
+          throw err;
+        },
+        updateComment: async () => ({}),
+      },
+    },
+  };
+  await assert.rejects(() => postPrComment(serverErrorOctokit, 'owner', 'repo', 9, 'body'), /Internal Server Error/);
 });
