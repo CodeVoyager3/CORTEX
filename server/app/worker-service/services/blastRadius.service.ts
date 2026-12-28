@@ -297,6 +297,8 @@ export class BlastRadiusService {
             hop_depth,
             via_symbol
           FROM edge_graph
+          WHERE cardinality(${plan.tsJsFiles}::text[]) = 0
+             OR NOT (from_file = ANY(${plan.tsJsFiles}::text[]))
           ORDER BY from_file, from_symbol, hop_depth ASC;
         `;
 

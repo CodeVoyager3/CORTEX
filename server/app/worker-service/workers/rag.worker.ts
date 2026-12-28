@@ -95,7 +95,10 @@ async function downloadRepositoryFiles(
     const relativePath = entry.entryName.split('/').slice(1).join('/');
     if (!relativePath || shouldSkipPath(relativePath)) continue;
     const isTsConfig =
-      relativePath === 'tsconfig.json' || relativePath.endsWith('/tsconfig.json');
+      relativePath === 'tsconfig.json' ||
+      relativePath.endsWith('/tsconfig.json') ||
+      relativePath === 'package.json' ||
+      relativePath.endsWith('/package.json');
     if (!isTsConfig && !SUPPORTED_EXTENSIONS.has(getExtension(relativePath))) continue;
 
     try {

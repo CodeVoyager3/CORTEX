@@ -703,3 +703,114 @@ test('computeBlastRiskScore weights findings by severity and enforces floors', (
     41,
   );
 });
+
+test('extractTsSymbolEdges bridges cast aliases, typed arrow wrappers, and local closures', () => {
+  const files = [
+    {
+      path: 'tsconfig.json',
+      content: JSON.stringify({ compilerOptions: { target: 'esnext' } }),
+    },
+    {
+      path: 'src/persist.ts',
+      content: [
+        'const persistImpl = (fn: () => void) => fn();',
+        'export const persist = persistImpl as unknown as (fn: () => void) => void;',
+      ].join('\n'),
+    },
+    {
+      path: 'src/react.ts',
+      content: [
+        'export function useStore() { return 1; }',
+        'const createImpl = () => {',
+        '  const useBoundStore = () => useStore();',
+        '  return useBoundStore;',
+        '};',
+        'export const create = (() => createImpl()) as () => () => number;',
+      ].join('\n'),
+    },
+    {
+      path: 'tests/app.test.ts',
+      content: [
+        "import { persist } from '../src/persist';",
+        "import { create } from '../src/react';",
+        'export function runTest() {',
+        '  persist(() => {});',
+        '  return create();',
+        '}',
+      ].join('\n'),
+    },
+  ];
+
+  const edges = extractTsSymbolEdges(files);
+  assert.ok(
+    edges.some((e) => e.fromFile === 'src/persist.ts' && e.fromSymbol === 'persist' && e.toSymbol === 'persistImpl'),
+    'expected alias edge persist -> persistImpl',
+  );
+  assert.ok(
+    edges.some((e) => e.fromFile === 'src/react.ts' && e.fromSymbol === 'createImpl' && e.toSymbol === 'useStore'),
+    'expected local closure edge createImpl -> useStore',
+  );
+  assert.ok(
+    edges.some((e) => e.fromFile === 'src/react.ts' && e.fromSymbol === 'create' && e.toSymbol === 'createImpl'),
+    'expected typed arrow wrapper edge create -> createImpl',
+  );
+});
+
+test('extractTsSymbolEdges resolves HOF bindings, extended tsconfigs, and package exports', () => {
+  const files = [
+    {
+      path: 'package.json',
+      content: JSON.stringify({
+        name: 'my-lib',
+        exports: {
+          '.': { import: './dist/index.mjs' },
+          './extra': { import: './dist/extra/index.mjs' },
+        },
+      }),
+    },
+    {
+      path: 'tsconfig.json',
+      content: JSON.stringify({ compilerOptions: { target: 'esnext' } }),
+    },
+    {
+      path: 'test/tsconfig.json',
+      content: JSON.stringify({ extends: '../tsconfig.json' }),
+    },
+    {
+      path: 'src/index.ts',
+      content: [
+        'const wrap = <T>(fn: T): T => fn;',
+        'export const coreHandler = () => 42;',
+        'export const useLib = wrap(coreHandler);',
+      ].join('\n'),
+    },
+    {
+      path: 'src/extra/index.ts',
+      content: 'export const runExtra = () => 1;\n',
+    },
+    {
+      path: 'test/lib.test.ts',
+      content: [
+        "import { useLib } from 'my-lib';",
+        "import { runExtra } from 'my-lib/extra';",
+        'export function testAll() {',
+        '  return useLib() + runExtra();',
+        '}',
+      ].join('\n'),
+    },
+  ];
+
+  const edges = extractTsSymbolEdges(files);
+  assert.ok(
+    edges.some((e) => e.fromFile === 'src/index.ts' && e.fromSymbol === 'useLib' && e.toSymbol === 'coreHandler'),
+    'expected HOF binding edge useLib -> coreHandler',
+  );
+  assert.ok(
+    edges.some((e) => e.fromFile === 'test/lib.test.ts' && e.toFile === 'src/index.ts' && e.toSymbol === 'useLib'),
+    'expected extended tsconfig + package export edge test -> src/index.ts::useLib',
+  );
+  assert.ok(
+    edges.some((e) => e.fromFile === 'test/lib.test.ts' && e.toFile === 'src/extra/index.ts' && e.toSymbol === 'runExtra'),
+    'expected subpath package export edge test -> src/extra/index.ts::runExtra',
+  );
+});
