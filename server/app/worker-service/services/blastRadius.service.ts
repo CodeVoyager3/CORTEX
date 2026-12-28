@@ -60,10 +60,18 @@ export function dedupeBasicBlastResults(items: ImpactedChunk[]): ImpactedChunk[]
   return output;
 }
 
+const SEVERITY_RISK_WEIGHT: Record<string, number> = {
+  critical: 35,
+  high: 25,
+  medium: 12,
+  low: 5,
+};
+
 export function computeBlastRiskScore(
   blastRadius: ImpactedChunk[],
-  issueCount = 0,
+  issuesOrCount: number | ReadonlyArray<{ severity: string }> = 0,
 ): number {
+  const issueCount = typeof issuesOrCount === 'number' ? issuesOrCount : issuesOrCount.length;
   if (blastRadius.length === 0 && issueCount === 0) return 0;
 
   let directCount = 0;
@@ -78,14 +86,27 @@ export function computeBlastRiskScore(
     else hop3Count += 1;
   }
 
+  let issueScore = 0;
+  let severityFloor = 0;
+  if (typeof issuesOrCount === 'number') {
+    issueScore = issuesOrCount * 10;
+  } else {
+    for (const issue of issuesOrCount) {
+      const sev = issue.severity.toLowerCase();
+      issueScore += SEVERITY_RISK_WEIGHT[sev] ?? 10;
+      if (sev === 'critical') severityFloor = Math.max(severityFloor, 65);
+      else if (sev === 'high') severityFloor = Math.max(severityFloor, 40);
+    }
+  }
+
   const rawScore =
     directCount * 12 +
     hop2Count * 6 +
     hop3Count * 3 +
     impactedFiles.size * 4 +
-    issueCount * 10;
+    issueScore;
 
-  return Math.min(100, Math.max(0, Math.round(rawScore)));
+  return Math.min(100, Math.max(severityFloor, Math.round(rawScore)));
 }
 
 interface SymbolEdgeBlastRow {

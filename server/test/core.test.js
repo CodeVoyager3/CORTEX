@@ -689,3 +689,17 @@ test('canPostPrComment requires both an installationId and configured GitHub App
   assert.equal(canPostPrComment(undefined, false), false);
   assert.equal(canPostPrComment(12345, true), true);
 });
+
+test('computeBlastRiskScore weights findings by severity and enforces floors', () => {
+  assert.equal(computeBlastRiskScore([], [{ severity: 'low' }]), 5);
+  assert.equal(computeBlastRiskScore([], [{ severity: 'medium' }]), 12);
+  assert.equal(computeBlastRiskScore([], [{ severity: 'high' }]), 40);
+  assert.equal(computeBlastRiskScore([], [{ severity: 'critical' }]), 65);
+  assert.equal(
+    computeBlastRiskScore(
+      [{ id: '1', filePath: 'a.ts', symbolName: 'fn', nodeType: 'function', hopDepth: 1, reason: 'direct_call' }],
+      [{ severity: 'high' }],
+    ),
+    41,
+  );
+});

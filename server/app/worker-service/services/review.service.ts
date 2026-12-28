@@ -312,7 +312,7 @@ export class ReviewService {
           severity: i.severity,
         }));
         const cachedRisk =
-          existing.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues.length);
+          existing.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues);
         const commentBody = formatCommentBody(
           cachedIssues,
           cachedBlastRadius,
@@ -356,7 +356,7 @@ export class ReviewService {
             severity: i.severity,
           }));
           const cachedRisk =
-            afterWait.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues.length);
+            afterWait.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues);
           const commentBody = formatCommentBody(
             cachedIssues,
             cachedBlastRadius,
@@ -547,7 +547,7 @@ export class ReviewService {
         });
       }
 
-      const riskScore = computeBlastRiskScore(blastRadius, issues.length);
+      const riskScore = computeBlastRiskScore(blastRadius, issues);
 
       await prisma.pRReview.update({
         where: { id: review.id },

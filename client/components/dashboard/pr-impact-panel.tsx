@@ -454,20 +454,41 @@ export function PRImpactPanel({
       ? sortedIssues.filter((i) => i.severity === 'critical' || i.severity === 'high')
       : sortedIssues.filter((i) => i.severity === severityFilter);
 
+  const criticalCount = sortedIssues.filter((i) => i.severity === 'critical').length;
+  const highCount = sortedIssues.filter((i) => i.severity === 'high').length;
+  const highestSeverityNote =
+    criticalCount > 0
+      ? `${criticalCount} critical finding${criticalCount === 1 ? '' : 's'}`
+      : highCount > 0
+      ? `${highCount} high finding${highCount === 1 ? '' : 's'}`
+      : sortedIssues.length > 0
+      ? `${sortedIssues.length} finding${sortedIssues.length === 1 ? '' : 's'}`
+      : null;
+
   const testHitCount = blastItems.filter((b) => isTestPath(b.filePath)).length;
   const verdictLine =
     blastItems.length === 0
-      ? 'No downstream callers affected'
+      ? highestSeverityNote
+        ? `No downstream callers affected · ${highestSeverityNote}`
+        : 'No downstream callers affected'
       : `${blastItems.length} caller${blastItems.length === 1 ? '' : 's'} affected, ${
           testHitCount === 0
             ? 'no tests changed'
             : `${testHitCount} test file${testHitCount === 1 ? '' : 's'} in blast radius`
-        }`;
+        }${highestSeverityNote ? ` · ${highestSeverityNote}` : ''}`;
 
   const owner = detail?.repository?.owner ?? targetRepo?.owner ?? '';
   const repoName = detail?.repository?.name ?? targetRepo?.name ?? '';
   const sha = detail?.headSha ?? detail?.repository?.lastIndexedSha ?? targetRepo?.lastIndexedSha;
-  const risk = typeof detail?.riskScore === 'number' ? riskLabel(detail.riskScore) : null;
+  const rawRisk = typeof detail?.riskScore === 'number' ? riskLabel(detail.riskScore) : null;
+  const risk =
+    rawRisk && typeof detail?.riskScore === 'number'
+      ? criticalCount > 0 && detail.riskScore < 65
+        ? { ...riskLabel(65), label: `${criticalCount} critical` }
+        : highCount > 0 && detail.riskScore < 30
+        ? { ...riskLabel(40), label: `${highCount} high` }
+        : rawRisk
+      : null;
 
   const summaryLine =
     reviews.length === 0
