@@ -9,9 +9,9 @@ import { GITHUB_REPO_URL } from './data';
 
 const DOCK_ITEMS = [
   { id: 'features', label: 'FEATURES', href: '#features' },
-  { id: 'the-repo', label: 'THE REPO', href: '#the-repo' },
+  { id: 'the-repo', label: 'THE PR', href: '#the-repo' },
   { id: 'showcase', label: 'SHOWCASE', href: '#showcase' },
-  { id: 'engine', label: 'ENGINE', href: '#engine', dot: true },
+  { id: 'engine', label: 'SCORE', href: '#engine', dot: true },
   { id: 'faq', label: 'FAQ', href: '#faq' },
 ];
 

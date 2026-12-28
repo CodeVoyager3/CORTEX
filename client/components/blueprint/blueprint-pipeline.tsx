@@ -77,14 +77,14 @@ export function BlueprintPipeline() {
         {/* Two-tone editorial intro matching reference */}
         <div className="features-intro max-w-[660px] space-y-6">
           <h2 className="font-sans text-[clamp(2.25rem,3.6vw,3.15rem)] font-medium leading-[1.08] tracking-[-0.028em]">
-            <span className="text-white block">Every caller already traced.</span>
-            <span className="text-[#9E9C95] block">So you review what actually breaks.</span>
+            <span className="text-white block">Every caller found for you.</span>
+            <span className="text-[#9E9C95] block">So you review what can actually break.</span>
           </h2>
 
           <p className="text-[16px] sm:text-[18px] leading-[1.45] text-[#DEDEDE]/80 max-w-[54ch]">
-            A production PR guard for teams that outgrew noisy name-matching graphs. Exact
-            AST edges, base-branch policy checks, and deterministic fallbacks—wired once
-            and running inside a single PostgreSQL-backed process.
+            Diffs only show edited lines. Cortex shows the functions that depend on your
+            change, checks your rules from the target branch, and keeps one clear summary
+            updated on your pull request.
           </p>
         </div>
 

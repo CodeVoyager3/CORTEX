@@ -18,15 +18,15 @@ function colorizeLine(line: string): string {
   return 'text-[#CFCBC1]';
 }
 
-const FOLDERS = ['ROOT', 'APP / WORKER-SERVICE', 'PACKAGE / AST'];
+const FOLDERS = ['PULL REQUEST', 'SRC / CART', 'SRC / CHECKOUT'];
 
 export function BlueprintIde() {
-  const [engineTab, setEngineTab] = useState<'ts' | 'basic'>('ts');
-  const [activeFileId, setActiveFileId] = useState<string>('readme');
+  const [engineTab, setEngineTab] = useState<'shop' | 'comment'>('shop');
+  const [activeFileId, setActiveFileId] = useState<string>('pr-comment');
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({
-    ROOT: true,
-    'APP / WORKER-SERVICE': true,
-    'PACKAGE / AST': true,
+    'PULL REQUEST': true,
+    'SRC / CART': true,
+    'SRC / CHECKOUT': true,
   });
   const [terminalOpen, setTerminalOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -34,8 +34,8 @@ export function BlueprintIde() {
   const [termInput, setTermInput] = useState('');
   const [termHistory, setTermHistory] = useState<Array<{ cmd: string; out: string }>>([
     {
-      cmd: 'cortex review --pr 42 # example',
-      out: 'risk 74/100 · 3 direct · 2 hop-2 · 0 rule violations (main)',
+      cmd: 'cortex check --pr 14 # example shop app',
+      out: 'risk 52/100 (moderate) · 2 direct · 1 two-step · 3 files · 1 rule finding',
     },
   ]);
   const termEndRef = useRef<HTMLDivElement | null>(null);
@@ -107,8 +107,8 @@ export function BlueprintIde() {
   }, []);
 
   const visibleFiles = useMemo(() => {
-    if (engineTab === 'ts') return IDE_REPO_FILES.filter((f) => f.engine !== 'basic');
-    return IDE_REPO_FILES.filter((f) => f.engine !== 'ts');
+    if (engineTab === 'shop') return IDE_REPO_FILES;
+    return IDE_REPO_FILES.filter((f) => f.engine === 'all');
   }, [engineTab]);
 
   const activeFile =
@@ -152,12 +152,12 @@ export function BlueprintIde() {
     if (cmd === 'help') {
       out = 'commands: ls | cat .cortexrc.json | score | clear';
     } else if (cmd === 'ls') {
-      out = IDE_REPO_FILES.map((f) => f.path).join('  ');
+      out = IDE_REPO_FILES.map((f) => f.name.toLowerCase()).join('  ');
     } else if (cmd === 'cat .cortexrc.json') {
       out = CORTEXRC_SNIPPET;
-      setActiveFileId('cortexrc');
+      setActiveFileId('rules');
     } else if (cmd === 'score') {
-      out = 'min(100, 12*direct + 6*hop2 + 3*hop3 + 4*files + 10*findings)';
+      out = '+24 direct (2) + +6 two-step (1) + +12 files (3) + +10 rule (1) = 52 of 100';
     }
     setTermHistory((prev) => [...prev.slice(-4), { cmd, out }]);
     setTermInput('');
@@ -165,8 +165,8 @@ export function BlueprintIde() {
   };
 
   const fileIcon = (id: string) => {
-    if (id === 'cortexrc') return <FileJson className="w-3.5 h-3.5 shrink-0 text-[#FF9100]" />;
-    if (id === 'readme') return <FileText className="w-3.5 h-3.5 shrink-0 text-[#8E8C84]" />;
+    if (id === 'rules') return <FileJson className="w-3.5 h-3.5 shrink-0 text-[#FF9100]" />;
+    if (id === 'pr-comment') return <FileText className="w-3.5 h-3.5 shrink-0 text-[#8E8C84]" />;
     return <FileCode2 className="w-3.5 h-3.5 shrink-0 text-[#DEDEDE]" />;
   };
 
@@ -189,31 +189,31 @@ export function BlueprintIde() {
             <button
               type="button"
               onClick={() => {
-                setEngineTab('ts');
-                if (activeFileId === 'cpp') setActiveFileId('blast');
+                setEngineTab('shop');
+                setActiveFileId('pricing');
               }}
               className={`ca-focus px-2.5 py-1 rounded-[3px] transition-colors cursor-pointer ${
-                engineTab === 'ts' ? 'bg-[#DEDEDE] text-[#191919] font-medium' : 'text-[#9E9C95] hover:text-white'
+                engineTab === 'shop' ? 'bg-[#DEDEDE] text-[#191919] font-medium' : 'text-[#9E9C95] hover:text-white'
               }`}
             >
-              TS / JS
+              SHOP APP
             </button>
             <button
               type="button"
               onClick={() => {
-                setEngineTab('basic');
-                setActiveFileId('cpp');
+                setEngineTab('comment');
+                setActiveFileId('pr-comment');
               }}
               className={`ca-focus px-2.5 py-1 rounded-[3px] transition-colors cursor-pointer ${
-                engineTab === 'basic' ? 'bg-[#DEDEDE] text-[#191919] font-medium' : 'text-[#9E9C95] hover:text-white'
+                engineTab === 'comment' ? 'bg-[#DEDEDE] text-[#191919] font-medium' : 'text-[#9E9C95] hover:text-white'
               }`}
             >
-              PY / C++
+              PR COMMENT
             </button>
           </div>
 
           <span className="hidden md:inline text-[#B8B6AF] tracking-[0.08em]">
-            THIS IS THE ACTUAL REPO.
+            SEE IT ON A PR.
           </span>
 
           {/* Shortcut triggers */}
@@ -356,7 +356,7 @@ export function BlueprintIde() {
                   {termHistory.map((entry, idx) => (
                     <div key={idx} className="space-y-0.5">
                       <div className="text-[#8E8C84]">
-                        ~/cortex-pr-guard <span className="text-white">&gt;</span>{' '}
+                        ~/shop-app <span className="text-white">&gt;</span>{' '}
                         <span className="text-[#FF9100]">{entry.cmd}</span>
                       </div>
                       <div className="text-[#DEDEDE] break-all pl-2">{entry.out}</div>
@@ -372,14 +372,14 @@ export function BlueprintIde() {
                     className="flex items-center gap-2 text-[#8E8C84]"
                   >
                     <span className="shrink-0">
-                      ~/cortex-pr-guard <span className="text-white">&gt;</span>
+                      ~/shop-app <span className="text-white">&gt;</span>
                     </span>
                     <input
                       type="text"
                       value={termInput}
                       onChange={(e) => setTermInput(e.target.value)}
                       placeholder="try: ls, cat .cortexrc.json, score, clear"
-                      aria-label="Interactive repository terminal"
+                      aria-label="Interactive example terminal"
                       className="flex-1 min-w-0 bg-transparent text-[#F1EEE7] placeholder:text-[#66645E] outline-none"
                     />
                   </form>
@@ -390,9 +390,9 @@ export function BlueprintIde() {
         </div>
             {/* Bottom Status Bar (Reference Match) */}
             <div className="shrink-0 h-8 bg-[#181818] border-t border-white/[0.08] px-4 flex items-center justify-between gap-4 font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#9E9C95]">
-              <span className="truncate">MAIN · PER-TSCONFIG TS-MORPH</span>
+              <span className="truncate">EXAMPLE PULL REQUEST · SHOP APP</span>
               <span className="hidden sm:inline truncate">
-                BASE-BRANCH .CORTEXRC.JSON · 3-HOP BLAST RADIUS
+                RISK 52 OF 100 · 3 AFFECTED FILES · 1 RULE FINDING
               </span>
             </div>
           </div>

@@ -6,10 +6,15 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Check, Copy } from 'lucide-react';
 import { OdometerNumber, TicketButton } from './primitives';
 import { CORTEXRC_SNIPPET, TICKET_CHECKLIST, TICKET_PRESETS } from './data';
+import { DEFAULT_INSTALL_TARGET, type InstallTarget } from './live-data';
 
 gsap.registerPlugin(ScrollTrigger);
 
-export function BlueprintQuickstart() {
+export function BlueprintQuickstart({
+  installTarget = DEFAULT_INSTALL_TARGET,
+}: {
+  installTarget?: InstallTarget;
+}) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const [presetId, setPresetId] = useState(TICKET_PRESETS[0]!.id);
   const [copied, setCopied] = useState(false);
@@ -93,11 +98,11 @@ export function BlueprintQuickstart() {
         {/* Top row matching reference 11-pricing.png */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <h2 className="font-sans text-[clamp(2.25rem,3.6vw,3.15rem)] font-medium leading-[1.06] tracking-[-0.03em] text-[#232323]">
-            One process.
+            Install once.
             <br />
-            Zero Redis.
+            See what breaks.
             <br />
-            Open source.
+            Merge clearly.
           </h2>
 
           <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.06em] text-[#5B5A56]">
@@ -111,7 +116,7 @@ export function BlueprintQuickstart() {
                 </span>
               ))}
             </span>
-            <span>EXPRESS 5 · POSTGRESQL 16 · PG-BOSS</span>
+            <span>BEST FOR TS &amp; JS · BASIC PY &amp; C++</span>
           </div>
         </div>
 
@@ -195,22 +200,23 @@ export function BlueprintQuickstart() {
                   {copied ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
-                      COPIED .CORTEXRC.JSON
+                      COPIED EXAMPLE RULES
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      COPY .CORTEXRC.JSON
+                      COPY EXAMPLE RULES
                     </>
                   )}
                 </button>
 
                 <TicketButton
-                  left="OPEN"
-                  right="DASHBOARD"
+                  left="INSTALL"
+                  right="ON GITHUB"
                   variant="light"
                   notchBg="#1C1C1C"
-                  href="/dashboard"
+                  href={installTarget.href}
+                  external={installTarget.external}
                 />
               </div>
             </div>
@@ -219,12 +225,8 @@ export function BlueprintQuickstart() {
 
         {/* Honest footnote */}
         <p className="text-[13px] leading-[1.55] text-[#5B5A56] max-w-[60ch]">
-          Risk score formula:{' '}
-          <code className="font-mono text-[12px] text-[#232323]">
-            min(100, 12×direct + 6×hop2 + 3×hop3 + 4×files + 10×findings)
-          </code>
-          . It orders reviewer attention—it is not a probability of failure. Example PR
-          metrics above are labelled as sample output.
+          The risk score is a guide to where to look, not a chance of failure. Scores shown
+          here come from example pull requests for a fictional shop app.
         </p>
       </div>
     </section>

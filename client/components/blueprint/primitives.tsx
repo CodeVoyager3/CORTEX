@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -118,20 +118,29 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-interface SeamCell {
-  id: string;
-  col: number;
-  row: number;
+const SEAM_RAMP = ' .:-=+*#%@';
+const SEAM_NOISE_GLYPHS = '.:;+=xX#%@/|\\[]_-~';
+
+interface SeamParticle {
+  homeX: number;
+  homeY: number;
+  ox: number;
+  oy: number;
+  vx: number;
+  vy: number;
   ch: string;
-  kind: 'solid' | 'invert' | 'glyph';
+  row: number;
+  kind: 'solid' | 'invert' | 'glyph' | 'ambient';
+  onLightHalf: boolean;
+  phase: number;
+  driftDir: number;
+  baseAlpha: number;
 }
 
-const SEAM_COLS = 96;
-const SEAM_ROWS = 14;
-
 /**
- * Deterministic monochrome ASCII/pixel-block dissolution band with subtle
- * ScrollTrigger-scrubbed horizontal counter-drift across alternating rows.
+ * High-density monochrome ASCII dissolution divider rendered on <canvas>.
+ * Hovering physically scatters, spreads, and dissolves glyphs via damped
+ * spring physics with zero colour highlighting.
  */
 export function ArchitecturalSeam({
   direction,
@@ -143,168 +152,312 @@ export function ArchitecturalSeam({
   seed?: number;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pointerRef = useRef({ x: -9999, y: -9999, vx: 0, vy: 0, active: false });
+  const scrollShiftRef = useRef(0);
 
-  const { bgTop, bgBottom, evenCells, oddCells } = useMemo(() => {
-    const rand = mulberry32(seed * 7919 + (direction === 'light-to-dark' ? 11 : 97));
-    const even: SeamCell[] = [];
-    const odd: SeamCell[] = [];
-    const tokens = SEAM_TOKENS;
+  const bgTop = direction === 'light-to-dark' ? '#F1EEE7' : darkBg;
+  const bgBottom = direction === 'light-to-dark' ? darkBg : '#F1EEE7';
 
-    for (let r = 0; r < SEAM_ROWS; r++) {
-      const distFromMid = Math.abs(r - (SEAM_ROWS - 1) / 2) / ((SEAM_ROWS - 1) / 2);
-      const density = Math.pow(1 - distFromMid, 1.55);
-      const target = r % 2 === 0 ? even : odd;
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-      let c = 0;
-      while (c < SEAM_COLS) {
-        const roll = rand();
-        if (roll < density * 0.42) {
-          const token = tokens[Math.floor(rand() * tokens.length)]!;
-          const invertBlock = rand() < 0.34;
-          const solidBlock = !invertBlock && rand() < 0.25;
-          for (let k = 0; k < token.length && c + k < SEAM_COLS; k++) {
-            const ch = token[k]!;
-            if (ch === ' ' && rand() < 0.2) continue;
-            target.push({
-              id: `${r}-${c + k}`,
-              col: c + k,
-              row: r,
-              ch,
-              kind: invertBlock ? 'invert' : solidBlock ? 'solid' : 'glyph',
-            });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let cellW = 9;
+    let cellH = 12;
+    let particles: SeamParticle[] = [];
+    let raf = 0;
+
+    const buildField = () => {
+      const rand = mulberry32(seed * 7919 + (direction === 'light-to-dark' ? 11 : 97));
+      cellW = width < 640 ? 8 : 9;
+      cellH = width < 640 ? 10 : 11;
+      const cols = Math.max(40, Math.floor(width / cellW));
+      const rows = Math.max(18, Math.floor(height / cellH));
+      const padY = (height - rows * cellH) * 0.5;
+      const padX = (width - cols * cellW) * 0.5;
+      const tokens = SEAM_TOKENS;
+      const next: SeamParticle[] = [];
+
+      // Precompute an organic noise-shaped seam midline per column (no straight horizontal line)
+      const colMid = new Float32Array(cols);
+      for (let c = 0; c < cols; c++) {
+        const u = c / Math.max(1, cols - 1);
+        const w1 = Math.sin(u * 9.5 + seed * 1.1) * 0.08;
+        const w2 = Math.cos(u * 23.0 - seed * 0.7) * 0.045;
+        const w3 = (rand() - 0.5) * 0.06;
+        colMid[c] = 0.5 + w1 + w2 + w3;
+      }
+
+      for (let r = 0; r < rows; r++) {
+        const yNorm = r / Math.max(1, rows - 1);
+        const driftDir = r % 2 === 0 ? 1 : -1;
+
+        let c = 0;
+        while (c < cols) {
+          const mid = colMid[c] ?? 0.5;
+          const distFromMid = Math.abs(yNorm - mid) * 2;
+          const density = Math.pow(Math.max(0, 1 - distFromMid), 1.05);
+          const onLightHalf = direction === 'light-to-dark' ? yNorm < mid : yNorm >= mid;
+          const wave =
+            0.5 +
+            0.5 *
+              Math.sin((c / cols) * 14 + seed * 0.7 + r * 0.55) *
+              Math.cos((c / cols) * 6.5 - r * 0.35);
+          const roll = rand();
+
+          // Embedded monochrome token strips
+          if (roll < density * 0.14 && c < cols - 8) {
+            const token = tokens[Math.floor(rand() * tokens.length)]!;
+            const isInvert = rand() < 0.45;
+            const isSolid = !isInvert && rand() < 0.32;
+            for (let k = 0; k < token.length && c + k < cols; k++) {
+              const ch = token[k]!;
+              const localMid = colMid[c + k] ?? mid;
+              const localLight = direction === 'light-to-dark' ? yNorm < localMid : yNorm >= localMid;
+              next.push({
+                homeX: padX + (c + k + 0.5) * cellW,
+                homeY: padY + (r + 0.5) * cellH,
+                ox: 0,
+                oy: 0,
+                vx: 0,
+                vy: 0,
+                ch,
+                row: r,
+                kind: isInvert ? 'invert' : isSolid ? 'solid' : 'glyph',
+                onLightHalf: localLight,
+                phase: rand() * Math.PI * 2,
+                driftDir,
+                baseAlpha: isInvert ? 1 : isSolid ? 0.94 : 0.84,
+              });
+            }
+            c += token.length + Math.floor(rand() * 3) + 1;
+            continue;
           }
-          c += token.length + Math.floor(rand() * 4) + 1;
-        } else if (roll < density * 0.72) {
-          const ch = tokens[Math.floor(rand() * tokens.length)]![0] ?? ':';
-          target.push({
-            id: `${r}-${c}`,
-            col: c,
-            row: r,
-            ch,
-            kind: rand() < 0.22 ? 'invert' : 'glyph',
-          });
-          c += Math.floor(rand() * 3) + 1;
-        } else {
+
+          // Dense organic ASCII + pixel-block dissolution forming the actual boundary
+          const fillChance = density * (0.72 + wave * 0.28);
+          if (roll < fillChance) {
+            const glyphRoll = Math.min(
+              1,
+              Math.max(0, density * 0.7 + wave * 0.3 + (rand() - 0.5) * 0.25),
+            );
+            const isBlock = distFromMid < 0.42 && rand() < 0.32 + (1 - distFromMid / 0.42) * 0.28;
+            const ch =
+              rand() < 0.28
+                ? SEAM_NOISE_GLYPHS[Math.floor(rand() * SEAM_NOISE_GLYPHS.length)]!
+                : SEAM_RAMP[Math.min(SEAM_RAMP.length - 1, Math.floor(glyphRoll * SEAM_RAMP.length))]!;
+            if (ch !== ' ' || isBlock) {
+              next.push({
+                homeX: padX + (c + 0.5) * cellW,
+                homeY: padY + (r + 0.5) * cellH,
+                ox: 0,
+                oy: 0,
+                vx: 0,
+                vy: 0,
+                ch: ch === ' ' ? ':' : ch,
+                row: r,
+                kind: isBlock ? 'invert' : 'ambient',
+                onLightHalf,
+                phase: rand() * Math.PI * 2,
+                driftDir,
+                baseAlpha: isBlock ? 0.96 : 0.32 + glyphRoll * 0.64,
+              });
+            }
+          }
           c += 1;
         }
       }
-    }
 
-    return {
-      bgTop: direction === 'light-to-dark' ? '#F1EEE7' : darkBg,
-      bgBottom: direction === 'light-to-dark' ? darkBg : '#F1EEE7',
-      evenCells: even,
-      oddCells: odd,
+      particles = next;
     };
-  }, [direction, darkBg, seed]);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    const resize = () => {
+      const rect = container.getBoundingClientRect();
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      width = Math.max(1, Math.floor(rect.width));
+      height = Math.max(1, Math.floor(rect.height));
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildField();
+    };
 
-    const mm = gsap.matchMedia();
-    mm.add('(prefers-reduced-motion: no-preference)', () => {
-      const evenLayer = el.querySelector('.seam-layer-even');
-      const oddLayer = el.querySelector('.seam-layer-odd');
-      if (evenLayer) {
-        gsap.fromTo(
-          evenLayer,
-          { xPercent: -2.2 },
-          {
-            xPercent: 2.2,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: el,
-              start: 'top bottom',
-              end: 'bottom top',
-              scrub: 0.5,
-            },
+    const draw = (timeMs: number) => {
+      const t = reduced ? 0 : timeMs * 0.001;
+      const ptr = pointerRef.current;
+      const shift = reduced ? 0 : scrollShiftRef.current;
+
+      // Smooth seamless gradient background — NO solid horizontal dividing line
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, bgTop);
+      grad.addColorStop(0.24, bgTop);
+      grad.addColorStop(0.76, bgBottom);
+      grad.addColorStop(1, bgBottom);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.font = `500 ${cellW === 8 ? 8.5 : 9.5}px var(--ascii-font), ui-monospace, Menlo, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const radius = 152;
+      const rSq = radius * radius;
+      const ptrSpeed = Math.min(18, Math.hypot(ptr.vx, ptr.vy));
+
+      for (let i = 0; i < particles.length; i++) {
+        const pt = particles[i]!;
+        const scrollX = pt.driftDir * shift;
+        const ambientX = reduced ? 0 : Math.sin(t * 0.9 + pt.phase) * 0.9;
+        const anchorX = pt.homeX + scrollX + ambientX;
+        const anchorY = pt.homeY;
+
+        if (!reduced) {
+          // Radial spread + swirling dissolve impulse from pointer
+          if (ptr.active) {
+            const curX = anchorX + pt.ox;
+            const curY = anchorY + pt.oy;
+            const dx = curX - ptr.x;
+            const dy = curY - ptr.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < rSq && d2 > 0.01) {
+              const d = Math.sqrt(d2);
+              const f = Math.pow(1 - d / radius, 1.45);
+              const nx = dx / d;
+              const ny = dy / d;
+              const push = f * (6.8 + ptrSpeed * 0.36);
+              pt.vx += nx * push - ny * f * 1.65;
+              pt.vy += ny * push + nx * f * 1.65;
+            }
+          }
+
+          // Damped spring back toward rest position
+          pt.vx += -pt.ox * 0.085;
+          pt.vy += -pt.oy * 0.085;
+          pt.vx *= 0.82;
+          pt.vy *= 0.82;
+          pt.ox += pt.vx;
+          pt.oy += pt.vy;
+          if (Math.abs(pt.ox) < 0.04 && Math.abs(pt.vx) < 0.04) pt.ox = pt.vx = 0;
+          if (Math.abs(pt.oy) < 0.04 && Math.abs(pt.vy) < 0.04) pt.oy = pt.vy = 0;
+        }
+
+        const disp = Math.hypot(pt.ox, pt.oy);
+        const x = anchorX + pt.ox;
+        const y = anchorY + pt.oy;
+        if (x < -20 || x > width + 20 || y < -20 || y > height + 20) continue;
+
+        // Contrast-aware monochrome ink relative to smooth vertical transition
+        const yFrac = Math.max(0, Math.min(1, y / Math.max(1, height)));
+        const onLight = direction === 'light-to-dark' ? yFrac < 0.5 : yFrac >= 0.5;
+        let ch = pt.ch;
+        let alpha = pt.baseAlpha;
+
+        // When disturbed, glyphs morph/dissolve into lighter fragments
+        if (disp > 3.5) {
+          const decay = Math.min(1, disp / 58);
+          if (pt.kind !== 'invert') {
+            const rampIdx = Math.max(
+              1,
+              Math.min(SEAM_RAMP.length - 1, Math.round((1 - decay) * (SEAM_RAMP.length - 2))),
+            );
+            if (disp > 10) ch = SEAM_RAMP[rampIdx]!;
+          }
+          alpha = Math.max(0.24, pt.baseAlpha * (1 - decay * 0.4));
+        }
+
+        ctx.globalAlpha = alpha;
+        if (pt.kind === 'invert') {
+          const bw = disp > 8 ? cellW * Math.max(0.42, 1 - Math.min(0.58, disp / 88)) : cellW + 0.4;
+          const bh = disp > 8 ? cellH * Math.max(0.42, 1 - Math.min(0.58, disp / 88)) : cellH + 0.4;
+          ctx.fillStyle = onLight ? darkBg : '#F1EEE7';
+          ctx.fillRect(x - bw * 0.5, y - bh * 0.5, bw, bh);
+          ctx.fillStyle = onLight ? '#F1EEE7' : '#232323';
+          ctx.fillText(ch, x, y + 0.5);
+        } else if (pt.kind === 'solid') {
+          ctx.fillStyle = onLight ? 'rgba(35,35,35,0.16)' : 'rgba(241,238,231,0.16)';
+          ctx.fillRect(x - cellW * 0.5, y - cellH * 0.5, cellW, cellH);
+          ctx.fillStyle = onLight ? '#232323' : '#DEDEDE';
+          ctx.fillText(ch, x, y + 0.5);
+        } else {
+          ctx.fillStyle = onLight ? '#232323' : '#F1EEE7';
+          ctx.fillText(ch, x, y + 0.5);
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      ptr.vx *= 0.6;
+      ptr.vy *= 0.6;
+
+      if (!reduced) {
+        raf = requestAnimationFrame(draw);
+      }
+    };
+
+    const st = !reduced
+      ? ScrollTrigger.create({
+          trigger: container,
+          start: 'top bottom',
+          end: 'bottom top',
+          scrub: 0.5,
+          onUpdate: (self) => {
+            scrollShiftRef.current = (self.progress - 0.5) * 44;
           },
-        );
+        })
+      : null;
+
+    resize();
+    draw(0);
+
+    const onMove = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      const nx = e.clientX - rect.left;
+      const ny = e.clientY - rect.top;
+      const ptr = pointerRef.current;
+      if (ptr.active) {
+        ptr.vx = nx - ptr.x;
+        ptr.vy = ny - ptr.y;
       }
-      if (oddLayer) {
-        gsap.fromTo(
-          oddLayer,
-          { xPercent: 2.2 },
-          {
-            xPercent: -2.2,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: el,
-              start: 'top bottom',
-              end: 'bottom top',
-              scrub: 0.5,
-            },
-          },
-        );
-      }
-    });
+      ptr.x = nx;
+      ptr.y = ny;
+      ptr.active = true;
+    };
+    const onLeave = () => {
+      pointerRef.current.active = false;
+      pointerRef.current.vx = 0;
+      pointerRef.current.vy = 0;
+    };
 
-    return () => mm.revert();
-  }, []);
+    window.addEventListener('resize', resize);
+    container.addEventListener('pointermove', onMove);
+    container.addEventListener('pointerleave', onLeave);
 
-  const renderCells = (list: SeamCell[]) =>
-    list.map((cell) => {
-      const onLightHalf =
-        direction === 'light-to-dark'
-          ? cell.row < SEAM_ROWS / 2
-          : cell.row >= SEAM_ROWS / 2;
-
-      let bg = 'transparent';
-      let fg = onLightHalf ? '#232323' : '#F1EEE7';
-
-      if (cell.kind === 'invert') {
-        bg = onLightHalf ? darkBg : '#F1EEE7';
-        fg = onLightHalf ? '#F1EEE7' : '#232323';
-      } else if (cell.kind === 'solid') {
-        bg = onLightHalf ? 'rgba(35,35,35,0.14)' : 'rgba(241,238,231,0.14)';
-        fg = onLightHalf ? '#232323' : '#DEDEDE';
-      }
-
-      return (
-        <span
-          key={cell.id}
-          className="flex items-center justify-center overflow-hidden"
-          style={{
-            gridColumn: cell.col + 1,
-            gridRow: cell.row + 1,
-            backgroundColor: bg,
-            color: fg,
-            opacity: cell.kind === 'glyph' ? 0.68 : 1,
-          }}
-        >
-          {cell.ch}
-        </span>
-      );
-    });
+    return () => {
+      cancelAnimationFrame(raf);
+      st?.kill();
+      window.removeEventListener('resize', resize);
+      container.removeEventListener('pointermove', onMove);
+      container.removeEventListener('pointerleave', onLeave);
+    };
+  }, [bgTop, bgBottom, darkBg, direction, seed]);
 
   return (
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="relative w-full h-[210px] sm:h-[260px] lg:h-[300px] overflow-hidden select-none pointer-events-none"
+      className="relative w-full h-[210px] sm:h-[260px] lg:h-[300px] overflow-hidden select-none cursor-crosshair"
       style={{
-        background: `linear-gradient(to bottom, ${bgTop} 0%, ${bgTop} 49%, ${bgBottom} 50%, ${bgBottom} 100%)`,
+        background: `linear-gradient(to bottom, ${bgTop} 0%, ${bgTop} 24%, ${bgBottom} 76%, ${bgBottom} 100%)`,
       }}
     >
-      <div
-        className="seam-layer-even absolute inset-0 grid font-mono text-[9px] sm:text-[10px] leading-none will-change-transform"
-        style={{
-          gridTemplateColumns: `repeat(${SEAM_COLS}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${SEAM_ROWS}, minmax(0, 1fr))`,
-        }}
-      >
-        {renderCells(evenCells)}
-      </div>
-      <div
-        className="seam-layer-odd absolute inset-0 grid font-mono text-[9px] sm:text-[10px] leading-none will-change-transform"
-        style={{
-          gridTemplateColumns: `repeat(${SEAM_COLS}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${SEAM_ROWS}, minmax(0, 1fr))`,
-        }}
-      >
-        {renderCells(oddCells)}
-      </div>
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
     </div>
   );
 }

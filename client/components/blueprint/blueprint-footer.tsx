@@ -7,18 +7,24 @@ import Link from 'next/link';
 import { CortexMark } from '@/components/brand/cortex-logo';
 import { ArchitecturalSeam, TicketButton } from './primitives';
 import { CORTEXRC_SNIPPET, GITHUB_REPO_URL } from './data';
+import { DEFAULT_INSTALL_TARGET, type InstallTarget } from './live-data';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const FOOTER_RINGS = [
-  { id: 'fr-1', r: 280, dir: 1, fontSize: 16, opacity: 0.72, text: 'CORTEX · PR IMPACT GUARD · TS-MORPH · ' },
-  { id: 'fr-2', r: 365, dir: -1, fontSize: 19, opacity: 0.85, text: 'BASE-BRANCH .CORTEXRC.JSON · 3-HOP WALK · ' },
-  { id: 'fr-3', r: 455, dir: 1, fontSize: 22, opacity: 0.94, text: 'DETERMINISTIC AST · POSTGRESQL 16 · PG-BOSS · ' },
-  { id: 'fr-4', r: 550, dir: -1, fontSize: 26, opacity: 0.65, text: 'CORTEX PR IMPACT GUARD · MERGE WITH PROOF · ' },
+  { id: 'fr-1', r: 280, dir: 1, fontSize: 16, opacity: 0.72, text: 'BLAST RADIUS · RISK SCORE · YOUR RULES · ' },
+  { id: 'fr-2', r: 365, dir: -1, fontSize: 19, opacity: 0.85, text: 'CALLERS · BEFORE YOU MERGE · RISK SCORE · ' },
+  { id: 'fr-3', r: 455, dir: 1, fontSize: 22, opacity: 0.94, text: 'YOUR RULES · BLAST RADIUS · CALLERS · ' },
+  { id: 'fr-4', r: 550, dir: -1, fontSize: 26, opacity: 0.65, text: 'BEFORE YOU MERGE · RISK SCORE · CALLERS · ' },
 ];
 
-export function BlueprintFooter() {
+export function BlueprintFooter({
+  installTarget = DEFAULT_INSTALL_TARGET,
+}: {
+  installTarget?: InstallTarget;
+}) {
   const footerRef = useRef<HTMLElement | null>(null);
+  const vortexSvgRef = useRef<SVGSVGElement | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -62,14 +68,48 @@ export function BlueprintFooter() {
     }
   };
 
+  const handleVortexMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const svg = vortexSvgRef.current;
+    if (!svg || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    const tx = nx * -26;
+    const ty = ny * -20;
+    const spread = Math.min(1, Math.hypot(nx, ny) * 2);
+    svg.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${(1.04 + spread * 0.04).toFixed(3)})`;
+    svg.querySelectorAll<SVGGElement>('.footer-vortex-ring-warp').forEach((warp, idx) => {
+      const dir = idx % 2 === 0 ? 1 : -1;
+      const offset = dir * (nx * 14 + ny * 10) * (0.4 + idx * 0.25);
+      const scale = 1 + spread * 0.045 * (idx % 2 === 0 ? 1 : -0.7);
+      warp.style.transform = `translate3d(${(tx * 0.14 * (idx + 1)).toFixed(1)}px, ${(ty * 0.14 * (idx + 1)).toFixed(1)}px, 0) rotate(${offset.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      warp.style.letterSpacing = `${(0.14 + spread * 0.16).toFixed(3)}em`;
+    });
+  };
+
+  const handleVortexLeave = () => {
+    const svg = vortexSvgRef.current;
+    if (!svg) return;
+    svg.style.transform = '';
+    svg.querySelectorAll<SVGGElement>('.footer-vortex-ring-warp').forEach((warp) => {
+      warp.style.transform = '';
+      warp.style.letterSpacing = '';
+    });
+  };
+
   return (
     <footer ref={footerRef} id="footer" className="relative bg-[#F1EEE7] text-[#232323]">
       {/* Closing Circular Vortex Portal Bookend (Matches Reference footer-20400.png) */}
-      <div className="footer-vortex-stage relative w-full min-h-[72svh] sm:min-h-[82svh] bg-[#191919] flex items-center justify-center overflow-hidden px-4 py-20">
+      <div
+        onPointerMove={handleVortexMove}
+        onPointerLeave={handleVortexLeave}
+        className="footer-vortex-stage relative w-full min-h-[72svh] sm:min-h-[82svh] bg-[#191919] flex items-center justify-center overflow-hidden px-4 py-20"
+      >
         <svg
+          ref={vortexSvgRef}
           viewBox="-620 -620 1240 1240"
           aria-hidden="true"
-          className="absolute w-[112vmax] h-[112vmax] max-w-none pointer-events-none select-none"
+          className="absolute w-[112vmax] h-[112vmax] max-w-none pointer-events-none select-none transition-transform duration-300 ease-out"
         >
           <defs>
             {FOOTER_RINGS.map((ring) => (
@@ -88,19 +128,21 @@ export function BlueprintFooter() {
             const fitted = ring.text.repeat(count);
             return (
               <g key={ring.id} className="footer-vortex-ring" data-dir={ring.dir}>
-                <text
-                  fill="#F1EEE7"
-                  fillOpacity={ring.opacity}
-                  fontSize={ring.fontSize}
-                  fontFamily="var(--font-geist-mono), ui-monospace, monospace"
-                  letterSpacing="0.14em"
-                  textLength={Math.round(circumference * 0.97)}
-                  lengthAdjust="spacing"
-                >
-                  <textPath href={`#${ring.id}`} startOffset="0%">
-                    {fitted}
-                  </textPath>
-                </text>
+                <g className="footer-vortex-ring-warp transition-transform duration-300 ease-out origin-center">
+                  <text
+                    fill="#F1EEE7"
+                    fillOpacity={ring.opacity}
+                    fontSize={ring.fontSize}
+                    fontFamily="var(--font-geist-mono), ui-monospace, monospace"
+                    letterSpacing="0.14em"
+                    textLength={Math.round(circumference * 0.97)}
+                    lengthAdjust="spacing"
+                  >
+                    <textPath href={`#${ring.id}`} startOffset="0%">
+                      {fitted}
+                    </textPath>
+                  </text>
+                </g>
               </g>
             );
           })}
@@ -114,11 +156,12 @@ export function BlueprintFooter() {
             is yours.
           </h2>
           <TicketButton
-            left="OPEN"
-            right="DASHBOARD"
+            left="INSTALL"
+            right="ON GITHUB"
             variant="dark"
             notchBg="#F1EEE7"
-            href="/dashboard"
+            href={installTarget.href}
+            external={installTarget.external}
           />
         </div>
       </div>
@@ -133,26 +176,26 @@ export function BlueprintFooter() {
             <CortexMark className="size-8 text-[#232323]" strokeWidth={3.2} />
             <div className="font-mono text-[16px] leading-[1.1] tracking-[0.04em] uppercase font-medium">
               <div>CORTEX</div>
-              <div>PR IMPACT GUARD</div>
+              <div>PR IMPACT CHECKS</div>
             </div>
           </div>
 
           <p className="text-[14.5px] leading-[1.5] text-[#5B5A56] max-w-[38ch]">
-            Drop this valid rule config at your repo root—CORTEX reads it from your base
-            branch on every pull request.
+            Drop this example rules file at your repo root. Cortex reads it from your
+            target branch on every pull request.
           </p>
 
           <div className="flex flex-wrap items-center gap-2 max-w-[520px]">
             <input
               type="text"
               readOnly
-              value=".cortexrc.json · no-api-to-worker"
-              aria-label="Starter configuration identifier"
+              value=".cortexrc.json · keep-cart-out-of-billing"
+              aria-label="Example rules configuration"
               className="flex-1 min-w-[200px] h-[40px] px-3.5 rounded-[5px] bg-[#E8E5DD] border border-[#232323]/[0.12] font-mono text-[12px] text-[#232323] outline-none"
             />
             <TicketButton
               left={copied ? 'COPIED' : 'COPY'}
-              right="CONFIG"
+              right="RULES"
               variant="dark"
               notchBg="#F1EEE7"
               showDot={!copied}
@@ -168,9 +211,9 @@ export function BlueprintFooter() {
             </div>
             <ul className="space-y-2 text-[#232323]">
               <li><a href="#features" className="hover:text-[#FF9100] transition-colors">FEATURES</a></li>
-              <li><a href="#the-repo" className="hover:text-[#FF9100] transition-colors">THE REPO</a></li>
+              <li><a href="#the-repo" className="hover:text-[#FF9100] transition-colors">THE PR</a></li>
               <li><a href="#showcase" className="hover:text-[#FF9100] transition-colors">SHOWCASE</a></li>
-              <li><a href="#engine" className="hover:text-[#FF9100] transition-colors">ENGINE</a></li>
+              <li><a href="#engine" className="hover:text-[#FF9100] transition-colors">SCORE</a></li>
             </ul>
           </div>
 
@@ -194,7 +237,7 @@ export function BlueprintFooter() {
 
       <div className="max-w-[1440px] mx-auto px-6 sm:px-12 lg:px-20 py-6 border-t border-[#232323]/[0.1] flex flex-wrap items-center justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.06em] text-[#5B5A56]">
         <span>© 2026 CORTEX</span>
-        <span>PR IMPACT GUARD · EXAMPLE DATA LABELLED</span>
+        <span>EXAMPLE PULL REQUEST DATA CLEARLY LABELLED</span>
       </div>
     </footer>
   );

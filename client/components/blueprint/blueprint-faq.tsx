@@ -7,10 +7,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Minus, Plus } from 'lucide-react';
 import { ArchitecturalSeam, TicketButton } from './primitives';
 import { EASE_OUT_EXPO, FAQ_ITEMS } from './data';
+import { DEFAULT_INSTALL_TARGET, type InstallTarget } from './live-data';
 
 gsap.registerPlugin(ScrollTrigger);
 
-export function BlueprintFaq() {
+export function BlueprintFaq({
+  installTarget = DEFAULT_INSTALL_TARGET,
+}: {
+  installTarget?: InstallTarget;
+}) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
@@ -53,11 +58,12 @@ export function BlueprintFaq() {
             </h2>
 
             <TicketButton
-              left="OPEN"
-              right="DASHBOARD"
+              left="INSTALL"
+              right="ON GITHUB"
               variant="light"
               notchBg="#232323"
-              href="/dashboard"
+              href={installTarget.href}
+              external={installTarget.external}
             />
           </div>
 
