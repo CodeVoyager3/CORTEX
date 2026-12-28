@@ -21,7 +21,7 @@ const {
   resetMemoryCache,
 } = require('../dist/package/cache/redis');
 const { evaluateArchitectureRules, parseCortexRc } = require('../dist/package/ast/rules');
-const { loadCortexRc, postPrComment } = require('../dist/app/worker-service/workers/review.worker');
+const { loadCortexRc, postPrComment, canPostPrComment } = require('../dist/app/worker-service/workers/review.worker');
 const {
   computeBlastRiskScore,
   isTsOrJsFile,
@@ -681,4 +681,11 @@ test('postPrComment skips gracefully on 401/403/404 and updates existing marker 
     },
   };
   await assert.rejects(() => postPrComment(serverErrorOctokit, 'owner', 'repo', 9, 'body'), /Internal Server Error/);
+});
+
+test('canPostPrComment requires both an installationId and configured GitHub App', () => {
+  assert.equal(canPostPrComment(undefined, true), false);
+  assert.equal(canPostPrComment(12345, false), false);
+  assert.equal(canPostPrComment(undefined, false), false);
+  assert.equal(canPostPrComment(12345, true), true);
 });

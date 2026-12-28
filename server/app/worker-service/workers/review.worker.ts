@@ -1,6 +1,7 @@
 import type { Octokit } from '@octokit/rest';
 import { QUEUE_NAMES, initQueues, type ReviewJobData } from '../../../package/queue';
 import { getOctokit } from '../../../package/github/client';
+import { githubAppConfigured } from '../../../package/config/env';
 import { upsertRepository } from '../../../package/db/prisma';
 import { parseCortexRc, type CortexRcConfig } from '../../../package/ast/rules';
 import { parseDiffBaseAndHeadHunks } from '../../../package/ast/diff';
@@ -93,6 +94,18 @@ export async function loadCortexRc(
     }
   }
   return undefined;
+}
+
+/**
+ * Only post comments back to GitHub when the GitHub App is configured and installed
+ * on the target repository. External public repos run read-only for the dashboard
+ * so we never attempt (or accidentally send) comments using a fallback PAT.
+ */
+export function canPostPrComment(
+  installationId: number | undefined,
+  appConfigured: boolean,
+): boolean {
+  return installationId !== undefined && appConfigured;
 }
 
 export interface PostCommentResult {
@@ -213,6 +226,13 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
 
   if (result.status !== 'completed' || !result.commentBody) {
     console.warn(`[Review Worker] Skipping GitHub comment — review status=${result.status}`);
+    return;
+  }
+
+  if (!canPostPrComment(installationId, githubAppConfigured)) {
+    console.log(
+      `[Review Worker] Skipping GitHub comment on ${owner}/${repoName}#${prNumber} (GitHub App not installed — read-only dashboard review).`,
+    );
     return;
   }
 
