@@ -4,7 +4,7 @@ import { CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRe
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Empty, Loading, PageHead, Risk, Tabs, plural, timeAgo } from '@/components/dashboard/bits';
+import { Empty, Loading, PageHead, Pager, Risk, Tabs, plural, timeAgo, usePages } from '@/components/dashboard/bits';
 import { NoRepositories } from '@/components/dashboard/connect';
 import styles from '@/components/dashboard/dashboard.module.css';
 import { affectedCount, isActive, needsLook, type PullRow, type PullState } from '@/components/dashboard/pulls';
@@ -77,12 +77,14 @@ function Row({ row, showRepo }: { row: PullRow; showRepo: boolean }) {
   );
 }
 
-function Group({ title, rows, showRepo }: { title: string; rows: PullRow[]; showRepo: boolean }) {
+function Group({ title, rows, showRepo, resetKey }: { title: string; rows: PullRow[]; showRepo: boolean; resetKey: string }) {
+  const { shown, pager } = usePages(rows, 15, resetKey);
   if (rows.length === 0) return null;
   return (
     <section className={styles.group}>
       <h2>{title}<span>{rows.length}</span></h2>
-      <ul>{rows.map((row) => <Row key={row.key} row={row} showRepo={showRepo} />)}</ul>
+      <ul>{shown.map((row) => <Row key={row.key} row={row} showRepo={showRepo} />)}</ul>
+      <Pager {...pager} label={`${title}, pages`} />
     </section>
   );
 }
@@ -109,6 +111,7 @@ export default function PullsPage() {
   const shown = (tab === 'open' ? active : closed).filter((r) =>
     number ? String(r.number).startsWith(number) : !q || `${r.title} ${r.author ?? ''} ${r.repo.name}`.toLowerCase().includes(q),
   );
+  const view = `${tab}:${scope?.id ?? ''}:${q}`;
   const look = shown.filter(needsLook);
   const lookTotal = active.filter(needsLook).length;
   const unchecked = active.filter((r) => !r.review).length;
@@ -162,8 +165,8 @@ export default function PullsPage() {
             </p>
           )}
 
-          <Group title="Needs a look" rows={look} showRepo={!scope} />
-          <Group title={tab === 'closed' ? 'Merged and closed' : look.length ? 'Everything else' : 'Open'} rows={shown.filter((r) => !needsLook(r))} showRepo={!scope} />
+          <Group title="Needs a look" rows={look} showRepo={!scope} resetKey={view} />
+          <Group title={tab === 'closed' ? 'Merged and closed' : look.length ? 'Everything else' : 'Open'} rows={shown.filter((r) => !needsLook(r))} showRepo={!scope} resetKey={view} />
 
           {shown.length === 0 && (
             number && scope && !scope.isPublicDemo && !mine.some((r) => String(r.number) === number) ? (

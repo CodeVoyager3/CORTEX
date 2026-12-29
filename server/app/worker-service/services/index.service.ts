@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
-import { prisma as sharedPrisma, upsertRepository } from '../../../package/db/prisma';
+import { prisma as sharedPrisma } from '../../../package/db/prisma';
+import { findAdded } from '../../../package/repos/selection';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
 import { resolveImportsForFile } from '../../../package/ast/imports';
 import { extractTsSymbolEdgesAsync } from '../../../package/ast/tsEdges';
@@ -134,7 +135,12 @@ export class IndexService {
     files: RepoFile[],
     headSha: string,
   ): Promise<void> {
-    const repo = await upsertRepository(owner, repoName);
+    // Downloading takes a while, and someone may have removed the repository meanwhile.
+    const repo = await findAdded(owner, repoName);
+    if (!repo) {
+      console.log(`[Index] Discarding ${owner}/${repoName}: no longer added`);
+      return;
+    }
 
     console.log(`[Index] Delta-indexing repository ${owner}/${repoName} (id=${repo.id})`);
 

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Empty, Loading, PageHead, SEVERITIES, Severity, Tabs, blobUrl, plural, severityRank } from '@/components/dashboard/bits';
+import { Empty, Loading, PageHead, Pager, SEVERITIES, Severity, Tabs, blobUrl, plural, severityRank, usePages } from '@/components/dashboard/bits';
 import styles from '@/components/dashboard/dashboard.module.css';
 import { isActive, pullKey } from '@/components/dashboard/pulls';
 import { errorText, useWorkspace } from '@/components/dashboard/workspace';
@@ -39,6 +39,7 @@ export default function FindingsPage() {
   const shown = inScope
     .filter((f) => severity === 'all' || f.severity.toLowerCase() === severity)
     .sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
+  const page = usePages(shown, 20, `${severity}:${scope?.id ?? ''}:${includeClosed}`);
   const count = (s: string) => inScope.filter((f) => f.severity.toLowerCase() === s).length;
 
   return (
@@ -67,7 +68,7 @@ export default function FindingsPage() {
             <>
               <p className={styles.srOnly} role="status">{plural(shown.length, 'finding')}</p>
               <ul className={styles.findings}>
-                {shown.map((f) => {
+                {page.shown.map((f) => {
                   const repo = repos.find((r) => r.id === f.repositoryId);
                   const row = pulls.get(pullKey(f.repositoryId, f.prNumber));
                   return (
@@ -85,6 +86,7 @@ export default function FindingsPage() {
                   );
                 })}
               </ul>
+              <Pager {...page.pager} label="Findings, pages" />
             </>
           )}
         </>

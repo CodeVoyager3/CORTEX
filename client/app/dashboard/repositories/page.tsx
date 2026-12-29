@@ -2,11 +2,11 @@
 
 import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
-import { useState } from 'react';
-import { CopyButton, Loading, PageHead, plural } from '@/components/dashboard/bits';
-import { ChooseRepositories, NoRepositories, SyncProblem } from '@/components/dashboard/connect';
+import { useEffect, useRef, useState } from 'react';
+import { CopyButton, Loading, PageHead, Pager, plural, usePages } from '@/components/dashboard/bits';
+import { ChooseRepositories, NoRepositories, RepoPicker, SyncProblem } from '@/components/dashboard/connect';
 import styles from '@/components/dashboard/dashboard.module.css';
-import { errorText, repoJobKey, useWorkspace } from '@/components/dashboard/workspace';
+import { errorText, isReading, repoJobKey, useWorkspace } from '@/components/dashboard/workspace';
 import { deleteRepo, type ApiRepo } from '@/lib/api';
 
 const RULES = `{
@@ -20,40 +20,54 @@ const RULES = `{
   ]
 }`;
 
-function RemoveDialog({ repo, onClose }: { repo: ApiRepo | null; onClose: () => void }) {
+function RemoveDialog({ repos, onClose, onDone }: { repos: ApiRepo[]; onClose: () => void; onDone: () => void }) {
   const { refresh, say, scope, setScope } = useWorkspace();
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [done, setDone] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const busy = done !== null;
+  const one = repos.length === 1 ? repos[0]! : null;
+  const checks = repos.reduce((sum, r) => sum + r.reviewCount, 0);
   const close = () => {
-    setState({ busy: false, error: null });
+    setError(null);
     onClose();
   };
   const remove = async () => {
-    if (!repo) return;
-    setState({ busy: true, error: null });
-    try {
-      await deleteRepo(repo.id);
-      if (scope?.id === repo.id) setScope(null);
-      await refresh();
-      say(`Removed ${repo.name}.`);
-      close();
-    } catch (err) {
-      setState({ busy: false, error: errorText(err, 'The repository couldn’t be removed.') });
+    setError(null);
+    const failed: string[] = [];
+    let reason = '';
+    for (const [i, repo] of repos.entries()) {
+      setDone(i);
+      try {
+        await deleteRepo(repo.id);
+        if (scope?.id === repo.id) setScope(null);
+      } catch (err) {
+        failed.push(repo.name);
+        reason = errorText(err, 'Try again.');
+      }
     }
+    await refresh();
+    setDone(null);
+    if (failed.length > 0) {
+      setError(`${failed.length === repos.length ? 'Nothing was removed' : `${failed.join(', ')} couldn’t be removed`}. ${reason}`);
+      return;
+    }
+    say(one ? `Removed ${one.name}.` : `Removed ${repos.length} repositories.`);
+    onDone();
+    close();
   };
   return (
-    <Dialog.Root open={repo !== null} onOpenChange={(open) => !open && !state.busy && close()}>
+    <Dialog.Root open={repos.length > 0} onOpenChange={(open) => !open && !busy && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content className={styles.dialog}>
-          <Dialog.Title>Remove {repo?.name}?</Dialog.Title>
+          <Dialog.Title>Remove {one ? one.name : plural(repos.length, 'repository', 'repositories')}?</Dialog.Title>
           <Dialog.Description>
-            This deletes everything Cortex stored about it{repo?.reviewCount ? `, including ${plural(repo.reviewCount, 'check')}` : ''}. Nothing changes on GitHub.
-            {repo?.installationId && ' To keep it out for good, also remove it from the GitHub App. Otherwise it comes back the next time Cortex checks GitHub.'}
+            This deletes everything Cortex stored about {one ? 'it' : 'them'}{checks ? `, including ${plural(checks, 'check')}` : ''}. Nothing changes on GitHub, and you can add {one ? 'it' : 'them'} again later.
           </Dialog.Description>
-          {state.error && <p className={styles.problem} role="alert">{state.error}</p>}
+          {error && <p className={styles.problem} role="alert">{error}</p>}
           <div className={styles.actions}>
-            <button type="button" className={styles.danger} disabled={state.busy} onClick={() => void remove()}>{state.busy ? 'Removing…' : 'Remove'}</button>
-            <Dialog.Close className={styles.secondary} disabled={state.busy}>Keep</Dialog.Close>
+            <button type="button" className={styles.danger} disabled={busy} onClick={() => void remove()}>{busy ? (one ? 'Removing…' : `Removing ${done + 1} of ${repos.length}…`) : 'Remove'}</button>
+            <Dialog.Close className={styles.secondary} disabled={busy}>Keep</Dialog.Close>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -88,64 +102,128 @@ function AddForm() {
   );
 }
 
+type Ready = { label: string; state: 'true' | 'false' | 'failed' };
+function readiness(repo: ApiRepo, busy: boolean): Ready {
+  if (busy || repo.readState === 'active') return { label: 'Reading…', state: 'false' };
+  if (repo.lastIndexedSha) return { label: 'Ready', state: 'true' };
+  if (repo.readState === 'waiting') return { label: 'Waiting', state: 'false' };
+  if (repo.readState === 'failed') return { label: 'Couldn’t read', state: 'failed' };
+  return { label: 'Not read yet', state: 'false' };
+}
+
+function Added() {
+  const { repos, isBusy, failure, readRepo, setScope } = useWorkspace();
+  const [filter, setFilter] = useState('');
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [removing, setRemoving] = useState<ApiRepo[]>([]);
+  const q = filter.trim().toLowerCase();
+  const matches = repos.filter((r) => `${r.owner}/${r.name}`.toLowerCase().includes(q));
+  const { shown, pager } = usePages(matches, 10, q);
+  const removable = matches.filter((r) => !r.isPublicDemo);
+  const selected = repos.filter((r) => ticked.has(r.id));
+  const all = removable.length > 0 && removable.every((r) => ticked.has(r.id));
+
+  const tick = (ids: string[], on: boolean) =>
+    setTicked((old) => {
+      const next = new Set(old);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+
+  return (
+    <section>
+      {removable.length + selected.length > 1 && <div className={styles.tools}>
+        <label className={styles.check}>
+          <input type="checkbox" checked={all} onChange={(e) => tick(removable.map((r) => r.id), e.target.checked)} />
+          {selected.length ? `${selected.length} selected` : `Select all ${removable.length}`}
+        </label>
+        {selected.length > 0 && <button type="button" className={styles.secondary} onClick={() => setRemoving(selected)}>Remove selected</button>}
+        {repos.length > 10 && <input type="search" className={styles.input} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter repositories" aria-label="Filter added repositories" />}
+      </div>}
+      {matches.length === 0 && <p className={styles.dim}>Nothing matches “{filter.trim()}”.</p>}
+      <ul className={styles.repos}>
+        {shown.map((repo) => {
+          const busy = isBusy(repoJobKey(repo));
+          const { label, state } = readiness(repo, busy);
+          const problem = failure(repoJobKey(repo));
+          return (
+            <li key={repo.id}>
+              {repo.isPublicDemo ? <span /> : (
+                <label className={styles.tick}>
+                  <span className={styles.srOnly}>Select {repo.name}</span>
+                  <input type="checkbox" checked={ticked.has(repo.id)} onChange={(e) => tick([repo.id], e.target.checked)} />
+                </label>
+              )}
+              <div>
+                <Link href="/dashboard" onClick={() => setScope(repo.id)} className={styles.pullTitle}>{repo.name}</Link>
+                <p>{repo.owner}{repo.isPublicDemo ? ', demo' : ''}</p>
+              </div>
+              <span className={styles.ready} data-ready={state}>{label}</span>
+              <span className={styles.facts}>
+                <span>{plural(repo.fileCount, 'file')}</span>
+                <span>{plural(repo.chunkCount, 'function')}</span>
+              </span>
+              <span className={styles.facts}><span>{plural(repo.reviewCount, 'check')}</span></span>
+              <span className={styles.repoActions}>
+                <a href={`https://github.com/${repo.owner}/${repo.name}`} target="_blank" rel="noreferrer" className={styles.quiet}>GitHub<span className={styles.srOnly}> page for {repo.name}</span></a>
+                {!repo.isPublicDemo && (
+                  <>
+                    <button type="button" className={styles.quiet} disabled={busy || isReading(repo)} onClick={() => void readRepo(`${repo.owner}/${repo.name}`)}>Read again<span className={styles.srOnly}>: {repo.name}</span></button>
+                    <button type="button" className={styles.quiet} onClick={() => setRemoving([repo])}>Remove<span className={styles.srOnly}> {repo.name}</span></button>
+                  </>
+                )}
+              </span>
+              {problem && !busy && <p className={styles.problem} role="alert">{problem}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      <Pager {...pager} label="Added repositories, pages" />
+      <RemoveDialog repos={removing} onClose={() => setRemoving([])} onDone={() => setTicked(new Set())} />
+    </section>
+  );
+}
+
 export default function RepositoriesPage() {
-  const { repos, loaded, error, install, isBusy, failure, readRepo, setScope, sync, syncing } = useWorkspace();
-  const [removing, setRemoving] = useState<ApiRepo | null>(null);
+  const { repos, loaded, error, install, sync, syncing, synced, available } = useWorkspace();
+
+  // The list of what can still be added comes from GitHub, so fetch it when this page needs it.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!loaded || error || repos.length === 0 || synced || asked.current) return;
+    asked.current = true;
+    queueMicrotask(() => void sync());
+  }, [loaded, error, repos.length, synced, sync]);
 
   return (
     <>
       <PageHead
         title="Repositories"
-        action={repos.length > 0 && (
-          <div className={styles.actions}>
-            <button type="button" className={styles.secondary} disabled={syncing} onClick={() => void sync()}>{syncing ? 'Checking GitHub…' : 'Check GitHub for changes'}</button>
-            <ChooseRepositories />
-          </div>
-        )}
+        action={repos.length > 0 && <button type="button" className={styles.secondary} disabled={syncing} onClick={() => void sync()}>{syncing ? 'Checking GitHub…' : 'Check GitHub again'}</button>}
       >
         {install?.status === 'installed' && install.accounts.length > 0
-          ? `Connected to GitHub for ${install.accounts.join(', ')}. New pull requests are checked automatically.`
-          : 'Cortex reads each repository once, then keeps up with every push.'}
+          ? `Connected to GitHub for ${install.accounts.join(', ')}. Cortex reads and checks only the repositories you add.`
+          : 'Cortex reads each repository you add once, then keeps up with every push.'}
       </PageHead>
 
       {error && <p className={styles.banner} role="alert">{error}</p>}
       {!loaded && <Loading label="Loading repositories" />}
       {loaded && !error && repos.length === 0 && <NoRepositories />}
-      {repos.length > 0 && <SyncProblem />}
-
       {repos.length > 0 && (
-        <ul className={styles.repos}>
-          {repos.map((repo) => {
-            const reading = isBusy(repoJobKey(repo));
-            const problem = failure(repoJobKey(repo));
-            return (
-              <li key={repo.id}>
-                <div>
-                  <Link href="/dashboard" onClick={() => setScope(repo.id)} className={styles.pullTitle}>{repo.name}</Link>
-                  <p>{repo.owner}{repo.isPublicDemo ? ', demo' : ''}</p>
-                </div>
-                <span className={styles.ready} data-ready={Boolean(repo.lastIndexedSha) && !reading}>
-                  {reading ? 'Reading…' : repo.lastIndexedSha ? 'Ready' : repo.installationId ? 'Reading…' : 'Not read yet'}
-                </span>
-                <span className={styles.facts}>
-                  <span>{plural(repo.fileCount, 'file')}</span>
-                  <span>{plural(repo.chunkCount, 'function')}</span>
-                </span>
-                <span className={styles.facts}><span>{plural(repo.reviewCount, 'check')}</span></span>
-                <span className={styles.repoActions}>
-                  <a href={`https://github.com/${repo.owner}/${repo.name}`} target="_blank" rel="noreferrer" className={styles.quiet}>GitHub<span className={styles.srOnly}> page for {repo.name}</span></a>
-                  {!repo.isPublicDemo && (
-                    <>
-                      <button type="button" className={styles.quiet} disabled={reading} onClick={() => void readRepo(`${repo.owner}/${repo.name}`)}>Read again<span className={styles.srOnly}>: {repo.name}</span></button>
-                      <button type="button" className={styles.quiet} onClick={() => setRemoving(repo)}>Remove<span className={styles.srOnly}> {repo.name}</span></button>
-                    </>
-                  )}
-                </span>
-                {problem && !reading && <p className={styles.problem} role="alert">{problem}</p>}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <SyncProblem />
+          <Added />
+          <section className={styles.block}>
+            <h2>Add from GitHub{available.length > 0 && <span>{available.length}</span>}</h2>
+            {available.length > 0 ? <RepoPicker /> : (
+              <p className={styles.dim}>{syncing || !synced ? 'Checking GitHub…' : 'Everything you gave Cortex on GitHub is already added.'}</p>
+            )}
+            <p className={styles.manage}>Missing one? <ChooseRepositories label="Change what Cortex can see" className={styles.quiet} /></p>
+          </section>
+        </>
       )}
 
       {loaded && <AddForm />}
@@ -158,7 +236,6 @@ export default function RepositoriesPage() {
           <CopyButton text={() => RULES} label="Copy example" />
         </div>
       </section>
-      <RemoveDialog repo={removing} onClose={() => setRemoving(null)} />
     </>
   );
 }

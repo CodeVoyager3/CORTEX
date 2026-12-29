@@ -4,12 +4,13 @@ import { QUEUE_NAMES, initQueues, type IndexJobData } from '../../../package/que
 import { getOctokit, getPublicOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
-import { prisma, upsertRepository } from '../../../package/db/prisma';
+import { prisma } from '../../../package/db/prisma';
 import {
   INDEX_MAX_FILE_BYTES,
   INDEX_MAX_FILE_LINES,
   INDEX_SKIP_DIRS,
 } from '../../../package/ast/diff';
+import { findAdded } from '../../../package/repos/selection';
 import { indexService, type ChangedFile, type RepoFile } from '../services/index.service';
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
@@ -156,6 +157,12 @@ async function runFullIndex(
   repoName: string,
   installationId: number | undefined,
 ): Promise<void> {
+  // Removed again while it was waiting in the queue: don't bring it back.
+  const added = await findAdded(owner, repoName);
+  if (!added) {
+    console.log(`[Index Worker] Skipping ${owner}/${repoName}: no longer added`);
+    return;
+  }
   console.log(`[Index Worker] Full index (${label}) for ${owner}/${repoName}`);
 
   let effectiveInstallationId = installationId;
@@ -170,7 +177,6 @@ async function runFullIndex(
   }
 
   let octokit = getOctokit(effectiveInstallationId);
-  const repoPromise = upsertRepository(owner, repoName);
   let repoMeta;
   try {
     ({ data: repoMeta } = await octokit.rest.repos.get({ owner, repo: repoName }));
@@ -186,8 +192,7 @@ async function runFullIndex(
       throw err;
     }
   }
-  const repo = await repoPromise;
-  await linkInstallation(repo.id, effectiveInstallationId);
+  await linkInstallation(added.id, effectiveInstallationId);
 
   const { files, headSha } = await downloadRepositoryFiles(
     octokit,
@@ -216,9 +221,14 @@ async function handlePush(job: Extract<IndexJobData, { kind: 'push' }>): Promise
     return;
   }
 
+  const repo = await findAdded(owner, repoName);
+  if (!repo) {
+    console.log(`[Index Worker] Skipping push for ${owner}/${repoName}: no longer added`);
+    return;
+  }
+
   console.log(`[Index Worker] Processing push for ${owner}/${repoName} @ ${headSha.substring(0, 7)}`);
   const octokit = getOctokit(installationId);
-  const repo = await upsertRepository(owner, repoName);
   await linkInstallation(repo.id, installationId);
 
   // First push / never indexed -> full zipball index.

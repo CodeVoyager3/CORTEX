@@ -3,25 +3,28 @@
 import '@fontsource-variable/inter-tight';
 import '@fontsource-variable/jetbrains-mono';
 import * as Dialog from '@radix-ui/react-dialog';
-import { LogOut, Menu, Search, X } from 'lucide-react';
+import { ChevronsUpDown, LogOut, Menu, Search, X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { CortexLogo } from '@/components/brand/cortex-logo';
 import { signOut } from '@/lib/api';
+import { plural } from './bits';
 import styles from './dashboard.module.css';
 import { PAGES } from './pages';
 import { needsLook } from './pulls';
-import { SearchDialog } from './search';
-import { errorText, repoJobKey, useWorkspace } from './workspace';
+import { RepoDialog, SearchDialog } from './search';
+import { errorText, isReading, useWorkspace } from './workspace';
 
 const shortcut = () => (/mac|iphone|ipad/i.test(navigator.userAgent) ? '⌘K' : 'Ctrl K');
 
 function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: () => void }) {
-  const { user, repos, rows, scope, setScope, isBusy, say } = useWorkspace();
+  const { user, repos, rows, scope, say } = useWorkspace();
   const path = usePathname();
   const [leaving, setLeaving] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const reading = repos.filter(isReading).length;
   const waiting = rows.filter((row) => (!scope || row.repo.id === scope.id) && needsLook(row)).length;
 
   const isCurrent = (href: string) =>
@@ -36,11 +39,6 @@ function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: 
       say(errorText(err, 'You couldn’t be signed out. Try again.'));
       setLeaving(false);
     }
-  };
-
-  const pick = (id: string | null) => {
-    setScope(id);
-    onNavigate?.();
   };
 
   return (
@@ -71,21 +69,16 @@ function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: 
       </nav>
 
       {repos.length > 0 && (
-        <div className={styles.scope} role="group" aria-label="Show">
-          <p>Show</p>
-          <div className={styles.scopeList}>
-            <button type="button" aria-pressed={!scope} onClick={() => pick(null)}>
-              <span>All repositories</span>
-            </button>
-            {repos.map((repo) => (
-              <button key={repo.id} type="button" aria-pressed={scope?.id === repo.id} onClick={() => pick(repo.id)} title={`${repo.owner}/${repo.name}`}>
-                <span>{repo.name}</span>
-                {(isBusy(repoJobKey(repo)) || !repo.lastIndexedSha) && (
-                  <small>{isBusy(repoJobKey(repo)) || repo.installationId ? 'Reading…' : 'Not read'}</small>
-                )}
-              </button>
-            ))}
-          </div>
+        <div className={styles.scope}>
+          <button type="button" className={styles.switcher} onClick={() => setChoosing(true)} aria-haspopup="dialog">
+            <span className={styles.srOnly}>Showing </span>
+            <span>{scope?.name ?? 'All repositories'}</span>
+            <ChevronsUpDown aria-hidden size={16} />
+          </button>
+          {reading > 0 && (
+            <Link href="/dashboard/repositories" onClick={onNavigate} className={styles.reading}>Reading {plural(reading, 'repository', 'repositories')}…</Link>
+          )}
+          <RepoDialog open={choosing} onOpenChange={setChoosing} onPick={onNavigate} />
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import { prisma, upsertInstallation } from '../../../package/db/prisma';
+import { AUTO_ADD_MAX, addRepository } from '../../../package/repos/selection';
 import type { InstallationEvent } from '../normalizers';
 
 /**
@@ -9,7 +10,8 @@ import type { InstallationEvent } from '../normalizers';
 /**
  * Records (or refreshes) an Installation row and returns the set of repositories
  * that should be fully indexed. For `created`/`added` that's the repos in the
- * payload; for `removed`/`deleted` we don't index anything.
+ * payload when there are only a few; otherwise people pick them in the dashboard. For
+ * `removed`/`deleted` we don't index anything.
  */
 export async function recordInstallation(
   event: InstallationEvent,
@@ -50,7 +52,12 @@ export async function recordInstallation(
         })
         .catch(() => undefined);
     }
+    // "All repositories" would fill the database with projects nobody asked about: let people pick.
+    if (repositories.length <= AUTO_ADD_MAX) {
+      for (const { owner: repoOwner, repo } of repositories) await addRepository(repoOwner, repo, inst.id);
+      return repositories;
+    }
   }
 
-  return repositories;
+  return [];
 }

@@ -5,6 +5,7 @@ import {
   normalizePullRequest,
   normalizePush,
 } from '../normalizers';
+import { findAdded } from '../../../package/repos/selection';
 import { indexQueue, reviewQueue } from '../queues';
 import { recordInstallation } from '../services/installations';
 
@@ -29,7 +30,9 @@ webhookRouter.post('/webhook', verifyGitHubSignature, async (req: Request, res: 
 
       case 'push': {
         const job = normalizePush(body);
-        if (job && job.kind === 'push') {
+        if (job && !(await findAdded(job.owner, job.repo))) {
+          console.log(`[Webhook] Ignored push for ${job.owner}/${job.repo}: not added to Cortex`);
+        } else if (job && job.kind === 'push') {
           await indexQueue.add('index-repo', job, {
             jobId: `index:${job.owner}:${job.repo}:${job.headSha.slice(0, 12)}`,
           });
@@ -42,7 +45,9 @@ webhookRouter.post('/webhook', verifyGitHubSignature, async (req: Request, res: 
 
       case 'pull_request': {
         const job = normalizePullRequest(body);
-        if (job) {
+        if (job && !(await findAdded(job.owner, job.repo))) {
+          console.log(`[Webhook] Ignored ${job.owner}/${job.repo} PR #${job.prNumber}: not added to Cortex`);
+        } else if (job) {
           await reviewQueue.add('review-pr', job);
           console.log(`[Webhook] Queued review for ${job.owner}/${job.repo} PR #${job.prNumber}`);
         } else {
