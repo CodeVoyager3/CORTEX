@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { isReadablePrivateKey, normalizePem } from './pem';
 
 /**
  * Centralized, validated environment config — the single source of truth for
@@ -24,15 +25,9 @@ function num(name: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-/** PEM private keys are commonly stored in .env with literal `\n` sequences. */
 function pem(name: string): string | undefined {
-  let v = process.env[name];
-  if (v === undefined || v.trim() === '') return undefined;
-  v = v.trim();
-  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-    v = v.slice(1, -1).trim();
-  }
-  return v ? v.replace(/\\n/g, '\n').trim() : undefined;
+  const v = str(name);
+  return v ? normalizePem(v) : undefined;
 }
 
 export const env = {
@@ -74,6 +69,12 @@ export function assertPresent(value: string | undefined, name: string): string {
     throw new Error(`[config] Missing required environment variable: ${name}`);
   }
   return value;
+}
+
+/** False when GITHUB_APP_PRIVATE_KEY is set but isn't a private key, e.g. cut short when pasted. */
+export const githubAppKeyReadable = isReadablePrivateKey(env.githubAppPrivateKey);
+if (env.githubAppPrivateKey && !githubAppKeyReadable) {
+  console.error('[config] GITHUB_APP_PRIVATE_KEY is not a readable private key. Paste the whole .pem file from GitHub.');
 }
 
 /** True when GitHub App auth is fully configured (else workers fall back to the PAT). */

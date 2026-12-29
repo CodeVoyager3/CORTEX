@@ -1,4 +1,5 @@
 import { prisma, upsertInstallation, upsertRepository } from '../../../package/db/prisma';
+import { githubAppKeyReadable } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { listInstallationRepos } from '../../../package/github/client';
 import { statusOf, type AccessProblem, type GithubAccess, type InstallStatus, type UserInstallation } from '../../../package/github/user-access';
@@ -44,12 +45,13 @@ export async function syncInstallations(access: GithubAccess, githubUserId: stri
   if (access.installations.length === 0) return result;
 
   // Reading needs the App's own key. Find out now rather than leave repositories "reading" forever.
+  if (!githubAppKeyReadable) return { ...result, problem: 'app_key_format' };
   try {
     await createAppOctokit().rest.apps.getAuthenticated();
   } catch (err) {
-    const status = statusOf(err);
-    if (status !== undefined && status !== 401) throw err;
-    console.error(`[api] GitHub refused the App credentials: ${(err as Error).message}`);
+    if (statusOf(err) !== 401) throw err;
+    // The user's token already listed this App, so its ID is right and only the key can be wrong.
+    console.error(`[api] GitHub refused the App private key: ${(err as Error).message}`);
     return { ...result, problem: 'app_key' };
   }
 
