@@ -33,7 +33,7 @@ CORTEX indexes a repository into a symbol-level dependency graph. When a pull re
 | **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch |
 | **No AI** | Every finding comes from the code's structure and your rules. Code isn't sent to an AI provider |
 | **One PR comment** | Updated in place on every new push, not duplicated |
-| **Dashboard** | Risk score, affected `file:line` call sites, findings and repository management |
+| **Dashboard** | Live pull requests with risk scores, what each could break, findings, a code explorer and ⌘K search |
 
 ## Architecture
 
@@ -190,7 +190,9 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 | GET | `/repos`, `/repos/:id` | Repositories |
 | POST | `/repos/index` 🔒 | Index a repository |
 | DELETE | `/repos/:id` 🔒 | Remove a repository |
+| GET | `/pulls` | Recent pull requests, live from GitHub |
 | GET | `/reviews`, `/reviews/:id` | Review reports |
+| GET | `/findings` | Findings from the latest review of each pull request |
 | POST | `/reviews` 🔒 | Queue a PR review |
 | GET | `/jobs/:queue/:id` 🔒 | Job progress |
 | GET | `/dependencies`, `/dependencies/symbols`, `/dependencies/hotspots` | Dependency graph |

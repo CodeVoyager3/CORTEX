@@ -264,7 +264,11 @@ export interface ReviewListItem {
   status: string;
   riskScore?: number | null;
   changedSymbols?: string[];
+  /** Callers affected. The list has the count; `blastRadius` comes with a single review. */
+  affectedCount?: number;
   blastRadius?: ReviewBlastItem[] | null;
+  /** False when the review was saved before AI was removed. */
+  aiFree?: boolean;
   createdAt: string;
   repository?: { owner: string; name: string; lastIndexedSha?: string | null };
   _count?: { issues: number };
@@ -282,6 +286,28 @@ export const listReviews = (repoId?: string) =>
 export const getReview = (id: string) =>
   request<ReviewDetail>(`/api/reviews/${encodeURIComponent(id)}`);
 
+export interface PullSummary {
+  repositoryId: string;
+  number: number;
+  title: string;
+  author: string | null;
+  avatarUrl: string | null;
+  state: 'open' | 'draft' | 'merged' | 'closed';
+  headSha: string;
+  updatedAt: string;
+}
+
+/** Live from GitHub. `failed` holds the repositories GitHub wouldn't answer for. */
+export const listPulls = () => request<{ pulls: PullSummary[]; failed: string[] }>('/api/pulls');
+
+export interface Finding extends RepoIssue {
+  repositoryId: string;
+  prNumber: number;
+  headSha: string | null;
+}
+
+export const listFindings = () => request<Finding[]>('/api/findings');
+
 export const triggerReview = (owner: string, repo: string, prNumber: number) =>
   request<{ jobId: string }>('/api/reviews', {
     method: 'POST',
@@ -289,16 +315,19 @@ export const triggerReview = (owner: string, repo: string, prNumber: number) =>
   });
 
 export interface SymbolSummary {
+  repositoryId?: string;
   name: string;
   nodeType: string;
   filePath: string;
-  depCount: number;
 }
 
-export const getDependencySymbols = (repoId?: string) =>
-  request<{ symbols: SymbolSummary[] }>(
-    `/api/dependencies/symbols${repoId ? `?repoId=${encodeURIComponent(repoId)}` : ''}`,
+export const searchSymbols = (q: string, repoId?: string, signal?: AbortSignal) => {
+  const params = new URLSearchParams({ q });
+  if (repoId) params.set('repoId', repoId);
+  return request<{ symbols: SymbolSummary[] }>(`/api/dependencies/symbols?${params}`, signal ? { signal } : {}).then(
+    (r) => r.symbols,
   );
+};
 
 export const getDependencies = (symbol: string, repoId?: string) => {
   const params = new URLSearchParams({ symbol });
