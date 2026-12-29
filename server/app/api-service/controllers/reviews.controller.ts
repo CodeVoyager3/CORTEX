@@ -32,13 +32,45 @@ export async function listReviews(req: Request, res: Response): Promise<void> {
               repository: { select: { owner: true, name: true } },
             },
             orderBy: { createdAt: 'desc' },
-            take: 50,
+            take: 200,
           })
         : [];
-    res.json(reviews);
+    // The list only needs how many callers are affected; the full trace comes with one review.
+    res.json(
+      reviews.map(({ blastRadius, ...review }) => ({
+        ...review,
+        affectedCount: Array.isArray(blastRadius) ? blastRadius.length : 0,
+      })),
+    );
   } catch (error) {
     console.error('[api] Error fetching PR reviews:', error);
     res.status(500).json({ error: 'Failed to fetch PR reviews' });
+  }
+}
+
+/** GET /api/findings - findings from the latest finished review of each pull request. */
+export async function listFindings(req: Request, res: Response): Promise<void> {
+  const { repoId } = req.query;
+  try {
+    const repos = await prisma.repository.findMany({
+      where: { AND: [buildRepoAccessWhere(req), ...(repoId ? [{ id: String(repoId) }] : [])] },
+      select: { id: true },
+    });
+    const reviews = await prisma.pRReview.findMany({
+      where: { repositoryId: { in: repos.map((r) => r.id) }, status: 'completed' },
+      distinct: ['repositoryId', 'prNumber'],
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { id: true, repositoryId: true, prNumber: true, headSha: true, issues: true },
+    });
+    res.json(
+      reviews.flatMap(({ issues, id, ...review }) =>
+        issues.map((issue) => ({ ...issue, reviewId: id, ...review, id: issue.id })),
+      ),
+    );
+  } catch (error) {
+    console.error('[api] Error fetching findings:', error);
+    res.status(500).json({ error: 'Failed to fetch findings' });
   }
 }
 

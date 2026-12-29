@@ -1,217 +1,190 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { setupSkipped } from '@/components/auth/setup-skip';
-import { CortexMark } from '@/components/brand/cortex-logo';
-import { RollText } from '@/components/blueprint/primitives';
-import { PRImpactPanel } from '@/components/dashboard/pr-impact-panel';
-import { RepoPanel } from '@/components/dashboard/repo-panel';
-import { AccountButton } from '@/components/auth/account-button';
-import { AuthShell, Busy } from '@/components/auth/auth-shell';
-import { useSession } from '@/components/auth/use-session';
-import { getInstall, listRepos, type ApiRepo } from '@/lib/api';
+import { useEffect, useState } from 'react';
+import { Empty, Loading, PageHead, Risk, Tabs, plural, timeAgo } from '@/components/dashboard/bits';
+import styles from '@/components/dashboard/dashboard.module.css';
+import { affectedCount, isActive, needsLook, type PullRow, type PullState } from '@/components/dashboard/pulls';
+import { useWorkspace } from '@/components/dashboard/workspace';
 
-type View = 'reviews' | 'repositories';
+const STATE: Record<PullState, { icon: LucideIcon; label: string }> = {
+  open: { icon: GitPullRequest, label: 'Open' },
+  draft: { icon: GitPullRequestDraft, label: 'Draft' },
+  merged: { icon: GitMerge, label: 'Merged' },
+  closed: { icon: GitPullRequestClosed, label: 'Closed' },
+  unknown: { icon: CircleDashed, label: 'Status unknown' },
+};
 
-export default function DashboardPage() {
-  const [view, setView] = useState<View>('reviews');
-  const [repos, setRepos] = useState<ApiRepo[]>([]);
-  const [activeRepoId, setActiveRepoId] = useState<string>('');
-  const [reposLoaded, setReposLoaded] = useState(false);
-  const initialUrlSyncDone = useRef(false);
-  const router = useRouter();
-  const { user, state } = useSession({ required: true });
-  const userId = user?.id;
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 5 ? 'Hello' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
 
-  useEffect(() => {
-    if (!userId) return;
-    const params = new URLSearchParams(window.location.search);
-    const initialView = params.get('view');
-    const requestedRepo = params.get('repo');
-    if (initialView === 'repositories') {
-      queueMicrotask(() => setView('repositories'));
-    }
-    initialUrlSyncDone.current = true;
-
-    listRepos()
-      .then((list) => {
-        setRepos(list);
-        if (list.length > 0) {
-          const match = requestedRepo ? list.find((r) => r.id === requestedRepo) : undefined;
-          setActiveRepoId((prev) =>
-            match ? match.id : prev && list.some((r) => r.id === prev) ? prev : list[0]!.id,
-          );
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        setReposLoaded(true);
-      });
-  }, [userId]);
-
-  useEffect(() => {
-    if (!initialUrlSyncDone.current || !reposLoaded) return;
-    const url = new URL(window.location.href);
-    if (view === 'repositories') {
-      url.searchParams.set('view', 'repositories');
-    } else {
-      url.searchParams.delete('view');
-    }
-    if (activeRepoId) {
-      url.searchParams.set('repo', activeRepoId);
-    } else {
-      url.searchParams.delete('repo');
-    }
-    const next = `${url.pathname}${url.search}${url.hash}`;
-    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
-      window.history.replaceState(null, '', next);
-    }
-  }, [view, activeRepoId, reposLoaded]);
-
-  // First-time users with nothing to look at go to setup; everyone else is left alone.
-  const hasOwnRepos = repos.some((r) => !r.isPublicDemo);
-  useEffect(() => {
-    if (!reposLoaded || hasOwnRepos || !userId || setupSkipped(userId)) return;
-    let mounted = true;
-    getInstall()
-      .then((info) => {
-        if (mounted && info.status === 'not_installed') router.replace('/setup');
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, [reposLoaded, hasOwnRepos, userId, router]);
-
-  const handleReposChange = useCallback((list: ApiRepo[]) => {
-    setRepos(list);
-    setActiveRepoId((prev) =>
-      prev && list.some((r) => r.id === prev) ? prev : (list[0]?.id ?? ''),
-    );
-  }, []);
-
-  const activeRepo = repos.find((r) => r.id === activeRepoId);
-
-  if (!user) {
-    return (
-      <AuthShell>
-        {state === 'error' ? (
-          <>
-            <h1>Cortex isn’t responding</h1>
-            <p>Your work is safe. Reload this page in a minute.</p>
-          </>
-        ) : (
-          <Busy title="Opening your dashboard" />
-        )}
-      </AuthShell>
-    );
-  }
+function Row({ row, showRepo }: { row: PullRow; showRepo: boolean }) {
+  const { isBusy, failure, checkPull } = useWorkspace();
+  const { icon: Icon, label } = STATE[row.state];
+  const { review } = row;
+  const checking = isBusy(row.key) || review?.status === 'pending';
+  const problem = failure(row.key) ?? (review?.status === 'failed' ? 'The last check didn’t finish.' : null);
+  const done = review?.status === 'completed' ? review : null;
+  const findings = done?._count?.issues ?? 0;
+  const callers = done ? affectedCount(done) : 0;
 
   return (
-    <div className="min-h-dvh h-dvh bg-[#F1EEE7] text-[#232323] flex flex-col overflow-hidden font-sans">
-      <a
-        href="#dashboard-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[4px] focus:bg-[#F1EEE7] focus:px-3 focus:py-2 focus:font-mono focus:text-xs focus:font-medium focus:text-[#232323]"
-      >
-        Skip to main content
-      </a>
-
-      {/* Dark architectural top chrome */}
-      <header className="w-full h-14 px-4 sm:px-6 border-b border-black bg-[#191919] text-[#F1EEE7] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <Link
-            href="/"
-            className="ca-focus flex items-center gap-2 shrink-0 rounded-[3px] px-1 py-0.5 text-white hover:opacity-90 transition-opacity"
-          >
-            <CortexMark className="size-4 text-white" />
-            <span className="hidden sm:inline font-mono text-[13px] font-medium uppercase tracking-[0.06em] leading-none">
-              CORTEX
-            </span>
-          </Link>
-
-          {repos.length > 0 && (
+    <li className={styles.pull}>
+      <span className={styles.state} data-state={row.state} title={label}>
+        <Icon aria-hidden size={19} />
+        <span className={styles.srOnly}>{label}</span>
+      </span>
+      <div className={styles.pullMain}>
+        {done ? (
+          <Link href={`/dashboard/review/${done.id}`} className={styles.pullTitle}>{row.title}</Link>
+        ) : (
+          <a href={`https://github.com/${row.repo.owner}/${row.repo.name}/pull/${row.number}`} target="_blank" rel="noreferrer" className={styles.pullTitle}>{row.title}</a>
+        )}
+        <p>
+          {showRepo && <>{row.repo.name} </>}#{row.number}
+          {row.author && <> by {row.author}</>}, {timeAgo(row.updatedAt)}
+          {row.outdated && !checking && <span className={styles.warn}>New commits since the last check</span>}
+        </p>
+        {problem && !checking && <p className={styles.problem} role="alert">{problem}</p>}
+      </div>
+      {checking ? (
+        <span className={styles.checking} role="status">Checking…</span>
+      ) : (
+        <>
+          {(!done || (row.outdated && isActive(row))) && !row.repo.isPublicDemo && (
+            <button type="button" className={styles.secondary} onClick={() => void checkPull(row.repo, row.number)}>
+              {done || problem ? 'Check again' : 'Check'}
+              <span className={styles.srOnly}> #{row.number}</span>
+            </button>
+          )}
+          {done && (
             <>
-              <span className="hidden sm:inline-block h-4 w-px bg-white/15" aria-hidden />
-              <select
-                value={activeRepoId}
-                onChange={(e) => setActiveRepoId(e.target.value)}
-                aria-label="Active repository"
-                className="ca-focus hidden sm:block h-8 max-w-[260px] px-2.5 text-xs font-mono rounded-[4px] bg-[#232323] border border-white/[0.14] text-[#F1EEE7] transition-colors truncate"
-              >
-                {repos.map((r) => (
-                  <option key={r.id} value={r.id} className="bg-[#191919] text-[#F1EEE7]">
-                    {r.owner}/{r.name}
-                  </option>
-                ))}
-              </select>
+              <span className={styles.facts}>
+                <span>{plural(callers, 'caller')} affected</span>
+                <span>{findings ? plural(findings, 'finding') : 'No findings'}</span>
+              </span>
+              {typeof done.riskScore === 'number' && <Risk score={done.riskScore} />}
             </>
           )}
-        </div>
+        </>
+      )}
+    </li>
+  );
+}
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <nav className="flex items-center gap-1" aria-label="Dashboard sections">
-            {(['reviews', 'repositories'] as View[]).map((tab) => {
-              const active = view === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => setView(tab)}
-                  className={`ca-roll-trigger ca-focus inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-8 rounded-[4px] font-mono text-[11px] uppercase tracking-[0.05em] transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#F1EEE7] text-[#191919] font-medium'
-                      : 'text-[#DEDEDE] hover:text-white hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <RollText text={tab} />
-                  {active && (
-                    <span className="size-[5px] rounded-full bg-[#FF9100]" aria-hidden />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+function Group({ title, rows, showRepo }: { title: string; rows: PullRow[]; showRepo: boolean }) {
+  if (rows.length === 0) return null;
+  return (
+    <section className={styles.group}>
+      <h2>{title}<span>{rows.length}</span></h2>
+      <ul>{rows.map((row) => <Row key={row.key} row={row} showRepo={showRepo} />)}</ul>
+    </section>
+  );
+}
 
-          <AccountButton user={user} />
-        </div>
-      </header>
+export default function PullsPage() {
+  const router = useRouter();
+  const { user, repos, rows, scope, loaded, error, unlisted, install, refresh, checkPull } = useWorkspace();
+  const [tab, setTab] = useState<'open' | 'closed'>('open');
+  const [filter, setFilter] = useState('');
 
-      {/* Dedicated mobile repo selector row */}
-      {repos.length > 0 && (
-        <div className="sm:hidden px-4 py-2 border-b border-black/20 bg-[#232323] shrink-0">
-          <select
-            value={activeRepoId}
-            onChange={(e) => setActiveRepoId(e.target.value)}
-            aria-label="Active repository"
-            className="ca-focus w-full h-9 px-3 text-xs font-mono rounded-[4px] bg-[#191919] border border-white/[0.14] text-[#F1EEE7] transition-colors truncate"
-          >
-            {repos.map((r) => (
-              <option key={r.id} value={r.id} className="bg-[#191919] text-[#F1EEE7]">
-                {r.owner}/{r.name}
-              </option>
-            ))}
-          </select>
+  // Links from before each view had its own page.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const review = params.get('pr');
+    if (review) router.replace(`/dashboard/review/${encodeURIComponent(review)}`);
+    else if (params.get('view') === 'repositories') router.replace('/dashboard/repositories');
+  }, [router]);
+
+  const mine = rows.filter((r) => !scope || r.repo.id === scope.id);
+  const active = mine.filter(isActive);
+  const closed = mine.filter((r) => !isActive(r));
+  const q = filter.trim().toLowerCase();
+  const number = /^#?(\d{1,7})$/.exec(q)?.[1];
+  const shown = (tab === 'open' ? active : closed).filter((r) =>
+    number ? String(r.number).startsWith(number) : !q || `${r.title} ${r.author ?? ''} ${r.repo.name}`.toLowerCase().includes(q),
+  );
+  const look = shown.filter(needsLook);
+  const lookTotal = active.filter(needsLook).length;
+  const unchecked = active.filter((r) => !r.review).length;
+  const first = user.name?.split(' ')[0] || user.login;
+  const missing = unlisted === null ? null : unlisted.map((id) => repos.find((r) => r.id === id)).filter((r) => r && (!scope || r.id === scope.id));
+
+  const summary = !loaded
+    ? 'Looking at your pull requests…'
+    : lookTotal > 0
+      ? `${plural(lookTotal, 'pull request')} ${lookTotal === 1 ? 'needs' : 'need'} a look${scope ? ` in ${scope.name}` : ''}.`
+      : active.length === 0
+        ? `No open pull requests${scope ? ` in ${scope.name}` : ''}.`
+        : unchecked > 0
+          ? `Nothing risky so far. ${plural(unchecked, 'open pull request hasn’t', 'open pull requests haven’t')} been checked yet.`
+          : 'Nothing risky is waiting for you.';
+
+  return (
+    <>
+      <PageHead title={`${greeting()}, ${first}`}>{repos.length || !loaded ? summary : 'Welcome to Cortex.'}</PageHead>
+
+      {error && (
+        <div className={styles.banner} role="alert">
+          <span>{error}</span>
+          <button type="button" className={styles.quiet} onClick={() => void refresh()}>Try again</button>
         </div>
       )}
+      {!loaded && <Loading label="Loading pull requests" />}
 
-      {/* Main 2-screen workspace */}
-      <main id="dashboard-main" className="flex-1 flex overflow-hidden">
-        {view === 'reviews' ? (
-          <PRImpactPanel
-            activeRepo={activeRepo}
-            repos={repos}
-            userFirstName={user.name?.split(' ')[0] || user.login}
-            onNavigateRepos={() => setView('repositories')}
-          />
-        ) : (
-          <RepoPanel
-            onReposChange={handleReposChange}
-          />
-        )}
-      </main>
-    </div>
+      {loaded && !error && repos.length === 0 && (
+        <Empty title="Choose the first repository">
+          <p>Cortex reads it once, then checks each new pull request and shows what it could break.</p>
+          {install?.installUrl
+            ? <a className={styles.primary} href={install.installUrl}>Choose repositories</a>
+            : <Link className={styles.primary} href="/dashboard/repositories">Add a repository</Link>}
+        </Empty>
+      )}
+
+      {loaded && repos.length > 0 && (
+        <>
+          <div className={styles.tools}>
+            <Tabs
+              label="Pull requests to show"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'open', label: 'Open', count: active.length },
+                { value: 'closed', label: 'Merged and closed', count: closed.length },
+              ]}
+            />
+            <input type="search" className={styles.input} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by title, author or number" aria-label="Filter pull requests" />
+          </div>
+
+          {(missing === null || missing.length > 0) && (
+            <p className={styles.note}>
+              GitHub didn’t return {missing === null ? 'your open pull requests' : `pull requests for ${missing.map((r) => r!.name).join(', ')}`}. Earlier checks are still listed{scope ? ', and you can check one by typing its number above' : ''}.
+            </p>
+          )}
+
+          <Group title="Needs a look" rows={look} showRepo={!scope} />
+          <Group title={tab === 'closed' ? 'Merged and closed' : look.length ? 'Everything else' : 'Open'} rows={shown.filter((r) => !needsLook(r))} showRepo={!scope} />
+
+          {shown.length === 0 && (
+            number && scope && !scope.isPublicDemo && !mine.some((r) => String(r.number) === number) ? (
+              <Empty title={`#${number} isn’t in this list`}>
+                <p>Cortex can still check it if it exists in {scope.owner}/{scope.name}.</p>
+                <button type="button" className={styles.primary} onClick={() => void checkPull(scope, Number(number)).then(() => setFilter(''))}>Check #{number}</button>
+              </Empty>
+            ) : q ? (
+              <Empty title={`Nothing matches “${filter.trim()}”`} />
+            ) : tab === 'open' ? (
+              <Empty title="No open pull requests"><p>New ones appear here shortly after they’re opened on GitHub.</p></Empty>
+            ) : (
+              <Empty title="Nothing merged or closed yet" />
+            )
+          )}
+        </>
+      )}
+    </>
   );
 }

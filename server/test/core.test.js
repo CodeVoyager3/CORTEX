@@ -906,3 +906,14 @@ test('only installation-free repos from the old sign-in provider can be claimed'
 test('reviews saved before AI was removed are never reused', () => {
   assert.deepEqual(REUSABLE_REVIEW, { status: 'completed', aiFree: true });
 });
+
+test('toPullSummary reads the state GitHub splits across three fields', () => {
+  const { toPullSummary } = require('../dist/app/api-service/controllers/pulls.controller');
+  const pull = { number: 3, title: 'Fix', state: 'open', draft: false, merged_at: null, updated_at: 'now', user: null, head: { sha: 'abc' } };
+  const stateOf = (extra) => toPullSummary('r', { ...pull, ...extra }).state;
+  assert.equal(stateOf({}), 'open');
+  assert.equal(stateOf({ draft: true }), 'draft');
+  assert.equal(stateOf({ state: 'closed' }), 'closed');
+  assert.equal(stateOf({ state: 'closed', merged_at: 'then' }), 'merged');
+  assert.equal(toPullSummary('r', pull).author, null);
+});

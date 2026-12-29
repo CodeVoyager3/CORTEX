@@ -275,8 +275,9 @@ export async function getDependencies(req: Request, res: Response): Promise<void
 }
 
 /**
- * GET /api/dependencies/symbols?repoId=
+ * GET /api/dependencies/symbols?repoId=&q=
  *
+ * With `q`, searches symbol names. Otherwise:
  * Ranks indexed symbols by verified cross-file AST edges + imports
  * (ignoring JS/TS/Python built-ins).
  */
@@ -296,6 +297,29 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
     const allowedRepoIds = accessibleRepos.map((r) => r.id);
     if (allowedRepoIds.length === 0) {
       res.json({ symbols: [] });
+      return;
+    }
+
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    if (query) {
+      const rows = await prisma.codeChunk.findMany({
+        where: {
+          repositoryId: { in: allowedRepoIds },
+          symbolName: { contains: query, mode: 'insensitive', notIn: ['anonymous', 'default'] },
+        },
+        distinct: ['repositoryId', 'symbolName', 'filePath'],
+        select: { repositoryId: true, symbolName: true, nodeType: true, filePath: true },
+        take: 200,
+      });
+      const wanted = query.toLowerCase();
+      const rank = (name: string) => {
+        const lower = name.toLowerCase();
+        return lower === wanted ? 0 : lower.startsWith(wanted) ? 1 : 2;
+      };
+      rows.sort((a, b) => rank(a.symbolName) - rank(b.symbolName) || a.symbolName.length - b.symbolName.length);
+      res.json({
+        symbols: rows.slice(0, 20).map(({ symbolName, ...row }) => ({ name: symbolName, ...row })),
+      });
       return;
     }
 
