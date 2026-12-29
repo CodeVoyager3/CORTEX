@@ -17,7 +17,7 @@ const {
   isTsOrJsFile,
   isBasicLangFile,
   partitionModifiedFiles,
-  buildBlastFallbackPlan,
+  planBlastRadius,
   dedupeBasicBlastResults,
 } = require('../dist/app/worker-service/services/blastRadius.service');
 const {
@@ -31,7 +31,6 @@ const { ASTParser } = require('../dist/package/ast/parser');
 const {
   extractTsSymbolEdges,
   extractTsSymbolEdgesAsync,
-  getEdgeResolutionTier,
 } = require('../dist/package/ast/tsEdges');
 
 test('resolveImportSpecifier resolves relative and @/ aliased imports (root & monorepo)', () => {
@@ -285,9 +284,9 @@ test('extractTsSymbolEdges resolves per-tsconfig @/ aliases and disambiguates sa
   assert.equal(parseEdges[0].fromFile, 'client/app/page.tsx');
   assert.equal(parseEdges[0].fromLine, 3);
 
-  assert.equal(getEdgeResolutionTier('client/app/page.tsx'), 'ts-morph');
-  assert.equal(getEdgeResolutionTier('scripts/tool.py'), 'basic');
-  assert.equal(getEdgeResolutionTier('native/calc.cpp'), 'basic');
+  assert.equal(engineFor('client/app/page.tsx').name, 'ts-morph');
+  assert.equal(engineFor('scripts/tool.py').name, 'pyright');
+  assert.equal(engineFor('native/calc.cpp'), undefined);
 });
 
 test('extractTsSymbolEdgesAsync matches sync extractTsSymbolEdges output', async () => {
@@ -388,20 +387,17 @@ test('partitionModifiedFiles splits TS/JS, Python/C++, and ignored non-code file
   assert.deepEqual(ignoredFiles, ['README.md', 'package.json']);
 });
 
-test('buildBlastFallbackPlan prevents non-code files from triggering bare-name fallback', () => {
-  const tsAndDocs = buildBlastFallbackPlan(['src/a.ts', 'README.md'], true);
-  assert.equal(tsAndDocs.shouldRunTsMorph, true);
-  assert.equal(tsAndDocs.shouldRunBasicFallback, false);
-  assert.deepEqual(tsAndDocs.fallbackFiles, []);
-
-  const docsOnly = buildBlastFallbackPlan(['README.md', 'docs/guide.md'], false);
-  assert.equal(docsOnly.shouldRunTsMorph, false);
-  assert.equal(docsOnly.shouldRunBasicFallback, false);
-
-  const mixed = buildBlastFallbackPlan(['src/a.ts', 'scripts/job.py', 'README.md'], true);
-  assert.equal(mixed.shouldRunTsMorph, true);
-  assert.equal(mixed.shouldRunBasicFallback, true);
-  assert.deepEqual(mixed.fallbackFiles, ['scripts/job.py']);
+test('planBlastRadius picks a method per language and never matches files that are not code', () => {
+  const jsOnly = (file) => /\.ts$/.test(file);
+  assert.deepEqual(planBlastRadius(['src/a.ts', 'README.md'], jsOnly), { preciseFiles: ['src/a.ts'], nativeFiles: [], jsFiles: [] });
+  assert.deepEqual(planBlastRadius(['README.md', 'docs/guide.md'], () => false), { preciseFiles: [], nativeFiles: [], jsFiles: [] });
+  assert.deepEqual(planBlastRadius(['src/a.ts', 'scripts/job.py', 'x.cc'], jsOnly), {
+    preciseFiles: ['src/a.ts'], nativeFiles: ['scripts/job.py', 'x.cc'], jsFiles: [],
+  });
+  // Precise Python must not make JavaScript without edges look precise too.
+  assert.deepEqual(planBlastRadius(['src/a.ts', 'scripts/job.py'], (file) => file.endsWith('.py')), {
+    preciseFiles: ['scripts/job.py'], nativeFiles: [], jsFiles: ['src/a.ts'],
+  });
 });
 
 test('parseCortexRc accepts array rules schema and ignores invalid layers object', () => {
@@ -1038,7 +1034,8 @@ test('Python impact follows imports, not just names, and ignores other languages
     '1:app/table.py:(import)',
     '2:app/views.py:view',
   ]);
-  // A changed constant reaches everything that imports the file.
+  assert.deepEqual(impactOf(graph, 'app/billing.py', ['RATE']), ['1:app/orders.py:(import)', '1:app/table.py:(import)']);
+  // Changed top-level code reaches everything that imports the file.
   assert.deepEqual(impactOf(graph, 'app/billing.py', ['<module>']), ['1:app/orders.py:(import)', '1:app/table.py:(import)']);
 });
 
@@ -1063,10 +1060,10 @@ test('changed Python and C++ lines map to the right names', () => {
     findChangedNativeSymbols(file, code, nativeParser.parseFile(file, code, file.slice(file.lastIndexOf('.'))), lines.map((l) => ({ startLine: l, endLine: l }))).sort();
   const py = ['"""Docs', 'more', '"""', 'import os', 'LIMIT = 3', '', 'class A(B):', '    kind = 1', '    def __init__(self):', '        self.x = 1', '    def go(self):', '        return 2'].join('\n');
   assert.deepEqual(changedAt('a.py', py, 1, 2, 4, 6), []);
-  assert.deepEqual(changedAt('a.py', py, 5), ['<module>']);
-  assert.deepEqual(changedAt('a.py', py, 12), ['go']);
-  assert.deepEqual(changedAt('a.py', py, 10), ['A', '__init__']);
-  assert.deepEqual(changedAt('a.py', py, 8), ['A']);
+  assert.deepEqual(changedAt('a.py', py, 5), ['LIMIT']);
+  assert.deepEqual(changedAt('a.py', py, 12), ['A.go']);
+  assert.deepEqual(changedAt('a.py', py, 10), ['A', 'A.__init__']);
+  assert.deepEqual(changedAt('a.py', py, 8), ['A', 'A.kind']);
   assert.deepEqual(changedAt('pkg/__init__.py', 'from .a import A\n', 1), ['<module>']);
   const h = ['#include <x>', '/* note', ' about */', '#define MAX 4', 'int Open(int a);', 'class A {', '  int Get();', '};'].join('\n');
   assert.deepEqual(changedAt('a.h', h, 1, 2, 3), []);
@@ -1093,4 +1090,81 @@ test('architecture rules apply to Python and C++ imports', () => {
 test('test files are recognised in every language', () => {
   for (const f of ['tests/a.py', 'pkg/test_cart.py', 'pkg/cart_test.py', 'conftest.py', 'db/store_test.cc', 'db/store_unittest.cc', 'src/a.test.ts', 'src/__tests__/a.ts']) assert.equal(isTestFile(f), true, f);
   for (const f of ['src/latest.py', 'src/contest.cc', 'src/testing_tools.ts', 'app/attest.cpp']) assert.equal(isTestFile(f), false, f);
+});
+
+const { engineFor } = require('../dist/package/ast/edgeEngines');
+const { extractPythonEdges } = require('../dist/package/ast/pyEdges');
+const { STUB_SEARCH } = require('../dist/package/ast/pyright');
+
+async function pythonEdges(files) {
+  const sources = Object.entries(files).map(([path, content]) => ({ path, content }));
+  const resolver = createImportResolver(Object.keys(files));
+  const parsed = sources.map(({ path, content }) => {
+    const chunks = nativeParser.parseFile(path, content, '.py');
+    return { path, chunks, resolvedImports: resolver.resolve(chunks[0].imports, path) };
+  });
+  const edges = await extractPythonEdges(sources, parsed);
+  return (toFile, toSymbol) =>
+    edges.filter((e) => e.toFile === toFile && e.toSymbol === toSymbol).map((e) => `${e.kind} ${e.fromFile}:${e.fromSymbol}`).sort();
+}
+
+test('Pyright tells apart methods that share a name, and follows types, re-exports and constants', async () => {
+  const users = await pythonEdges({
+    'shop/__init__.py': 'from .cart import Cart as Cart\n',
+    'shop/cart.py': 'LIMIT = 3\n\nclass Cart:\n    size: int = 0\n\n    @property\n    def total(self) -> int:\n        return LIMIT\n\n    def save(self) -> None: ...\n',
+    'shop/log.py': 'class Log:\n    def save(self) -> None: ...\n',
+    'shop/api.py': [
+      'import shop',
+      'from shop import cart as c',
+      'from shop.log import Log',
+      '# caf\u00e9 \ud83d\ude80',
+      'def checkout():',
+      '    basket = shop.Cart()',
+      '    print("\ud83d\ude80", basket.total); basket.save()',
+      '    return c.LIMIT + basket.size',
+      'def audit(log: Log):',
+      '    log.save()',
+      'def outer(total):',
+      '    def inner():',
+      '        return Log().save()',
+      '    return inner, total',
+    ].join('\n'),
+  });
+  assert.deepEqual(users('shop/cart.py', 'Cart.save'), ['call shop/api.py:checkout']);
+  assert.deepEqual(users('shop/log.py', 'Log.save'), ['call shop/api.py:audit', 'call shop/api.py:outer']);
+  assert.deepEqual(users('shop/cart.py', 'Cart.total'), ['call shop/api.py:checkout']);
+  assert.deepEqual(users('shop/cart.py', 'Cart.size'), ['call shop/api.py:checkout']);
+  assert.deepEqual(users('shop/cart.py', 'LIMIT'), ['call shop/api.py:checkout', 'call shop/cart.py:Cart.total']);
+  assert.deepEqual(users('shop/cart.py', 'Cart'), ['call shop/api.py:checkout', 'import shop/__init__.py:<module>']);
+});
+
+test('what Python decides while running is marked as possible: overrides and unknown types', async () => {
+  const users = await pythonEdges({
+    'zoo/animal.py': 'class Animal:\n    def speak(self): ...\n',
+    'zoo/dog.py': 'from zoo.animal import Animal\n\nclass Dog(Animal):\n    def speak(self): ...\n    def fetch_ball(self): ...\n',
+    'zoo/show.py': 'from zoo.animal import Animal\nfrom zoo import dog\n\ndef perform(a: Animal):\n    a.speak()\n\ndef play(pet):\n    pet.fetch_ball()\n',
+    'other/tool.py': 'def go(thing):\n    thing.fetch_ball()\n',
+  });
+  assert.deepEqual(users('zoo/animal.py', 'Animal.speak'), ['call zoo/show.py:perform']);
+  assert.deepEqual(users('zoo/dog.py', 'Dog.speak'), ['maybe zoo/show.py:perform']);
+  assert.deepEqual(users('zoo/dog.py', 'Dog.fetch_ball'), ['maybe zoo/show.py:play']);
+});
+
+test('pytest fixtures link tests to the nearest conftest.py', async () => {
+  const fixture = 'import pytest\n\n@pytest.fixture\ndef client():\n    return 1\n';
+  const users = await pythonEdges({
+    'tests/conftest.py': fixture,
+    'tests/api/conftest.py': fixture,
+    'tests/test_a.py': 'def test_a(client):\n    assert client\n',
+    'tests/api/test_b.py': 'def test_b(client):\n    assert client\n',
+    'app/main.py': 'def run(client):\n    return client\n',
+  });
+  assert.deepEqual(users('tests/conftest.py', 'client'), ['call tests/test_a.py:test_a']);
+  assert.deepEqual(users('tests/api/conftest.py', 'client'), ['call tests/api/test_b.py:test_b']);
+});
+
+test('Pyright never writes outside its folder and still contains the check that is switched off', async () => {
+  await assert.rejects(pythonEdges({ '../../evil.py': 'def f(): ...\n' }), /Unsafe path/);
+  const internal = require('node:fs').readFileSync(require.resolve('pyright/dist/pyright-internal.js'), 'utf8');
+  assert.equal(internal.split(STUB_SEARCH).length, 2);
 });

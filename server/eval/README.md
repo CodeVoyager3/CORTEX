@@ -1,6 +1,6 @@
 # PR Impact Evaluation Harness
 
-Score ~20 real pull requests by hand to measure CORTEX's actual blast-radius **Precision**, **Recall**, and **F1** (split by `ts-morph` vs `basic`).
+Score ~20 real pull requests by hand to measure CORTEX's actual blast-radius **Precision**, **Recall**, and **F1** (split by `ts-morph`, `pyright` and `basic`).
 
 ## How to run
 
@@ -11,7 +11,7 @@ Score ~20 real pull requests by hand to measure CORTEX's actual blast-radius **P
 2. For each PR:
    - List the files that actually depend on the changed code in `expectedImpactedFiles`.
    - Copy the files CORTEX reported in its PR comment into `predictedImpactedFiles`.
-   - Set `resolution` to `"ts-morph"` (TS/JS) or `"basic"` (Python/C++).
+   - Set `resolution` to `"ts-morph"` (TS/JS), `"pyright"` (Python) or `"basic"` (C++).
 3. Run the scorer:
    ```bash
    npm --prefix server run eval

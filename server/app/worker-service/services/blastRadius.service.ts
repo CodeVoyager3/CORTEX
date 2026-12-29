@@ -1,5 +1,6 @@
 import { prisma } from '../../../package/db/prisma';
 import { buildTargetKeys } from '../../../package/ast/imports';
+import { engineFor, type Resolution } from '../../../package/ast/edgeEngines';
 import { isJsFamily, languageOf, MODULE_SYMBOL, SOURCE_EXTENSIONS } from '../../../package/ast/languages';
 import { traceNativeImpact } from '../../../package/ast/nativeImpact';
 
@@ -12,10 +13,11 @@ export interface ImpactedChunk {
   reason: 'direct_import' | 'direct_call' | 'transitive';
   viaSymbol?: string | null;
   referenceLine?: number | null;
-  resolution?: 'ts-morph' | 'basic';
+  resolution?: Resolution;
 }
 
 const FILE_IMPORT = '(file import)';
+const TOP_LEVEL = '(top-level code)';
 
 interface RecursiveBlastRow {
   id: string;
@@ -125,6 +127,8 @@ interface SymbolEdgeBlastRow {
   from_line: number;
   hop_depth: number;
   via_symbol: string | null;
+  import_only: boolean;
+  uncertain: boolean;
 }
 
 export const isTsOrJsFile = (filePath: string): boolean => isJsFamily(languageOf(filePath));
@@ -150,61 +154,33 @@ export function partitionModifiedFiles(modifiedFiles: string[]): {
   return { tsJsFiles, nonTsJsFiles, ignoredFiles };
 }
 
-export interface BlastFallbackPlan {
-  tsJsFiles: string[];
-  nonTsJsFiles: string[];
-  ignoredFiles: string[];
-  shouldRunTsMorph: boolean;
-  shouldRunBasicFallback: boolean;
-  fallbackFiles: string[];
+export interface BlastPlan {
+  /** Followed through stored edges. */
+  preciseFiles: string[];
+  /** Python and C/C++ matched by name between linked files. */
+  nativeFiles: string[];
+  /** JavaScript and TypeScript matched by name. */
+  jsFiles: string[];
 }
 
-export function buildBlastFallbackPlan(
-  modifiedFiles: string[],
-  hasTsMorphEdges: boolean,
-): BlastFallbackPlan {
-  const { tsJsFiles, nonTsJsFiles, ignoredFiles } = partitionModifiedFiles(modifiedFiles);
-
-  if (modifiedFiles.length === 0) {
-    return {
-      tsJsFiles,
-      nonTsJsFiles,
-      ignoredFiles,
-      shouldRunTsMorph: hasTsMorphEdges,
-      shouldRunBasicFallback: !hasTsMorphEdges,
-      fallbackFiles: [],
-    };
-  }
-
-  if (hasTsMorphEdges) {
-    return {
-      tsJsFiles,
-      nonTsJsFiles,
-      ignoredFiles,
-      shouldRunTsMorph: tsJsFiles.length > 0,
-      shouldRunBasicFallback: nonTsJsFiles.length > 0,
-      fallbackFiles: nonTsJsFiles,
-    };
-  }
-
-  const fallbackFiles = [...tsJsFiles, ...nonTsJsFiles];
+/** Picks a method per file. `hasEdges` tells whether a file's language has stored edges. */
+export function planBlastRadius(modifiedFiles: string[], hasEdges: (file: string) => boolean): BlastPlan {
+  const { tsJsFiles, nonTsJsFiles } = partitionModifiedFiles(modifiedFiles);
   return {
-    tsJsFiles,
-    nonTsJsFiles,
-    ignoredFiles,
-    shouldRunTsMorph: false,
-    shouldRunBasicFallback: fallbackFiles.length > 0,
-    fallbackFiles,
+    preciseFiles: [...tsJsFiles, ...nonTsJsFiles].filter(hasEdges),
+    nativeFiles: nonTsJsFiles.filter((f) => !hasEdges(f)),
+    jsFiles: tsJsFiles.filter((f) => !hasEdges(f)),
   };
 }
 
 export class BlastRadiusService {
   /**
-   * Calculates up to 3-hop downstream blast radius.
-   * Prefers verified `ts-morph` `SymbolEdge` rows (scoped by file + symbol, zero name collisions)
-   * for TypeScript/JavaScript files when present for the repository; Python and C++ are
-   * matched by name among files linked by imports. JavaScript without SymbolEdge rows falls back
-   * to the basic Tree-sitter `calls`/`resolvedImports` CTE. Non-code files (README.md, JSON, YAML, etc.) never trigger fallback matching.
+   * Finds what depends on a change, up to three steps away.
+   *
+   * Languages with stored edges (`SymbolEdge`, from ts-morph or Pyright) are followed exactly, by
+   * file and symbol. Otherwise Python and C/C++ are matched by name among files linked by imports,
+   * and JavaScript by name through the `calls`/`resolvedImports` query. Files that aren't code
+   * (README.md, JSON, YAML) never match anything.
    */
   public async calculateBlastRadius(
     repositoryId: string,
@@ -216,31 +192,39 @@ export class BlastRadiusService {
       return [];
     }
 
-    let tsMorphResults: ImpactedChunk[] = [];
-    let hasTsMorphEdges = false;
-
+    // Edges come from one engine per language, so one language can have them while another doesn't.
+    const python = { endsWith: '.py', mode: 'insensitive' as const };
+    let hasPython = false;
+    let hasJs = false;
     try {
-      const edgeCount = await prisma.symbolEdge.count({ where: { repositoryId } });
-      hasTsMorphEdges = edgeCount > 0;
+      const [pythonEdge, jsEdge] = await Promise.all([
+        prisma.symbolEdge.findFirst({ where: { repositoryId, fromFile: python }, select: { id: true } }),
+        prisma.symbolEdge.findFirst({ where: { repositoryId, NOT: { fromFile: python } }, select: { id: true } }),
+      ]);
+      hasPython = pythonEdge !== null;
+      hasJs = jsEdge !== null;
     } catch {
-      // SymbolEdge table may not exist yet on unmigrated databases — fall back to basic CTE.
-      hasTsMorphEdges = false;
+      // SymbolEdge table may not exist yet on unmigrated databases: match by name.
     }
-
-    const plan = buildBlastFallbackPlan(modifiedFiles, hasTsMorphEdges);
+    const plan = planBlastRadius(modifiedFiles, (file) => {
+      const engine = engineFor(file)?.name;
+      return engine === 'pyright' ? hasPython : engine === 'ts-morph' && hasJs;
+    });
+    const byNameOnly = modifiedFiles.length === 0;
+    let preciseResults: ImpactedChunk[] = [];
 
     // Each changed file is filtered by its own changed symbols. A file where no symbol was
     // identified counts all of its dependents, instead of being hidden by another file's names.
     const symbolKeys: string[] = [];
     const wholeFiles: string[] = [];
-    for (const file of plan.tsJsFiles) {
+    const looseNames = symbolsByFile ? [] : modifiedSymbols;
+    for (const file of plan.preciseFiles) {
       const names = symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols;
       if (names.length === 0) wholeFiles.push(file);
       else for (const name of names) symbolKeys.push(`${file}::${name}`);
     }
 
-    // Attempt verified ts-morph SymbolEdge traversal for TS/JS files (or symbol-only queries)
-    if (plan.shouldRunTsMorph) {
+    if (plan.preciseFiles.length > 0 || (byNameOnly && (hasPython || hasJs))) {
       try {
         const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
           WITH RECURSIVE edge_graph AS (
@@ -250,13 +234,17 @@ export class BlastRadiusService {
               e."fromLine" AS from_line,
               1 AS hop_depth,
               e."toSymbol" AS via_symbol,
+              e."kind" = 'import' AS import_only,
+              e."kind" = 'maybe' AS uncertain,
               ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
             FROM "SymbolEdge" e
             WHERE e."repositoryId" = ${repositoryId}
               AND (
-                (cardinality(${plan.tsJsFiles}::text[]) > 0 AND e."toFile" = ANY(${plan.tsJsFiles}::text[])
+                (cardinality(${plan.preciseFiles}::text[]) > 0 AND e."toFile" = ANY(${plan.preciseFiles}::text[])
                   AND (e."toFile" = ANY(${wholeFiles}::text[])
-                    OR (e."toFile" || '::' || e."toSymbol") = ANY(${symbolKeys}::text[])))
+                    OR (e."toFile" || '::' || e."toSymbol") = ANY(${symbolKeys}::text[])
+                    -- Someone looking up a plain name also means "Class.name".
+                    OR regexp_replace(e."toSymbol", '^.*[.]', '') = ANY(${looseNames}::text[])))
                 OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
                   AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
               )
@@ -269,6 +257,8 @@ export class BlastRadiusService {
               e."fromLine" AS from_line,
               eg.hop_depth + 1 AS hop_depth,
               eg.from_symbol AS via_symbol,
+              e."kind" = 'import' AS import_only,
+              eg.uncertain OR e."kind" = 'maybe' AS uncertain,
               eg.path || (e."fromFile" || '::' || e."fromSymbol")
             FROM "SymbolEdge" e
             INNER JOIN edge_graph eg
@@ -276,6 +266,9 @@ export class BlastRadiusService {
               AND e."toSymbol" = eg.from_symbol
             WHERE e."repositoryId" = ${repositoryId}
               AND eg.hop_depth < 3
+              -- Nothing calls a file's top-level code, and importing it is not using it.
+              AND eg.from_symbol <> ${MODULE_SYMBOL}
+              AND e."kind" <> 'import'
               AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
           )
           SELECT DISTINCT ON (from_file, from_symbol)
@@ -283,46 +276,53 @@ export class BlastRadiusService {
             from_symbol,
             from_line,
             hop_depth,
-            via_symbol
+            via_symbol,
+            import_only,
+            uncertain
           FROM edge_graph
-          WHERE cardinality(${plan.tsJsFiles}::text[]) = 0
-             OR NOT (from_file = ANY(${plan.tsJsFiles}::text[]))
-          ORDER BY from_file, from_symbol, hop_depth ASC;
+          WHERE cardinality(${plan.preciseFiles}::text[]) = 0
+             OR NOT (from_file = ANY(${plan.preciseFiles}::text[]))
+          ORDER BY from_file, from_symbol, hop_depth, uncertain, import_only;
         `;
 
-        tsMorphResults = edgeRows.map((row) => ({
-          id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
-          filePath: row.from_file,
-          symbolName: row.from_symbol,
-          nodeType: 'symbol',
-          hopDepth: Number(row.hop_depth),
-          reason: Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
-          viaSymbol: row.via_symbol,
-          referenceLine: Number(row.from_line),
-          resolution: 'ts-morph',
-        }));
+        const listed = new Set(edgeRows.filter((r) => !r.import_only).map((r) => r.from_file));
+        preciseResults = edgeRows
+          // "This file imports it" adds nothing once something in that file is listed.
+          .filter((row) => !row.import_only || !listed.has(row.from_file))
+          .map((row): ImpactedChunk => ({
+            id: `${row.from_file}::${row.from_symbol}::L${row.from_line}`,
+            filePath: row.from_file,
+            symbolName: row.import_only ? FILE_IMPORT : row.from_symbol === MODULE_SYMBOL ? TOP_LEVEL : row.from_symbol,
+            nodeType: 'symbol',
+            hopDepth: Number(row.hop_depth),
+            reason: row.import_only ? 'direct_import' : Number(row.hop_depth) <= 1 ? 'direct_call' : 'transitive',
+            viaSymbol: row.via_symbol,
+            referenceLine: row.import_only ? null : Number(row.from_line),
+            resolution: row.uncertain ? 'basic' : engineFor(row.from_file)?.name ?? 'basic',
+          }))
+          // Closest first, and certain before possible.
+          .sort((a, b) => a.hopDepth - b.hopDepth || Number(a.resolution === 'basic') - Number(b.resolution === 'basic'));
       } catch {
         // Ignore query error and allow returning empty / fallback results below.
       }
     }
 
-    if (!plan.shouldRunBasicFallback) {
-      return tsMorphResults;
-    }
-
-    const native = plan.nonTsJsFiles.length > 0
-      ? await this.traceNative(repositoryId, plan.nonTsJsFiles, (file) =>
-          symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols,
+    const native = plan.nativeFiles.length > 0
+      ? await this.traceNative(repositoryId, plan.nativeFiles, (file) =>
+          // Names are matched without their class here.
+          (symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols).map((name) =>
+            languageOf(file) === 'py' ? name.slice(name.lastIndexOf('.') + 1) : name,
+          ),
         )
       : [];
-    const jsFiles = plan.fallbackFiles.filter(isTsOrJsFile);
-    if (jsFiles.length === 0 && modifiedFiles.length > 0) {
-      return [...tsMorphResults, ...native];
+    const { jsFiles } = plan;
+    if (byNameOnly ? hasPython || hasJs : jsFiles.length === 0) {
+      return [...preciseResults, ...native];
     }
 
     const targetKeys = [...buildTargetKeys(jsFiles)];
     // With no files given, the caller is asking about a bare name in any language.
-    const allowAllLangs = modifiedFiles.length === 0;
+    const allowAllLangs = byNameOnly;
     const names = symbolsByFile && !allowAllLangs ? [...new Set(jsFiles.flatMap((f) => symbolsByFile.get(f) ?? []))] : modifiedSymbols;
 
     const rows = await prisma.$queryRaw<RecursiveBlastRow[]>`
@@ -403,7 +403,7 @@ export class BlastRadiusService {
     );
 
     // The query above only runs for JavaScript when there are no verified edges to return.
-    return [...tsMorphResults, ...native, ...basicResults];
+    return [...preciseResults, ...native, ...basicResults];
   }
 
   private async traceNative(
@@ -422,7 +422,7 @@ export class BlastRadiusService {
     return traceNativeImpact(chunks, changedFiles, symbolsOf).map(({ chunk, hop, kind, via }) => ({
       id: chunk.id,
       filePath: chunk.filePath,
-      symbolName: kind === 'import' ? FILE_IMPORT : chunk.symbolName === MODULE_SYMBOL ? '(top-level code)' : chunk.symbolName,
+      symbolName: kind === 'import' ? FILE_IMPORT : chunk.symbolName === MODULE_SYMBOL ? TOP_LEVEL : chunk.symbolName,
       nodeType: chunk.nodeType,
       hopDepth: hop,
       reason: kind === 'import' ? 'direct_import' : hop === 1 ? 'direct_call' : 'transitive',

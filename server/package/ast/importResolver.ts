@@ -1,4 +1,4 @@
-import { languageOf } from './languages';
+import { isTestFile, languageOf } from './languages';
 import { normalizePath } from './imports';
 
 /**
@@ -182,6 +182,14 @@ export function createImportResolver(
         else if (language === 'cpp') {
           const header = resolveInclude(spec, importer);
           if (header) found.add(normalizePath(header));
+        }
+      }
+      // pytest loads every conftest.py from the test's folder upwards without an import.
+      if (language === 'py' && isTestFile(importer)) {
+        const dir = dirOf(importer);
+        for (let i = dir.length; i >= 0; i--) {
+          const conftest = pythonModule(join(dir.slice(0, i), 'conftest'));
+          if (conftest) found.add(conftest);
         }
       }
       found.delete(self);

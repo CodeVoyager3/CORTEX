@@ -71,11 +71,13 @@ export function findChangedNativeSymbols(
     for (let line = range.startLine; line <= Math.min(range.endLine, lineCount); line++) {
       const around = definitions.filter((c) => c.startLine <= line && c.endLine >= line);
       const isType = (c: CodeChunk) => c.type === 'class' || c.type === 'type';
-      const functions = around.filter((c) => !isType(c));
+      const variables = around.filter((c) => c.type === 'variable');
+      const functions = around.filter((c) => !isType(c) && c.type !== 'variable');
       const types = around.filter(isType);
-      functions.forEach((c) => names.add(c.name));
+      [...functions, ...variables].forEach((c) => names.add(c.symbol ?? c.name));
       if (types.length > 0 && (functions.length === 0 || functions.some((c) => /^__\w+__$/.test(c.name)))) {
-        names.add(types.reduce((a, b) => (b.startLine >= a.startLine ? b : a)).name);
+        const type = types.reduce((a, b) => (b.startLine >= a.startLine ? b : a));
+        names.add(type.symbol ?? type.name);
       }
       if (around.length === 0 && !inert.has(line)) names.add(MODULE_SYMBOL);
     }
@@ -103,6 +105,13 @@ export interface NativeImpact {
 }
 
 const MAX_HOPS = 3;
+
+/** `start` and everything that can be reached from it. */
+export function reachableFrom(start: string, next: (key: string) => Iterable<string>): Set<string> {
+  const seen = new Set([start]);
+  for (const key of seen) for (const other of next(key)) seen.add(other);
+  return seen;
+}
 
 /**
  * Finds up to three levels of dependents by name, but only in files of the same language that can
@@ -143,23 +152,18 @@ export function traceNativeImpact(
   // Repositories read before imports were linked have no file rows: fall back to names alone.
   const linked = importsOf.size > 0;
 
-  const walk = (start: string, next: (key: string) => Iterable<string>): Set<string> => {
-    const seen = new Set([start]);
-    for (const key of seen) for (const other of next(key)) seen.add(other);
-    return seen;
-  };
   const cache = new Map<string, Set<string>>();
   /** Every file that can see `key`, directly or through others. */
   const viewers = (key: string): Set<string> => {
     let seen = cache.get(key);
-    if (!seen) cache.set(key, (seen = walk(key, (k) => importers.get(k) ?? [])));
+    if (!seen) cache.set(key, (seen = reachableFrom(key, (k) => importers.get(k) ?? [])));
     return seen;
   };
   /** Files to look from: the definition, plus headers it includes that declare the same name. */
   const origins = (key: string, name: string): string[] => {
     const declarers = declaredIn.get(name);
     if (!declarers) return [key];
-    const included = walk(key, (k) => importsOf.get(k) ?? []);
+    const included = reachableFrom(key, (k) => importsOf.get(k) ?? []);
     return [key, ...[...declarers].filter((d) => d !== key && included.has(d))];
   };
 
@@ -181,7 +185,10 @@ export function traceNativeImpact(
     // Top-level code changed (a constant, a macro), or nothing specific was found: everything that
     // imports the file. Otherwise only files that import a changed name directly, even if no
     // function there uses it.
-    const wholeFile = names.length === 0 || names.includes(MODULE_SYMBOL);
+    const constants = new Set(
+      chunksOfKey.get(key)?.filter((c) => c.nodeType === 'variable' && c.filePath === file).map((c) => c.symbolName),
+    );
+    const wholeFile = names.length === 0 || names.some((name) => name === MODULE_SYMBOL || constants.has(name));
     for (const importer of importers.get(key) ?? []) {
       const row = chunksOfKey.get(importer)?.find((c) => c.nodeType === 'module' && c.resolvedImports.includes(key));
       if (!row || changedKeys.has(importer) || languageOf(row.filePath) !== languageOf(file)) continue;

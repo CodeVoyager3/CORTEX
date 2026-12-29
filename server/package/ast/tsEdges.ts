@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { isSourceFile } from './languages';
 import {
   Project,
   ModuleResolutionKind,
@@ -23,19 +22,14 @@ export interface ResolvedSymbolEdge {
   toFile: string;
   toSymbol: string;
   toLine: number;
-  kind: 'call';
+  /**
+   * `import`: the file only imports it. `maybe`: may happen, but only running the code would tell.
+   */
+  kind: 'call' | 'import' | 'maybe';
 }
-
-export type EdgeResolutionTier = 'ts-morph' | 'basic';
 
 const TS_JS_EXT_RE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i;
 const VIRTUAL_ROOT = '/repo';
-
-export function getEdgeResolutionTier(filePath: string): EdgeResolutionTier | null {
-  if (TS_JS_EXT_RE.test(filePath)) return 'ts-morph';
-  if (isSourceFile(filePath)) return 'basic';
-  return null;
-}
 
 function normRel(p: string): string {
   return p.replace(/\\/g, '/').replace(/^\/+/, '');

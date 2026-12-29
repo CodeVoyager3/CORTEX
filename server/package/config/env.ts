@@ -61,6 +61,10 @@ export const env = {
   // Bounded zipball indexing limits to avoid OOM crashes on memory-constrained workers (e.g., 512 MB).
   maxIndexFiles: num('MAX_INDEX_FILES', 2_500),
   maxIndexBytes: num('MAX_INDEX_BYTES', 25_000_000),
+
+  // Precise Python analysis. 'off' matches Python by name, which needs far less memory.
+  pythonAnalysis: str('PYTHON_ANALYSIS') === 'off' ? 'off' : 'on',
+  pythonAnalysisSeconds: num('PYTHON_ANALYSIS_SECONDS', 300),
 } as const;
 
 /** Throws a clear error if a required value is absent. */

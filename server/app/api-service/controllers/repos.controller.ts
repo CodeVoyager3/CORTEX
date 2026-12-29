@@ -1,3 +1,4 @@
+import { HELPER_NODE_TYPES } from '../../../package/ast/languages';
 import type { Request, Response } from 'express';
 import { prisma, upsertRepository, upsertInstallation } from '../../../package/db/prisma';
 import { env, githubAppConfigured } from '../../../package/config/env';
@@ -72,7 +73,7 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
   try {
     const repos = await prisma.repository.findMany({
       where: buildRepoAccessWhere(req),
-      include: { _count: { select: { chunks: { where: { nodeType: { notIn: ['module', 'declaration'] } } }, reviews: true } } },
+      include: { _count: { select: { chunks: { where: { nodeType: { notIn: HELPER_NODE_TYPES } } }, reviews: true } } },
       orderBy: { name: 'asc' },
     });
 
