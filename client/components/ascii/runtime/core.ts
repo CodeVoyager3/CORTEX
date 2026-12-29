@@ -204,6 +204,8 @@ export type PieceProps = {
   asciiStyle?: StyleSpec; glyphFont?: string; letterSpacing?: number; glow?: number; scanlines?: number; grain?: number;
   /** Draw no background: the page shows through. On a light page the glyphs turn to dark ink by themselves. */
   transparent?: boolean;
+  /** Show the stage's own Pause / Play button. Defaults to true. */
+  controls?: boolean;
   /** While paused, show this time; and a clock. For a play bar. */
   seek?: number; onTime?: (t: number) => void;
 };
@@ -215,7 +217,7 @@ export function pieceStage(p: PieceProps, fallback: PresetName): Omit<AsciiStage
     ...look, background: p.transparent ? "transparent" : look.background, palette: p.palette ?? look.palette, colour: p.color ?? look.colour, speed: p.speed, paused: p.paused,
     style: p.asciiStyle ?? look.style, font: p.glyphFont, letterSpacing: p.letterSpacing,
     glow: p.glow ?? look.glow, scanlines: p.scanlines ?? look.scanlines, grain: p.grain ?? look.grain,
-    interactive: p.interactive, onStats: p.onStats, seek: p.seek, onTime: p.onTime, cols: p.cols ?? "auto", fontSize: 9, minCols: 80, maxCols: 180, fps: 60,
+    interactive: p.interactive, controls: p.controls, onStats: p.onStats, seek: p.seek, onTime: p.onTime, cols: p.cols ?? "auto", fontSize: 9, minCols: 80, maxCols: 180, fps: 60,
   };
 }
 /** Ease in and out (cubic), for motion with weight. */

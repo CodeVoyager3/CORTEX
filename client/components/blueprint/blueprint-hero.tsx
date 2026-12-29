@@ -178,6 +178,18 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
     const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
     if (!sampleCtx) return;
 
+    // Offscreen quarter-res buffer for a screen-space bloom pass matching AsciiVideo's `signal` glow.
+    const glowCanvas = document.createElement('canvas');
+    const glowCtx = glowCanvas.getContext('2d');
+
+    // Sample the original crisp logo directly (avoiding dark-gap averaging from the rendered ASCII canvas).
+    const logoImg = new Image();
+    let logoLoaded = false;
+    logoImg.onload = () => {
+      logoLoaded = true;
+    };
+    logoImg.src = '/logo-mark-light.png';
+
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -198,6 +210,9 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
       overlay.height = height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      glowCanvas.width = Math.max(1, Math.ceil(width / 4));
+      glowCanvas.height = Math.max(1, Math.ceil(height / 4));
+
       cellW = compact ? 7 : 8;
       cellH = compact ? 9 : 10;
       cols = Math.max(24, Math.floor(width / cellW));
@@ -214,24 +229,55 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
       if (sRect.width < 1 || sRect.height < 1) return false;
 
       sampleCtx.clearRect(0, 0, cols, rows);
-      const dx = ((sRect.left - wRect.left) / wRect.width) * cols;
-      const dy = ((sRect.top - wRect.top) / wRect.height) * rows;
-      const dw = (sRect.width / wRect.width) * cols;
-      const dh = (sRect.height / wRect.height) * rows;
-      sampleCtx.drawImage(sourceCanvas, dx, dy, dw, dh);
+      const sx = cols / wRect.width;
+      const sy = rows / wRect.height;
+
+      if (logoLoaded && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+        // Compute `contain` fit in CSS pixels first — sampleCanvas cells are non-square (cellW x cellH).
+        const imgAspect = logoImg.naturalWidth / logoImg.naturalHeight;
+        const boxAspect = sRect.width / sRect.height;
+        let iwPx = sRect.width;
+        let ihPx = sRect.height;
+        if (imgAspect > boxAspect) {
+          ihPx = sRect.width / imgAspect;
+        } else {
+          iwPx = sRect.height * imgAspect;
+        }
+        const ixPx = (sRect.left - wRect.left) + (sRect.width - iwPx) / 2;
+        const iyPx = (sRect.top - wRect.top) + (sRect.height - ihPx) / 2;
+        sampleCtx.drawImage(logoImg, ixPx * sx, iyPx * sy, iwPx * sx, ihPx * sy);
+      } else {
+        const dx = (sRect.left - wRect.left) * sx;
+        const dy = (sRect.top - wRect.top) * sy;
+        const dw = sRect.width * sx;
+        const dh = sRect.height * sy;
+        sampleCtx.drawImage(sourceCanvas, dx, dy, dw, dh);
+      }
 
       const data = sampleCtx.getImageData(0, 0, cols, rows).data;
+      let maxEnergy = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = (0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!) / 255;
+        const a = data[i + 3]! / 255;
+        const e = lum * a;
+        if (e > maxEnergy) maxEnergy = e;
+      }
+      if (maxEnergy < 0.05) return false;
+
+      const norm = logoLoaded ? 1 : 1 / Math.max(0.28, maxEnergy);
       const next: CellParticle[] = [];
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const idx = (r * cols + c) * 4;
           const lum = (0.2126 * data[idx]! + 0.7152 * data[idx + 1]! + 0.0722 * data[idx + 2]!) / 255;
           const a = data[idx + 3]! / 255;
-          const energy = lum * a;
-          if (energy > 0.08) {
+          const energy = Math.min(1, lum * a * norm);
+          if (energy > 0.1) {
+            // Bias slightly toward high-density glyphs (#) to match resting AsciiVideo contrast.
+            const shaped = Math.pow(energy, 0.75);
             const rampIdx = Math.max(
               1,
-              Math.min(DISSOLVE_RAMP.length - 1, Math.round(energy * (DISSOLVE_RAMP.length - 1))),
+              Math.min(DISSOLVE_RAMP.length - 1, Math.round(shaped * (DISSOLVE_RAMP.length - 1))),
             );
             next.push({
               homeX: (c + 0.5) * cellW,
@@ -241,7 +287,7 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
               vx: 0,
               vy: 0,
               ch: DISSOLVE_RAMP[rampIdx]!,
-              alpha: Math.min(1, 0.38 + energy * 0.78),
+              alpha: Math.min(1, 0.58 + shaped * 0.42),
             });
           }
         }
@@ -264,7 +310,7 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
 
       if (activeOverlay) {
         ctx.clearRect(0, 0, width, height);
-        ctx.font = `${cellW === 7 ? 8 : 9}px "Courier New", ui-monospace, monospace`;
+        ctx.font = `600 ${cellW === 7 ? 9 : 10}px "Courier New", ui-monospace, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
@@ -308,20 +354,37 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
 
           let ch = pt.ch;
           let alpha = pt.alpha;
-          if (disp > 4) {
+          if (disp > 6) {
             const decay = Math.min(1, disp / 68);
             const rIdx = Math.max(
               1,
               Math.min(DISSOLVE_RAMP.length - 1, Math.round((1 - decay * 0.72) * (DISSOLVE_RAMP.length - 1))),
             );
             ch = DISSOLVE_RAMP[rIdx]!;
-            alpha = Math.max(0.2, pt.alpha * (1 - decay * 0.45));
+            alpha = Math.max(0.28, pt.alpha * (1 - decay * 0.35));
           }
 
-          // Strictly monochrome light ink matching logo-mark-light.png
+          // Pure white monochrome ink matching resting AsciiVideo source palette
           ctx.globalAlpha = alpha;
-          ctx.fillStyle = '#F1EEE7';
+          ctx.fillStyle = '#FFFFFF';
           ctx.fillText(ch, pt.homeX + pt.ox, pt.homeY + pt.oy);
+        }
+
+        // Composite soft additive bloom matching AsciiVideo's `preset="signal"` (glow: 0.35)
+        if (glowCtx) {
+          const gw = glowCanvas.width;
+          const gh = glowCanvas.height;
+          glowCtx.setTransform(1, 0, 0, 1, 0, 0);
+          glowCtx.clearRect(0, 0, gw, gh);
+          glowCtx.filter = 'blur(3px)';
+          glowCtx.drawImage(overlay, 0, 0, overlay.width, overlay.height, 0, 0, gw, gh);
+          glowCtx.filter = 'none';
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.75;
+          ctx.drawImage(glowCanvas, 0, 0, gw, gh, 0, 0, width, height);
+          ctx.restore();
         }
 
         ctx.globalAlpha = 1;
@@ -401,6 +464,7 @@ function HeroAsciiMark({ compact = false }: { compact?: boolean }) {
           preset="signal"
           crop="contain"
           transparent
+          controls={false}
           className="w-full h-full"
         />
       </div>
