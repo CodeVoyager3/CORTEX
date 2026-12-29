@@ -206,7 +206,7 @@ export function Proof() {
 }
 
 /* ── questions: a character drum, a drawn box and a sliding selector ─ */
-const TAGS = ['LANGUAGES', 'PRIVACY', 'MERGING', 'SCORE', 'RULES', 'ACCURACY', 'FALLBACK'];
+const TAGS = ['LANGUAGES', 'PRIVACY', 'MERGING', 'SCORE', 'RULES', 'ACCURACY', 'AI'];
 
 export function Questions() {
   const [open, setOpen] = useState(0);

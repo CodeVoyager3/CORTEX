@@ -3,7 +3,7 @@ import { prisma, upsertRepository, upsertInstallation } from '../../../package/d
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { getPublicOctokit } from '../../../package/github/client';
-import { ragQueue } from '../queues';
+import { indexQueue } from '../queues';
 import {
   REPO_INSTALLATION_SELECT,
   buildRepoAccessWhere,
@@ -134,7 +134,7 @@ export async function getRepo(req: Request<{ id: string }>, res: Response): Prom
 
 /**
  * POST /api/repos/index - queue a full GitHub index for the dashboard.
- * The worker resolves the default branch, downloads the zipball and embeds the
+ * The worker resolves the default branch, downloads the zipball and stores the
  * AST chunks; the client polls GET /api/jobs/rag/:jobId for progress.
  */
 export async function indexRepo(req: Request, res: Response): Promise<void> {
@@ -243,7 +243,7 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
       }
     }
 
-    const job = await ragQueue.add('manual-index', {
+    const job = await indexQueue.add('manual-index', {
       kind: 'manual',
       owner: parsed.owner,
       repo: parsed.name,
@@ -261,8 +261,7 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * DELETE /api/repos/:id - drop a repository and its index: Pinecone namespace
- * (best-effort) plus the relational rows (chunks/reviews/issues cascade).
+ * DELETE /api/repos/:id - drop a repository; its index, reviews and issues cascade.
  */
 export async function deleteRepo(req: Request<{ id: string }>, res: Response): Promise<void> {
   const { id } = req.params;
@@ -281,18 +280,8 @@ export async function deleteRepo(req: Request<{ id: string }>, res: Response): P
       return;
     }
 
-    let pineconeCleared = false;
-    try {
-      // Imported lazily so Pinecone stays optional for the API service boot.
-      const { ragService } = await import('../../worker-service/services/rag.service');
-      await ragService.clearRepositoryIndex(id);
-      pineconeCleared = true;
-    } catch (error) {
-      console.warn(`[api] Pinecone cleanup skipped for ${id}:`, (error as Error).message);
-    }
-
     await prisma.repository.delete({ where: { id } });
-    res.json({ ok: true, pineconeCleared });
+    res.json({ ok: true });
   } catch (error) {
     console.error(`[api] Error deleting repository ${id}:`, error);
     res.status(500).json({ error: 'Failed to delete repository' });

@@ -9,15 +9,14 @@ import {
   parseDiffBaseAndHeadHunks,
   parseDiffHunks,
   pruneDiffText,
-  isNonLogicFile,
   type DiffHunk,
 } from '../../../package/ast/diff';
 import {
   evaluateArchitectureRules,
   type CortexRcConfig,
+  type ReviewIssue,
   type RuleCheckChunk,
 } from '../../../package/ast/rules';
-import { buildReviewPrompt, runReview, selectReviewTier, type ReviewIssue } from '../../../package/ai/review';
 import { cacheAcquireLock, cacheReleaseLock } from '../../../package/cache/redis';
 
 export type { ReviewIssue };
@@ -32,19 +31,14 @@ export interface ReviewSourceSnapshot {
 export interface ReviewResult {
   reviewId: string;
   status: 'completed' | 'failed';
-  llmSkipped?: boolean;
   riskScore: number;
   issues: ReviewIssue[];
   blastRadius: ImpactedChunk[];
   commentBody: string;
 }
 
-export function isReusableCachedReview(review: {
-  status: string;
-  llmSkipped?: boolean | null;
-}): boolean {
-  return review.status === 'completed' && !review.llmSkipped;
-}
+/** Reviews saved before AI was removed may hold AI findings, so they are never reused. */
+export const REUSABLE_REVIEW = { status: 'completed', aiFree: true } as const;
 
 const SUPPORTED_AST_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
 
@@ -64,7 +58,7 @@ function overlapsAnyHunk(chunk: Pick<CodeChunk, 'startLine' | 'endLine'>, hunks:
 export function findModifiedSymbolsFromSnapshots(
   diffText: string,
   snapshot: ReviewSourceSnapshot,
-): { modifiedSymbols: string[]; headRuleChunks: RuleCheckChunk[]; headParsedChunks: Array<{ filePath: string; chunk: CodeChunk }>; symbolsByFile: Map<string, string[]> } {
+): { modifiedSymbols: string[]; headRuleChunks: RuleCheckChunk[]; symbolsByFile: Map<string, string[]> } {
   const fileEntries = parseDiffBaseAndHeadHunks(diffText);
   const symbols = new Set<string>();
   const symbolsByFile = new Map<string, Set<string>>();
@@ -74,7 +68,6 @@ export function findModifiedSymbolsFromSnapshots(
     symbolsByFile.get(file)!.add(name);
   };
   const headRuleChunks: RuleCheckChunk[] = [];
-  const headParsedChunks: Array<{ filePath: string; chunk: CodeChunk }> = [];
 
   for (const entry of fileEntries) {
     const ext = getExtension(entry.filePath);
@@ -85,7 +78,6 @@ export function findModifiedSymbolsFromSnapshots(
       const parsed = astParser.parseFile(entry.filePath, headContent, ext);
       const resolvedImports = parsed.length > 0 ? resolveImportsForFile(parsed[0]!.imports, entry.filePath) : [];
       for (const chunk of parsed) {
-        headParsedChunks.push({ filePath: entry.filePath, chunk });
         headRuleChunks.push({
           filePath: entry.filePath,
           startLine: chunk.startLine,
@@ -113,7 +105,6 @@ export function findModifiedSymbolsFromSnapshots(
     modifiedSymbols: [...symbols],
     symbolsByFile: new Map([...symbolsByFile].map(([file, names]) => [file, [...names]])),
     headRuleChunks,
-    headParsedChunks,
   };
 }
 
@@ -220,7 +211,6 @@ export function formatCommentBody(
   modifiedSymbols: string[],
   changedFiles: string[],
   riskScore: number,
-  llmSkipped = false,
   skippedPaths: Array<{ path: string; reason: string }> = [],
 ): string {
   const severityOrder: Record<string, number> = {
@@ -237,13 +227,7 @@ export function formatCommentBody(
   const issueLines =
     sortedIssues.length > 0
       ? sortedIssues
-        .map((issue) => {
-          const base = `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`;
-          if (issue.suggestion && issue.suggestion.trim()) {
-            return `${base}\n\n  Suggested fix:\n  \`\`\`ts\n${issue.suggestion.trimEnd()}\n  \`\`\``;
-          }
-          return base;
-        })
+        .map((issue) => `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`)
         .join('\n')
       : '_No issues detected._';
 
@@ -282,12 +266,6 @@ export function formatCommentBody(
   return [
     `<!-- cortex-review:pr-${prNumber} -->`,
     `## CORTEX v2.0 Review · Blast Risk Score: **${riskScore}/100** (${riskLabel})${fileCountLabel}`,
-    ...(llmSkipped
-      ? [
-          '',
-          '> **Note:** AI summary was skipped due to an LLM error; deterministic AST & rule findings are shown below. Re-run this review to retry AI analysis.',
-        ]
-      : []),
     ...skippedLines,
     '',
     '### Issues',
@@ -309,6 +287,45 @@ export function formatCommentBody(
 }
 
 export class ReviewService {
+  /** A finished review of this exact commit, if there is one. */
+  private async findCachedReview(
+    repositoryId: string,
+    prNumber: number,
+    headSha: string,
+    diffText: string,
+  ): Promise<ReviewResult | null> {
+    const saved = await prisma.pRReview.findFirst({
+      where: { repositoryId, prNumber, headSha, ...REUSABLE_REVIEW },
+      include: { issues: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!saved) return null;
+
+    const blastRadius = (Array.isArray(saved.blastRadius) ? saved.blastRadius : []) as unknown as ImpactedChunk[];
+    const issues: ReviewIssue[] = saved.issues.map(({ filePath, lineNumber, description, severity }) => ({
+      filePath,
+      lineNumber,
+      description,
+      severity,
+    }));
+    const riskScore = saved.riskScore ?? computeBlastRiskScore(blastRadius, issues);
+    return {
+      reviewId: saved.id,
+      status: 'completed',
+      riskScore,
+      issues,
+      blastRadius,
+      commentBody: formatCommentBody(
+        issues,
+        blastRadius,
+        prNumber,
+        saved.changedSymbols,
+        extractChangedFilePaths(diffText),
+        riskScore,
+      ),
+    };
+  }
+
   public async reviewPullRequest(
     repositoryId: string,
     prNumber: number,
@@ -319,86 +336,18 @@ export class ReviewService {
   ): Promise<ReviewResult> {
     let lockKey: string | null = null;
     if (headSha) {
-      const existing = await prisma.pRReview.findFirst({
-        where: { repositoryId, prNumber, headSha, status: 'completed', llmSkipped: false },
-        include: { issues: true },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (existing) {
-        const cachedBlastRadius = (
-          Array.isArray(existing.blastRadius) ? existing.blastRadius : []
-        ) as unknown as ImpactedChunk[];
-        const cachedIssues: ReviewIssue[] = existing.issues.map((i) => ({
-          filePath: i.filePath,
-          lineNumber: i.lineNumber,
-          description: i.description,
-          severity: i.severity,
-        }));
-        const cachedRisk =
-          existing.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues);
-        const commentBody = formatCommentBody(
-          cachedIssues,
-          cachedBlastRadius,
-          prNumber,
-          existing.changedSymbols ?? [],
-          extractChangedFilePaths(diffText),
-          cachedRisk,
-          false,
-        );
-        console.log(
-          `[Review] PR #${prNumber} (${headSha.slice(0, 7)}) served from cached review ${existing.id} (0 LLM tokens).`,
-        );
-        return {
-          reviewId: existing.id,
-          status: 'completed',
-          llmSkipped: false,
-          riskScore: cachedRisk,
-          issues: cachedIssues,
-          blastRadius: cachedBlastRadius,
-          commentBody,
-        };
+      const cached = await this.findCachedReview(repositoryId, prNumber, headSha, diffText);
+      if (cached) {
+        console.log(`[Review] PR #${prNumber} (${headSha.slice(0, 7)}) served from saved review ${cached.reviewId}.`);
+        return cached;
       }
 
       const candidateKey = `lock:review:${repositoryId}:${prNumber}:${headSha}`;
       const acquired = await cacheAcquireLock(candidateKey, 120);
       if (!acquired) {
         await new Promise<void>((resolve) => setTimeout(resolve, 2_500));
-        const afterWait = await prisma.pRReview.findFirst({
-          where: { repositoryId, prNumber, headSha, status: 'completed', llmSkipped: false },
-          include: { issues: true },
-          orderBy: { createdAt: 'desc' },
-        });
-        if (afterWait) {
-          const cachedBlastRadius = (
-            Array.isArray(afterWait.blastRadius) ? afterWait.blastRadius : []
-          ) as unknown as ImpactedChunk[];
-          const cachedIssues: ReviewIssue[] = afterWait.issues.map((i) => ({
-            filePath: i.filePath,
-            lineNumber: i.lineNumber,
-            description: i.description,
-            severity: i.severity,
-          }));
-          const cachedRisk =
-            afterWait.riskScore ?? computeBlastRiskScore(cachedBlastRadius, cachedIssues);
-          const commentBody = formatCommentBody(
-            cachedIssues,
-            cachedBlastRadius,
-            prNumber,
-            afterWait.changedSymbols ?? [],
-            extractChangedFilePaths(diffText),
-            cachedRisk,
-            false,
-          );
-          return {
-            reviewId: afterWait.id,
-            status: 'completed',
-            llmSkipped: false,
-            riskScore: cachedRisk,
-            issues: cachedIssues,
-            blastRadius: cachedBlastRadius,
-            commentBody,
-          };
-        }
+        const afterWait = await this.findCachedReview(repositoryId, prNumber, headSha, diffText);
+        if (afterWait) return afterWait;
         console.log(
           `[Review] PR #${prNumber} (${headSha.slice(0, 7)}) already in progress on another worker — skipping duplicate run.`,
         );
@@ -419,7 +368,7 @@ export class ReviewService {
     });
 
     try {
-      const { prunedDiff, keptFiles } = pruneDiffText(diffText);
+      const { prunedDiff } = pruneDiffText(diffText);
       const effectiveDiff = prunedDiff || diffText;
 
       const changedFilePaths = extractChangedFilePaths(effectiveDiff);
@@ -431,14 +380,12 @@ export class ReviewService {
       let changedSymbolNames: string[];
       let symbolsByFile: Map<string, string[]> | undefined;
       let headRuleChunks: RuleCheckChunk[] = [];
-      let headParsedChunks: Array<{ filePath: string; chunk: CodeChunk }> = [];
 
       if (hasSnapshot && snapshot) {
         const snap = findModifiedSymbolsFromSnapshots(effectiveDiff, snapshot);
         changedSymbolNames = snap.modifiedSymbols;
         symbolsByFile = snap.symbolsByFile;
         headRuleChunks = snap.headRuleChunks;
-        headParsedChunks = snap.headParsedChunks;
       } else {
         changedSymbolNames = await findModifiedSymbolsFromDiff(repositoryId, effectiveDiff);
       }
@@ -463,87 +410,6 @@ export class ReviewService {
         }
       }
 
-      const onlyNonLogicOrSkipped =
-        keptFiles.length === 0 ||
-        (keptFiles.every(isNonLogicFile) &&
-          changedSymbolNames.length === 0 &&
-          blastRadius.length === 0 &&
-          ruleIssues.length === 0);
-
-      let llmIssues: ReviewIssue[] = [];
-      let llmSkipped = false;
-      if (!onlyNonLogicOrSkipped) {
-        const blastRadiusSummary =
-          blastRadius.length > 0
-            ? blastRadius
-                .map(
-                  (impact) =>
-                    `- ${impact.filePath} :: ${impact.symbolName} (hop ${impact.hopDepth}, ${impact.reason})`,
-                )
-                .join('\n')
-            : 'No downstream dependents were detected in the repository index.';
-
-        // Build context deterministically from Postgres + PR head AST (zero Pinecone cost on PR path).
-        // Match caller chunks by (filePath, symbolName) so both ts-morph and basic blast-radius rows resolve.
-        const callerTargets = blastRadius.slice(0, 8);
-        const callerRows =
-          callerTargets.length > 0
-            ? await prisma.codeChunk.findMany({
-                where: {
-                  repositoryId,
-                  OR: callerTargets.map((b) => ({
-                    filePath: b.filePath,
-                    symbolName: b.symbolName,
-                  })),
-                },
-                select: {
-                  filePath: true,
-                  startLine: true,
-                  endLine: true,
-                  content: true,
-                  imports: true,
-                  calls: true,
-                },
-                take: 8,
-              })
-            : [];
-
-        const contextParts = [
-          ...callerRows.map((c) => {
-            const trimmedCode = c.content.length > 600 ? `${c.content.slice(0, 600)}\n// ...` : c.content;
-            return `Caller: ${c.filePath}:${c.startLine}-${c.endLine}\n${trimmedCode}\nImports: ${c.imports.slice(0, 6).join(', ')}\nCalls: ${c.calls.slice(0, 8).join(', ')}`;
-          }),
-          ...headParsedChunks.slice(0, 4).map(({ filePath, chunk }) => {
-            const trimmedCode = chunk.content.length > 600 ? `${chunk.content.slice(0, 600)}\n// ...` : chunk.content;
-            return `PR Head Symbol: ${filePath}:${chunk.startLine}-${chunk.endLine} (${chunk.name})\n${trimmedCode}`;
-          }),
-        ];
-
-        const repositoryContext = contextParts.join('\n\n') || 'No additional caller snippets available.';
-
-        try {
-          const reviewTier = selectReviewTier(
-            blastRadius.length,
-            ruleIssues.length,
-            effectiveDiff.length,
-          );
-          const prompt = buildReviewPrompt({
-            diffText: effectiveDiff,
-            blastRadiusSummary,
-            repositoryContext,
-            tier: reviewTier,
-          });
-          llmIssues = await runReview(prompt);
-        } catch (llmErr) {
-          // LLM summary is optional on the PR path — deterministic findings still post,
-          // and llmSkipped=true prevents caching this partial review as reusable.
-          llmSkipped = true;
-          console.warn(`[Review] PR #${prNumber} LLM summary skipped: ${(llmErr as Error).message}`);
-        }
-      } else {
-        console.log(`[Review] PR #${prNumber} skipped LLM (AST pre-filter: 0 logic/symbol changes).`);
-      }
-
       const guardrailIssues: ReviewIssue[] = [];
       if (blastRadius.length >= 3 && changedFilePaths.length > 0 && changedFilePaths.every((f) => !isTestFile(f))) {
         const impactedTestFiles = [...new Set(blastRadius.map((b) => b.filePath).filter(isTestFile))];
@@ -559,7 +425,7 @@ export class ReviewService {
         });
       }
 
-      const issues = [...guardrailIssues, ...ruleIssues, ...llmIssues];
+      const issues = [...guardrailIssues, ...ruleIssues];
 
       if (issues.length > 0) {
         await prisma.issue.createMany({
@@ -578,8 +444,7 @@ export class ReviewService {
       await prisma.pRReview.update({
         where: { id: review.id },
         data: {
-          status: 'completed',
-          llmSkipped,
+          ...REUSABLE_REVIEW,
           ...(headSha ? { headSha } : {}),
           riskScore,
           changedSymbols: changedSymbolNames,
@@ -602,15 +467,13 @@ export class ReviewService {
         changedSymbolNames,
         changedFilePaths,
         riskScore,
-        llmSkipped,
         skippedPaths,
       );
-      console.log(`[Review] PR #${prNumber} completed (risk=${riskScore}/100, llmSkipped=${llmSkipped}).`);
+      console.log(`[Review] PR #${prNumber} completed (risk=${riskScore}/100).`);
 
       return {
         reviewId: review.id,
         status: 'completed',
-        llmSkipped,
         riskScore,
         issues,
         blastRadius,

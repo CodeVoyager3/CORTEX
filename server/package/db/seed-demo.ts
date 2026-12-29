@@ -61,9 +61,9 @@ async function seedDemo() {
       startLine: 120,
       endLine: 195,
       content: 'public async reviewPullRequest(repositoryId: string, prNumber: number, diffText: string) { ... }',
-      imports: ['./blastRadius.service', './rag.service'],
-      resolvedImports: ['server/app/worker-service/services/blastRadius.service', 'server/app/worker-service/services/rag.service'],
-      calls: ['findModifiedSymbolsFromDiff', 'calculateBlastRadius', 'retrieveContextForDiff', 'runReview'],
+      imports: ['./blastRadius.service'],
+      resolvedImports: ['server/app/worker-service/services/blastRadius.service'],
+      calls: ['findModifiedSymbolsFromDiff', 'calculateBlastRadius', 'formatCommentBody'],
     },
     {
       id: 'server/app/worker-service/workers/review.worker.ts::function::processReviewJob::0',
@@ -108,6 +108,7 @@ async function seedDemo() {
         repositoryId: repo.id,
         prNumber: 42,
         status: 'completed',
+        aiFree: true,
         issues: {
           create: [
             {

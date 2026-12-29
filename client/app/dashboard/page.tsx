@@ -208,7 +208,6 @@ export default function DashboardPage() {
           />
         ) : (
           <RepoPanel
-            onActivity={() => {}}
             onReposChange={handleReposChange}
           />
         )}

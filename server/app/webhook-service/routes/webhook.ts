@@ -5,7 +5,7 @@ import {
   normalizePullRequest,
   normalizePush,
 } from '../normalizers';
-import { ragQueue, reviewQueue } from '../queues';
+import { indexQueue, reviewQueue } from '../queues';
 import { recordInstallation } from '../services/installations';
 
 /**
@@ -30,8 +30,8 @@ webhookRouter.post('/webhook', verifyGitHubSignature, async (req: Request, res: 
       case 'push': {
         const job = normalizePush(body);
         if (job && job.kind === 'push') {
-          await ragQueue.add('index-repo', job, {
-            jobId: `rag:${job.owner}:${job.repo}:${job.headSha.slice(0, 12)}`,
+          await indexQueue.add('index-repo', job, {
+            jobId: `index:${job.owner}:${job.repo}:${job.headSha.slice(0, 12)}`,
           });
           console.log(`[Webhook] Queued push for ${job.owner}/${job.repo} @ ${job.headSha.slice(0, 7)}`);
         } else {
@@ -60,7 +60,7 @@ webhookRouter.post('/webhook', verifyGitHubSignature, async (req: Request, res: 
         }
         const repos = await recordInstallation(normalized);
         for (const repo of repos) {
-          await ragQueue.add('index-repo', {
+          await indexQueue.add('index-repo', {
             kind: 'install',
             installationId: normalized.installationId,
             owner: repo.owner,

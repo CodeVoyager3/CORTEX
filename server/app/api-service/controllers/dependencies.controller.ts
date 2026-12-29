@@ -349,7 +349,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
 /**
  * GET /api/dependencies/hotspots?repoId=
  *
- * Computes the zero-LLM Codebase Health & Architecture Radar straight from
+ * Computes the Codebase Health & Architecture Radar straight from
  * PostgreSQL CodeChunk rows:
  *  - unprotectedHotspots: high fan-in symbols with 0 test callers
  *  - deadSymbols: non-entrypoint symbols with 0 incoming callers

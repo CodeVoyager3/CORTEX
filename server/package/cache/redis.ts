@@ -66,25 +66,6 @@ async function upstashCommand<T = unknown>(command: Array<string | number>): Pro
   return data.result ?? null;
 }
 
-async function upstashPipeline(commands: Array<Array<string | number>>): Promise<Array<{ result?: unknown; error?: string }> | null> {
-  if (!upstashConfigured || !env.upstashRedisRestUrl || !env.upstashRedisRestToken) {
-    return null;
-  }
-  const base = env.upstashRedisRestUrl.replace(/\/+$/, '');
-  const res = await fetch(`${base}/pipeline`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.upstashRedisRestToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(commands),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as Array<{ result?: unknown; error?: string }>;
-  return Array.isArray(data) ? data : null;
-}
-
 export async function cacheGetJson<T>(key: string): Promise<T | null> {
   if (upstashConfigured) {
     try {
@@ -118,41 +99,6 @@ export async function cacheSetJson(key: string, value: unknown, ttlSeconds: numb
       // Fail open silently
     }
   }
-}
-
-export async function cacheIncrByWithTtl(
-  key: string,
-  delta: number,
-  ttlSeconds: number,
-): Promise<number> {
-  const ttl = Math.max(1, Math.ceil(ttlSeconds));
-
-  if (upstashConfigured) {
-    try {
-      const results = await upstashPipeline([
-        ['INCRBY', key, delta],
-        ['EXPIRE', key, ttl, 'NX'],
-      ]);
-      const count = Number(results?.[0]?.result);
-      if (Number.isFinite(count)) return count;
-    } catch {
-      // Fail open to memory fallback
-    }
-  }
-
-  const existing = memoryCache.get(key);
-  const now = Date.now();
-  if (!existing || now >= existing.expiresAt) {
-    pruneMemoryIfNeeded();
-    memoryCache.set(key, {
-      value: String(delta),
-      expiresAt: now + ttl * 1000,
-    });
-    return delta;
-  }
-  const next = (Number(existing.value) || 0) + delta;
-  existing.value = String(next);
-  return next;
 }
 
 export async function cacheAcquireLock(key: string, ttlSeconds: number): Promise<boolean> {

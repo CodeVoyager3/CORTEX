@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { env, githubAppConfigured, upstashConfigured } from '../../../package/config/env';
 import type { QueueCounts } from '../../../package/queue';
-import { ragQueue, reviewQueue } from '../queues';
+import { indexQueue, reviewQueue } from '../queues';
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -20,7 +20,7 @@ async function checkDatabase(): Promise<boolean> {
   }
 }
 
-async function safeQueueCounts(queue: typeof ragQueue | typeof reviewQueue): Promise<QueueCounts | null> {
+async function safeQueueCounts(queue: typeof indexQueue | typeof reviewQueue): Promise<QueueCounts | null> {
   try {
     return await withTimeout(queue.getCounts(), 3000);
   } catch {
@@ -39,7 +39,7 @@ export async function getHealth(_req: Request, res: Response): Promise<void> {
   let queues: { rag: QueueCounts | null; review: QueueCounts | null } | null = null;
   if (database) {
     const [rag, review] = await Promise.all([
-      safeQueueCounts(ragQueue),
+      safeQueueCounts(indexQueue),
       safeQueueCounts(reviewQueue),
     ]);
     queues = { rag, review };
@@ -52,8 +52,6 @@ export async function getHealth(_req: Request, res: Response): Promise<void> {
     queueBackend: 'pg-boss',
     upstashConfigured,
     cacheBackend: upstashConfigured ? 'upstash-redis' : 'memory',
-    pineconeConfigured: Boolean(env.pineconeApiKey),
-    groqConfigured: Boolean(env.groqApiKey),
     githubConfigured: Boolean(env.githubToken) || githubAppConfigured,
     queues,
   });
