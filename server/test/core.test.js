@@ -286,7 +286,8 @@ test('extractTsSymbolEdges resolves per-tsconfig @/ aliases and disambiguates sa
 
   assert.equal(engineFor('client/app/page.tsx').name, 'ts-morph');
   assert.equal(engineFor('scripts/tool.py').name, 'pyright');
-  assert.equal(engineFor('native/calc.cpp'), undefined);
+  assert.equal(engineFor('native/calc.cpp').name, 'clangd');
+  assert.equal(engineFor('README.md'), undefined);
 });
 
 test('extractTsSymbolEdgesAsync matches sync extractTsSymbolEdges output', async () => {
@@ -1011,11 +1012,11 @@ test('the parser reads C++ methods, headers, prototypes and classes behind expor
     nativeParser.parseFile(file, code, file.slice(file.lastIndexOf('.'))).filter((c) => c.type !== 'module').map((c) => `${c.type} ${c.name}`).sort();
   assert.deepEqual(
     kinds('db.h', 'class KV_EXPORT DB : public Base {\n public:\n  DB();\n  virtual int Get(int k) = 0;\n  int size() const { return n_; }\n  int n_;\n};\nKV_API int Open(int a);\n'),
-    ['class DB', 'declaration DB', 'declaration Get', 'declaration Open', 'method size'],
+    ['class DB', 'declaration DB', 'declaration Get', 'declaration Open', 'field n_', 'method size'],
   );
   assert.deepEqual(
     kinds('db.cc', 'namespace kv {\nStatus DB::Get(int k) { return 1; }\nDB::~DB() {}\nconst char* Name() { return ""; }\ntemplate <class T> T Max(T a) { return a; }\nstruct P { int x; };\n}\nTEST(DBTest, Reads) { Open(1); }\n'),
-    ['class P', 'function DBTest.Reads', 'function Max', 'function Name', 'method Get', 'method ~DB'],
+    ['class P', 'field x', 'function DBTest.Reads', 'function Max', 'function Name', 'method Get', 'method ~DB'],
   );
 });
 
@@ -1067,9 +1068,12 @@ test('changed Python and C++ lines map to the right names', () => {
   assert.deepEqual(changedAt('pkg/__init__.py', 'from .a import A\n', 1), ['<module>']);
   const h = ['#include <x>', '/* note', ' about */', '#define MAX 4', 'int Open(int a);', 'class A {', '  int Get();', '};'].join('\n');
   assert.deepEqual(changedAt('a.h', h, 1, 2, 3), []);
-  assert.deepEqual(changedAt('a.h', h, 4), ['<module>']);
+  assert.deepEqual(changedAt('a.h', h, 4), ['MAX']);
   assert.deepEqual(changedAt('a.h', h, 5), ['Open']);
-  assert.deepEqual(changedAt('a.h', h, 7), ['Get']);
+  assert.deepEqual(changedAt('a.h', h, 7), ['A::Get']);
+  assert.deepEqual(changedAt('a.cc', 'int DB::Impl::Get() {\n  return 1;\n}\n', 2), ['DB::Impl::Get']);
+  assert.deepEqual(changedAt('b.h', '#ifndef B_H\n#define B_H\nenum Color {\n  kRed,\n};\n#endif\n', 2), ['<module>']);
+  assert.deepEqual(changedAt('b.h', 'enum Color {\n  kRed,\n};\n', 2), ['Color', 'Color::kRed']);
 });
 
 test('architecture rules apply to Python and C++ imports', () => {
@@ -1096,17 +1100,19 @@ const { engineFor } = require('../dist/package/ast/edgeEngines');
 const { extractPythonEdges } = require('../dist/package/ast/pyEdges');
 const { STUB_SEARCH } = require('../dist/package/ast/pyright');
 
-async function pythonEdges(files) {
+async function edgesOf(extract, files) {
   const sources = Object.entries(files).map(([path, content]) => ({ path, content }));
   const resolver = createImportResolver(Object.keys(files));
   const parsed = sources.map(({ path, content }) => {
-    const chunks = nativeParser.parseFile(path, content, '.py');
+    const chunks = nativeParser.parseFile(path, content, path.slice(path.lastIndexOf('.')));
     return { path, chunks, resolvedImports: resolver.resolve(chunks[0].imports, path) };
   });
-  const edges = await extractPythonEdges(sources, parsed);
+  const edges = await extract(sources, parsed);
   return (toFile, toSymbol) =>
     edges.filter((e) => e.toFile === toFile && e.toSymbol === toSymbol).map((e) => `${e.kind} ${e.fromFile}:${e.fromSymbol}`).sort();
 }
+
+const pythonEdges = (files) => edgesOf(extractPythonEdges, files);
 
 test('Pyright tells apart methods that share a name, and follows types, re-exports and constants', async () => {
   const users = await pythonEdges({
@@ -1167,4 +1173,68 @@ test('Pyright never writes outside its folder and still contains the check that 
   await assert.rejects(pythonEdges({ '../../evil.py': 'def f(): ...\n' }), /Unsafe path/);
   const internal = require('node:fs').readFileSync(require.resolve('pyright/dist/pyright-internal.js'), 'utf8');
   assert.equal(internal.split(STUB_SEARCH).length, 2);
+});
+
+const { extractCppEdges } = require('../dist/package/ast/cppEdges');
+const { ensureClangd } = require('../dist/package/ast/clangd');
+
+/** clangd is downloaded on first use. Offline that is no reason to fail, except in CI. */
+const cppTest = (name, run) =>
+  test(name, async (t) => {
+    try {
+      await ensureClangd();
+    } catch (error) {
+      if (process.env.CI) throw error;
+      return t.skip(`clangd isn't available: ${error.message}`);
+    }
+    await run((files) => edgesOf(extractCppEdges, files));
+  });
+
+cppTest('clangd follows types through the standard library, headers and test macros', async (cppEdges) => {
+  const users = await cppEdges({
+    'include/shop/item.h': [
+      '#pragma once', '#include <string>', '#define SHOP_LIMIT 3', 'namespace shop {', 'enum class Kind { kSmall, kLarge };',
+      'class Item {', ' public:', '  explicit Item(std::string name);', '  void Save();', '  Kind kind = Kind::kSmall;', '};', 'int Count();', '}',
+    ].join('\n'),
+    'src/item.cc': '#include "shop/item.h"\nnamespace shop {\nItem::Item(std::string name) {}\nvoid Item::Save() {}\nint Count() { return SHOP_LIMIT; }\n}\n',
+    'src/log.h': 'struct Log {\n  void Save() {}\n};\n',
+    'src/cart.cc': [
+      '#include <map>', '#include <memory>', '#include <vector>', '#include "shop/item.h"', '#include "log.h"',
+      'void SaveAll(std::vector<std::unique_ptr<shop::Item>>& items) {', '  for (auto& item : items) item->Save();', '}',
+      'void SaveOne(std::map<int, shop::Item>& m, Log log) {', '  auto it = m.find(1);', '  if (it != m.end()) it->second.Save();', '}',
+      'void Write(Log& log) {', '  log.Save();', '}',
+      'shop::Item Make() {', '  shop::Item item("a");', '  return item;', '}',
+      'const char* Peek(const shop::Item* item) {', '  return "";', '}',
+    ].join('\n'),
+    'src/cart_test.cc': '#include "gtest/gtest.h"\n#include "shop/item.h"\nTEST(CartTest, Counts) {\n  EXPECT_EQ(shop::Count(), SHOP_LIMIT) << "no";\n}\n',
+  });
+  // Edges point at the definition; reviews treat a header and its source file as one.
+  assert.deepEqual(users('src/item.cc', 'Item::Save'), ['call src/cart.cc:SaveAll', 'call src/cart.cc:SaveOne']);
+  assert.deepEqual(users('src/log.h', 'Log::Save'), ['call src/cart.cc:Write']);
+  assert.deepEqual(users('src/item.cc', 'Count'), ['call src/cart_test.cc:CartTest.Counts']);
+  assert.deepEqual(users('include/shop/item.h', 'SHOP_LIMIT'), ['call src/cart_test.cc:CartTest.Counts', 'call src/item.cc:Count']);
+  // Only what creates an Item depends on its constructor.
+  assert.deepEqual(users('src/item.cc', 'Item::Item'), ['call src/cart.cc:Make']);
+});
+
+cppTest('overriding methods and code clangd cannot see are marked as possible', async (cppEdges) => {
+  const users = await cppEdges({
+    'db.h': '#pragma once\nclass DB {\n public:\n  virtual int Get(int k) = 0;\n};\n',
+    'impl.h': '#pragma once\n#include "db.h"\nclass Impl : public DB {\n public:\n  int Get(int k) override;\n};\n',
+    'impl.cc': '#include "impl.h"\nint Impl::Get(int k) { return k; }\n',
+    'dump.cc': '#include "db.h"\nint Dump(DB* db) { return db->Get(1); }\n',
+    'win.cc': '#include "impl.h"\n#ifdef _WIN32\nint Win(Impl* impl) { return impl->Get(1); }\n#endif\nint Lost(Unknown* u) { return u->Get(1); }\n',
+    'other.cc': 'int Other(Unknown* u) { return u->Get(1); }\n',
+  });
+  assert.deepEqual(users('db.h', 'DB::Get'), ['call dump.cc:Dump', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
+  assert.deepEqual(users('impl.cc', 'Impl::Get'), ['maybe dump.cc:Dump', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
+});
+
+cppTest('plain C is read as C', async (cppEdges) => {
+  const users = await cppEdges({
+    'list.h': 'typedef struct list { int class; } list;\nlist *list_new(void);\n',
+    'list.c': '#include <stdlib.h>\n#include "list.h"\nlist *list_new(void) {\n  list *new = malloc(sizeof(*new));\n  return new;\n}\n',
+    'main.c': '#include "list.h"\nint main(void) {\n  list *l = list_new();\n  return l->class;\n}\n',
+  });
+  assert.deepEqual(users('list.c', 'list_new'), ['call main.c:main']);
 });

@@ -41,9 +41,9 @@ There is no AI involved. Every result comes from the structure of your code and 
 |---|---|
 | TypeScript, JavaScript | Resolved by type with `ts-morph` |
 | Python | Resolved by type with [Pyright](https://github.com/microsoft/pyright). What Python only decides while running, such as a call on an object of unknown type, is marked `basic` |
-| C, C++ | Matched by name, but only between files linked through includes |
+| C, C++ | Resolved by type with [clangd](https://clangd.llvm.org), without building the project. Calls it can't work out, such as those in code for another system or using libraries it can't see, are matched by name and marked `basic` |
 
-Your code is only read, never run. If the server is short of memory, Python is matched by name too.
+Your code is only read, never run. If the server is short of memory, or a repository takes too long, Python and C++ are matched by name between files that import each other.
 
 ### Dashboard
 
@@ -128,7 +128,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 |---|---|
 | Frontend | Next.js 16, React 19, Tailwind CSS 4, GSAP and Lenis for scroll |
 | Backend | Node.js 22, Express 5, TypeScript |
-| Analysis | Tree-sitter, ts-morph, Pyright |
+| Analysis | Tree-sitter, ts-morph, Pyright, clangd |
 | Data | PostgreSQL 16, Prisma 7, pg-boss, Upstash Redis (optional) |
 | GitHub | GitHub App, Octokit, signed webhooks |
 
@@ -197,6 +197,8 @@ Server variables (`server/.env`):
 | `MAX_INDEX_FILES`, `MAX_INDEX_BYTES` | no | Largest repository to read. Defaults: 2,500 files and 25 MB |
 | `PYTHON_ANALYSIS` | no | `off` matches Python by name instead of starting Pyright, which needs at least 700 MB of free memory |
 | `PYTHON_ANALYSIS_SECONDS` | no | Longest Pyright may take on one repository. Default: 300 |
+| `CPP_ANALYSIS`, `CPP_ANALYSIS_SECONDS` | no | The same two settings for C and C++ |
+| `CLANGD_PATH` | no | Your own clangd. Without it, the server downloads one (25 MB, checked against a fixed hash) the first time it reads C or C++ |
 
 The client needs one: `NEXT_PUBLIC_API_URL`, the server's address. It is read at build time.
 
