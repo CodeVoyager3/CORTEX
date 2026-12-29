@@ -53,8 +53,29 @@ function sameState(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/**
+ * Where to go when GitHub returns here after an installation rather than a sign-in. That happens
+ * when the App has "Request user authorization during installation" on. We never started that
+ * sign-in, so its code is ignored; /setup carries on, asking for a sign-in only if needed.
+ */
+export function installReturnPath(query: Record<string, unknown>): string | null {
+  const { installation_id: id, setup_action: action, state } = query;
+  if (state) return null;
+  const installed = typeof id === 'string' && /^\d{1,20}$/.test(id);
+  if (!installed && action !== 'request') return null;
+  const params = new URLSearchParams();
+  if (installed) params.set('installation_id', id);
+  if (action === 'install' || action === 'update' || action === 'request') params.set('setup_action', action);
+  return `/setup?${params}`;
+}
+
 /** GET /api/auth/callback - GitHub returns here; swaps the one-time code for a session. */
 export async function finishLogin(req: Request, res: Response): Promise<void> {
+  const setup = installReturnPath(req.query);
+  if (setup) {
+    res.redirect(setup);
+    return;
+  }
   const pending = signInConfigured
     ? unseal<PendingLogin>('login', env.githubClientSecret!, readCookie(req.headers.cookie, LOGIN_COOKIE))
     : null;

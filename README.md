@@ -200,7 +200,7 @@ The client needs one: `NEXT_PUBLIC_API_URL`, the server's address. It is read at
 3. Grant **Contents: Read**, **Pull requests: Read and write** and **Metadata: Read**.
 4. Subscribe to **Push** and **Pull request** events.
 5. Copy the App ID, private key and slug into `server/.env`.
-6. Set the **Setup URL** to `https://<your-site>/setup` and tick **Redirect on update**, so people return to Cortex after choosing repositories.
+6. Untick **Request user authorization (OAuth) during installation**, then set the **Setup URL** to `https://<your-site>/setup` and tick **Redirect on update**, so people return to Cortex after choosing repositories.
 7. Set the **Callback URL** to `https://<your-site>/api/auth/callback`. For local work, add `http://localhost:3000/api/auth/callback` too.
 8. Copy the **Client ID** and a new **client secret** into `server/.env` as `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`.
 9. Under **Optional features**, opt out of user token expiration. Otherwise people sign in again every 8 hours.
