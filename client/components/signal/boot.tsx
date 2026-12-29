@@ -86,7 +86,7 @@ export function Boot() {
 
     const start = performance.now();
     const id = window.setInterval(() => {
-      const video = document.querySelector<HTMLVideoElement>('[data-hero-film]');
+      const video = document.querySelector<HTMLVideoElement>('[data-film]');
       const ready = document.fonts.status === 'loaded' && (!video || video.readyState >= 3);
       const time = performance.now() - start;
       if ((ready && time > INTRO_MS) || time > MAX_MS) {

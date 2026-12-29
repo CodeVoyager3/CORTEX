@@ -18,8 +18,7 @@ function noise(x: number, y: number) {
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 export function tile(kind: Kind) {
-  return ({ ctx, w, h, t, mouse }: Frame) => {
-    const k = t * (mouse.on ? 3 : 1);
+  return ({ ctx, w, h, t: k }: Frame) => {
     const bg = { hatch: LILAC, dither: SAGE, halftone: BONE, circuit: '#2b2e28', field: '#0c0d0b', bars: '#262823', waves: SAGE, plus: LILAC, hex: '#0c0d0b' }[kind];
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
@@ -82,7 +81,7 @@ export function tile(kind: Kind) {
       ctx.fillStyle = LILAC;
       const n = Math.max(10, Math.floor(w / 9));
       for (let i = 0; i < n; i++) {
-        const v = 0.08 + 0.82 * Math.pow(noise(i * 2.3, Math.floor(k * 3) * 0.7), 1.6);
+        const v = 0.08 + 0.82 * Math.pow(noise(i * 2.3, k * 0.9), 1.6);
         ctx.fillRect(4 + (i * (w - 8)) / n, h - v * (h - 8), 2.5, v * (h - 8));
       }
     } else if (kind === 'waves') {
@@ -115,7 +114,7 @@ function hexDump(ctx: CanvasRenderingContext2D, w: number, h: number, t: number)
     const a = Math.max(0, 1 - d * 1.7);
     if (a < 0.08) continue;
     ctx.fillStyle = `rgba(233,234,222,${a})`;
-    ctx.fillText('0123456789ABCDEF'[Math.floor(hash(i + Math.floor(t * 2 + j), j) * 16)], i * 11 + 2, j * 13 + 2);
+    ctx.fillText('0123456789ABCDEF'[Math.floor(hash(i + Math.floor(t * 0.8 + j), j) * 16)], i * 11 + 2, j * 13 + 2);
   }
 }
 
@@ -178,20 +177,18 @@ export function ring(labels: string[]) {
 }
 
 /** Columns of characters rolling around an invisible drum, with lilac blocks. */
-export function ascii({ ctx, w, h, t, mouse }: Frame) {
+export function ascii({ ctx, w, h, t }: Frame) {
   const RAMP = ' .:-=+*o#%&8@';
   ctx.font = `13px ${MONO}`;
   ctx.textBaseline = 'top';
   for (let x = 0, i = 0; x < w; x += 11, i++) {
     const u = x / w - 0.5;
-    const col = Math.sin(u * 22 + Math.sin(u * 7 + t * 0.4) * 3 - t * 0.9);
+    const col = Math.sin(u * 22 + Math.sin(u * 7 + t * 0.2) * 3 - t * 0.35);
     for (let y = 0, j = 0; y < h; y += 14, j++) {
-      let v = col * 0.55 + noise(i * 0.12, j * 0.09 - t * 0.7) * 1.25 - 0.62;
-      const d = mouse.on ? Math.hypot(x - mouse.x, y - mouse.y) : 999;
-      if (d < 120) v += 1 - d / 120;
+      const v = col * 0.55 + noise(i * 0.12, j * 0.09 - t * 0.3) * 1.25 - 0.62;
       if (v <= 0.04) continue;
       const n = Math.min(RAMP.length - 1, 1 + Math.floor(v * 11));
-      const flip = hash(i, j + Math.floor(t * 5)) > 0.94;
+      const flip = hash(i, j + Math.floor(t * 0.8)) > 0.94;
       if (v > 0.82 && hash(i, j) > 0.72) {
         ctx.fillStyle = hash(j, i) > 0.6 ? 'rgba(205,180,245,.5)' : 'rgba(233,234,222,.28)';
         ctx.fillRect(x, y + 1, 9, 12);
@@ -200,32 +197,5 @@ export function ascii({ ctx, w, h, t, mouse }: Frame) {
         ctx.fillText(flip ? 'DEF012345689'[n % 12] : RAMP[n], x, y);
       }
     }
-  }
-}
-
-/** The page backdrop: square cells, a few lit, a few hatched. */
-export function backdrop({ ctx, w, h, t }: Frame) {
-  const c = 80, step = Math.floor(t / 1.4);
-  for (let j = 0; j * c < h; j++) for (let i = 0; i * c < w; i++) {
-    const r = hash(i, j), flick = hash(i + step, j - step) > 0.965;
-    if (r > 0.86 || flick) {
-      ctx.fillStyle = `rgba(233,234,222,${flick ? 0.055 : 0.032})`;
-      ctx.fillRect(i * c, j * c, c, c);
-    } else if (r < 0.09) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(i * c, j * c, c, c);
-      ctx.clip();
-      ctx.strokeStyle = 'rgba(233,234,222,.04)';
-      for (let x = -c; x < c; x += 6) {
-        ctx.beginPath();
-        ctx.moveTo(i * c + x, j * c + c);
-        ctx.lineTo(i * c + x + c, j * c);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    ctx.strokeStyle = 'rgba(233,234,222,.04)';
-    ctx.strokeRect(i * c + 0.5, j * c + 0.5, c, c);
   }
 }

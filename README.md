@@ -236,3 +236,8 @@ CI runs the schema check, migrations, tests and rules for the server, then type 
 - Precise call edges cover TypeScript and JavaScript only.
 - Dynamic calls, reflection and runtime dependency injection may be missed.
 - The dependency graph reflects the last indexed default branch.
+
+## Credits
+
+- Hero film: adapted from [Cheetahs on the Edge (Director's Cut)](https://commons.wikimedia.org/wiki/File:Cheetahs_on_the_Edge_(Director%27s_Cut).ogv) by Gregory Wilson, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). One stride was cut out and looped; the background was blurred, extended and graded.
+- Code samples on the landing page: [ky](https://github.com/sindresorhus/ky), MIT licence.

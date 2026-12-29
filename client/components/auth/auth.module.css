@@ -23,7 +23,7 @@
 .repos span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .repos span:last-child { flex-shrink: 0; color: var(--dim); }
 .repos li span[data-ready="true"] { color: #8fe0ab; }
-.art { position: relative; overflow: hidden; background: #2a2220 url(/hero/cheetah.jpg) 60% 64% / cover; }
+.art { position: relative; overflow: hidden; background: #1b1d17 url(/hero/run.jpg) 62% 60% / cover; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (max-width: 900px) {
   .root { grid-template-columns: minmax(0, 1fr); grid-template-rows: 26svh 1fr; }
