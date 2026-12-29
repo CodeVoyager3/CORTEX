@@ -1,144 +1,88 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Canvas, type Frame, prefersReducedMotion, Scramble, Slice, useInView } from './fx';
-import { ascii, backdrop, type Kind, LILAC, ring, SAGE, tile } from './tiles';
-import s from './signal.module.css';
-import { CortexMark } from '@/components/brand/cortex-logo';
+import { useId, useState } from 'react';
+import { FaGithub } from 'react-icons/fa';
+import { CortexLogo, CortexMark } from '@/components/brand/cortex-logo';
 import { FAQ_ITEMS, GITHUB_REPO_URL } from '../blueprint/data';
 import type { InstallTarget } from '../blueprint/live-data';
 import { EXCERPTS, excerptUrl, RESULT } from './evidence';
+import { Flyover } from './flyover';
+import { Canvas } from './fx';
+import { LINKS } from './nav';
+import s from './signal.module.css';
+import { ascii, type Kind, ring, tile } from './tiles';
 
 const external = (t: InstallTarget) => (t.external ? { target: '_blank', rel: 'noreferrer' } : {});
 
-export function Backdrop() {
-  return <div className={s.backdrop}><Canvas draw={backdrop} className={s.fill} fps={2} /></div>;
-}
-
-export function Nav({ installTarget }: { installTarget: InstallTarget }) {
-  const [past, setPast] = useState(false);
-  useEffect(() => {
-    const on = () => setPast(window.scrollY > window.innerHeight * 0.7);
-    on();
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, []);
-  return (
-    <header className={s.nav} data-show={past}>
-      <a href="#top" className={s.brand}><CortexMark />Cortex</a>
-      <nav aria-label="Main">
-        <a href="#reach">Reach</a>
-        <a href="#trace">Trace</a>
-        <a href="#score">Score</a>
-        <a href="#faq">Questions</a>
-      </nav>
-      <div className={s.navEnd}>
-        <a href="/dashboard">Dashboard</a>
-        <a className={s.navButton} href={installTarget.href} {...external(installTarget)}>Get started</a>
-      </div>
-    </header>
-  );
-}
-
-/* ── the staircase of patterns: [kind, column, row, height, step] ─── */
-const STAIRS: Array<[Kind, number, number, number, number]> = [
-  ['hatch', 0, 4.95, 1, 0], ['dither', 1, 4.7, 1.5, 1], ['circuit', 1, 3.7, 1, 2],
-  ['halftone', 2, 3.5, 1.5, 3], ['hex', 2, 2.5, 1, 4], ['field', 3, 2.25, 1.5, 5],
-  ['bars', 3, 1.25, 1, 6], ['waves', 4, 1, 1.5, 7], ['plus', 4, 0, 1, 8],
+/* ── staircase: [kind, column, row, height] ───────────────────────── */
+const STAIRS: Array<[Kind, number, number, number]> = [
+  ['hatch', 0, 4.95, 1], ['dither', 1, 4.7, 1.5], ['circuit', 1, 3.7, 1],
+  ['halftone', 2, 3.5, 1.5], ['hex', 2, 2.5, 1], ['field', 3, 2.25, 1.5],
+  ['bars', 3, 1.25, 1], ['waves', 4, 1, 1.5], ['plus', 4, 0, 1],
 ];
 const ROWS = 6.25;
+const STEPS = [
+  ['The change', 'The function you edited. This is all a diff shows you.'],
+  ['One step out', 'The code that calls it directly.'],
+  ['Two and three steps out', 'The code that relies on those callers, often in files you never opened.'],
+];
 
 export function Reach() {
   return (
-    <section className={s.reach} id="reach">
+    <section className={s.reach} id="reach" data-reach>
       <div>
-        <h2 className={s.display}><Scramble text="A diff shows the lines. Not what they hit." /></h2>
-        <p className={s.lede}>One edited function can reach callers you never opened. Cortex follows the change outward, up to three steps.</p>
+        <h2 className={s.display} data-rise>A diff shows the lines. Not what they hit.</h2>
+        <ol className={s.steps}>
+          {STEPS.map(([title, body]) => (
+            <li key={title} data-step data-on=""><b>{title}</b><span>{body}</span></li>
+          ))}
+        </ol>
       </div>
       <div className={s.stairs} aria-hidden>
-        {STAIRS.map(([kind, col, row, size, step]) => (
-          <Slice key={kind} className={s.stair} delay={step * 90} style={{ left: `${col * 20}%`, top: `${(row / ROWS) * 100}%`, width: '20%', height: `${(size / ROWS) * 100}%` }}>
+        {STAIRS.map(([kind, col, row, size]) => (
+          <div key={kind} className={s.stair} data-stair style={{ left: `${col * 20}%`, top: `${(row / ROWS) * 100}%`, height: `${(size / ROWS) * 100}%` }}>
             <Canvas draw={tile(kind)} className={s.fill} />
-          </Slice>
+          </div>
         ))}
       </div>
     </section>
   );
 }
 
-/* ── the ring, the pattern blocks and the code ────────────────────── */
-const hit = (l: string) => /cancelBody|then\(cancelReturnedBody/.test(l);
-const FILES = ['body.ts', 'timeout.ts', 'Ky.ts', 'index.ts'];
+/* ── pinned walk through a real example ───────────────────────────── */
+const drawRing = ring(['body.ts', 'timeout.ts', 'Ky.ts', 'index.ts']);
+const uses = (line: string) => /cancelBody|then\(cancelReturnedBody/.test(line);
 
 export function Trace() {
-  const [active, setActive] = useState(0);
-  const [held, setHeld] = useState(false);
-  const [ref, seen] = useInView<HTMLDivElement>(0.3);
-  useEffect(() => {
-    if (!seen || held || prefersReducedMotion()) return;
-    const id = window.setInterval(() => setActive((a) => (a + 1) % EXCERPTS.length), 3600);
-    return () => window.clearInterval(id);
-  }, [seen, held]);
-  const all = EXCERPTS.flatMap((c) => [...c.lines, ' ']);
-  const file = EXCERPTS[active];
   return (
-    <section className={s.trace} id="trace" ref={ref}>
-      <Canvas draw={ring(FILES)} className={s.ring} />
-      <Slice className={s.blockA}><Canvas draw={tile('dither')} className={s.fill} /></Slice>
-      <Slice className={s.blockB} delay={140}><Canvas draw={tile('hex')} className={s.fill} /></Slice>
-      <Slice className={s.blockC} delay={260}><Canvas draw={tile('hatch')} className={s.fill} /></Slice>
-      <Slice className={s.blockD} delay={360}><Canvas draw={tile('halftone')} className={s.fill} /></Slice>
-
-      <div className={s.traceHead}>
-        <h2 className={s.display}><Scramble text="Every dependent, with its evidence." /></h2>
-        <p className={s.lede}>Real code from ky, a popular open-source HTTP client. Change <b>cancelBody</b> and Cortex lists who depends on it.</p>
-        <p className={s.check}>Checked with the compiler: renaming it broke Ky.ts and timeout.ts. Cortex had listed both.</p>
-      </div>
-
-      <Slice className={s.ticker} delay={420}>
-        <pre aria-hidden>
-          <span>
-            {[...all, ...all].map((l, i) => <code key={i} data-hit={hit(l)}>{l}</code>)}
-          </span>
-        </pre>
-      </Slice>
-
-      <div className={s.code} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-        <div role="tablist" aria-label="Code from ky">
-          {EXCERPTS.map((c, i) => (
-            <button key={c.from} role="tab" aria-selected={i === active} onClick={() => setActive(i)}>
-              <span>{c.name}</span><span>{c.note}</span>
-            </button>
-          ))}
+    <section className={s.trace} id="trace" data-trace>
+      <Canvas draw={drawRing} className={s.ring} fps={30} />
+      <div className={s.rail} data-rail>
+        <header className={s.traceHead}>
+          <h2 className={s.display} data-rise>Every dependent, with its evidence.</h2>
+          <p className={s.lede} data-fade>Real code from ky, a popular open-source HTTP client. Change <code>cancelBody</code> and Cortex walks outward to everything that relies on it.</p>
+        </header>
+        {EXCERPTS.map((c, i) => (
+          <article key={c.from} className={s.card} data-card data-first={i === 0 || undefined}>
+            <h3><span>{c.note}</span>{c.name}</h3>
+            <pre tabIndex={0} aria-label={`${c.path}, from line ${c.from}`}>
+              {c.lines.map((l, n) => <code key={n} data-hit={uses(l) || undefined}><i aria-hidden>{c.from + n}</i>{l}</code>)}
+            </pre>
+            <a href={excerptUrl(c)} target="_blank" rel="noreferrer">{c.path}<span className={s.srOnly}> on GitHub</span></a>
+          </article>
+        ))}
+        <div className={s.verdict} data-card>
+          <CortexMark />
+          <p>Then we checked it with the compiler. Renaming <code>cancelBody</code> broke two files, <code>Ky.ts</code> and <code>timeout.ts</code>. Cortex had listed both.</p>
         </div>
-        <pre key={active}>
-          {file.lines.map((l, i) => (
-            <code key={i} style={{ animationDelay: `${i * 90}ms` }} data-hit={hit(l)}><i>{file.from + i}</i>{l}</code>
-          ))}
-        </pre>
-        <p className={s.source}>
-          <a href={excerptUrl(file)} target="_blank" rel="noreferrer">{file.path} at {RESULT.commit}</a>
-          <a href="/third-party/ky-license.txt">ky, MIT licence</a>
-        </p>
+        <span className={s.railLine} aria-hidden><i data-rail-fill /></span>
       </div>
     </section>
   );
 }
 
-/* ── score ────────────────────────────────────────────────────────── */
+/* ── the score card that fills the screen ─────────────────────────── */
 export function Score() {
-  const [ref, seen] = useInView<HTMLDivElement>(0.4);
-  const [n, setN] = useState<number>(RESULT.score);
-  useEffect(() => {
-    if (!seen || prefersReducedMotion()) return;
-    let v = 0;
-    const id = window.setInterval(() => {
-      v = Math.min(RESULT.score, v + Math.max(1, Math.round((RESULT.score - v) / 9)));
-      setN(v);
-      if (v >= RESULT.score) window.clearInterval(id);
-    }, 45);
-    return () => window.clearInterval(id);
-  }, [seen]);
   const signals = [
     ['Direct callers', RESULT.direct],
     ['Two steps away', RESULT.twoStep],
@@ -147,127 +91,146 @@ export function Score() {
     ['Rule findings', RESULT.ruleFindings],
   ] as const;
   return (
-    <section className={s.score} id="score">
-      <div ref={ref}>
-        <h2 className={s.display}><Scramble text="One number to decide where to look." /></h2>
-        <p className={s.lede}>The score rises with callers, files and rule findings, and flattens as it climbs so large changes stay distinct. It is a guide, not a chance of failure.</p>
-      </div>
-      <Slice className={s.meter}>
-        <div className={s.big}>{n}<small>/100</small></div>
-        <div className={s.blocks} aria-hidden>
-          {Array.from({ length: 25 }, (_, i) => (
-            <i key={i} data-on={i < Math.round(n / 4)} />
-          ))}
+    <section className={s.score} id="score" data-score>
+      <div className={s.scoreCard} data-score-card>
+        <div className={s.scoreCopy} data-score-side>
+          <h2 className={s.display}>One number to decide where to look.</h2>
+          <p>It rises with callers, files and rule findings, and flattens as it climbs so large changes stay distinct. It is a guide, not a chance of failure.</p>
         </div>
-        <dl>
-          {signals.map(([k, v]) => (
-            <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-          ))}
-        </dl>
-        <p>Recorded result for {RESULT.symbol} in {RESULT.repo} at {RESULT.commit}.</p>
-      </Slice>
+        <div className={s.scoreMid}>
+          <p className={s.big}>
+            <span className={s.srOnly}>Risk score {RESULT.score} out of 100</span>
+            <span aria-hidden><span data-score-number={RESULT.score}>{RESULT.score}</span><small>/100</small></span>
+          </p>
+          <div className={s.blocks} aria-hidden>
+            {Array.from({ length: 25 }, (_, i) => <i key={i} data-score-bar data-on={i < Math.round(RESULT.score / 4) ? '' : undefined} />)}
+          </div>
+        </div>
+        <div className={s.scoreFacts} data-score-side>
+          <dl>
+            {signals.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+          <p>Recorded result for {RESULT.symbol} in {RESULT.repo} at {RESULT.commit}.</p>
+        </div>
+      </div>
     </section>
   );
 }
 
-/* ── measured accuracy ────────────────────────────────────────────── */
+/* ── measured accuracy: 129 files broke, 120 had been listed ──────── */
+const BROKE = 129, LISTED = 120;
+
 export function Proof() {
-  const draw = useCallback(({ ctx, w, h, t }: Frame) => {
-    // 129 files that stopped compiling; 120 had been listed
-    const cols = w > 520 ? 22 : 13;
-    const size = w / cols;
-    for (let i = 0; i < 129; i++) {
-      const x = (i % cols) * size, y = Math.floor(i / cols) * size;
-      const appear = Math.min(1, Math.max(0, ((t * 70) % 520) - i));
-      ctx.strokeStyle = 'rgba(233,234,222,.18)';
-      ctx.strokeRect(x + 3.5, y + 3.5, size - 7, size - 7);
-      if (y > h) break;
-      if (i < 120) {
-        ctx.globalAlpha = appear;
-        ctx.fillStyle = (i + Math.floor(t * 5)) % 29 === 0 ? LILAC : SAGE;
-        ctx.fillRect(x + 3, y + 3, size - 6, size - 6);
-        ctx.globalAlpha = 1;
-      }
-    }
-  }, []);
   return (
-    <section className={s.proof}>
+    <section className={s.proof} id="accuracy">
       <div>
-        <h2 className={s.display}><Scramble text="We broke the code to check." /></h2>
-        <p className={s.lede}>We renamed code in four public TypeScript libraries, not used for tuning, and compiled to see which files broke. Cortex had listed 120 of those 129 files.</p>
-        <p className={s.fine}>Results vary by codebase. Changes to types alone are traced less reliably.</p>
+        <h2 className={s.display} data-rise>We broke the code to check.</h2>
+        <p className={s.lede} data-fade>We renamed code in four public TypeScript libraries, not used for tuning, and compiled to see which files broke. Cortex had listed {LISTED} of those {BROKE} files.</p>
+        <p className={s.fine} data-fade>Results vary by codebase. Changes to types alone are traced less reliably.</p>
       </div>
       <div>
-        <div className={s.big}>93<small>%</small></div>
-        <div className={s.proofGrid}><Canvas draw={draw} className={s.fill} label="120 of 129 squares filled" /></div>
+        <p className={s.big}>93<small>%</small></p>
+        <div className={s.files} data-files={LISTED} role="img" aria-label={`${LISTED} of ${BROKE} squares filled`}>
+          {Array.from({ length: BROKE }, (_, i) => <i key={i} data-on={i < LISTED ? '' : undefined} />)}
+        </div>
       </div>
     </section>
   );
 }
 
-/* ── questions: a character drum, a drawn box and a sliding selector ─ */
-const TAGS = ['LANGUAGES', 'PRIVACY', 'MERGING', 'SCORE', 'RULES', 'ACCURACY', 'AI'];
+/* ── the repository ───────────────────────────────────────────────── */
+const CLONE = `git clone ${GITHUB_REPO_URL}.git`;
+
+export function Source() {
+  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(CLONE);
+      setCopied('yes');
+    } catch {
+      setCopied('failed');
+    }
+    window.setTimeout(() => setCopied('no'), 2200);
+  };
+  return (
+    <section className={s.source} id="source">
+      <div className={s.frame} data-frame>
+        <Canvas draw={ascii} className={s.frameArt} fps={15} />
+        <div className={s.frameCopy}>
+          <h2 className={s.display} data-rise>See exactly how it decides.</h2>
+          <p className={s.lede} data-fade>There is no AI inside Cortex and nothing hidden. Read how it traces callers, checks your rules and works out the score, or run it on your own server.</p>
+          <a className={s.repo} href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
+            <FaGithub size={30} aria-hidden />
+            <span>CodeVoyager3/<b>CORTEX</b></span>
+          </a>
+          <div className={s.clone}>
+            <code>{CLONE}</code>
+            <button type="button" onClick={copy}><span aria-live="polite">{copied === 'yes' ? 'Copied' : copied === 'failed' ? 'Couldn’t copy' : 'Copy'}</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ── questions ────────────────────────────────────────────────────── */
+const sentence = (q: string) => q.charAt(0) + q.slice(1).toLowerCase().replace(/\bai\b/g, 'AI').replace(/\bcortex\b/g, 'Cortex');
 
 export function Questions() {
-  const [open, setOpen] = useState(0);
-  const [held, setHeld] = useState(false);
-  const [ref, seen] = useInView<HTMLDivElement>(0.3);
-  const list = useRef<HTMLUListElement | null>(null);
-  const [bar, setBar] = useState({ y: 0, h: 0 });
-
-  useEffect(() => {
-    if (!seen || held || prefersReducedMotion()) return;
-    const id = window.setInterval(() => setOpen((o) => (o + 1) % FAQ_ITEMS.length), 3600);
-    return () => window.clearInterval(id);
-  }, [seen, held]);
-
-  useEffect(() => {
-    const place = () => {
-      const row = list.current?.children[open + 1] as HTMLElement | undefined;
-      if (row) setBar({ y: row.offsetTop, h: row.offsetHeight });
-    };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [open]);
-
+  const [open, setOpen] = useState<number | null>(0);
+  const id = useId();
   return (
     <section className={s.faq} id="faq">
-      <Canvas draw={ascii} className={s.drum} fps={20} />
-      <h2 className={s.display}><Scramble text="Before you install." block /></h2>
-      <div ref={ref} className={s.box} data-seen={seen} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-        <i /><i /><i /><i />
-        <ul ref={list}>
-          <span className={s.bar} style={{ transform: `translateY(${bar.y}px)`, height: bar.h }} aria-hidden />
-          {FAQ_ITEMS.map((f, i) => (
-            <li key={f.code} style={{ transitionDelay: `${500 + i * 90}ms` }}>
-              <button aria-expanded={open === i} onClick={() => setOpen(i)} onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(i)}>
-                <span>{f.q.charAt(0) + f.q.slice(1).toLowerCase().replace(/\bai\b/g, 'AI').replace(/\bcortex\b/g, 'Cortex')}</span>
-                <small>{TAGS[i] ?? ''}</small>
+      <h2 className={s.display} data-rise>Before you install.</h2>
+      <ul>
+        {FAQ_ITEMS.map((f, i) => (
+          <li key={f.code} data-open={open === i || undefined}>
+            <h3>
+              <button type="button" aria-expanded={open === i} aria-controls={`${id}-${i}`} onClick={() => setOpen(open === i ? null : i)}>
+                {sentence(f.q)}<span aria-hidden />
               </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <p className={s.answer} aria-live="polite" key={open}>{FAQ_ITEMS[open]?.a}</p>
+            </h3>
+            <div id={`${id}-${i}`} className={s.answer} inert={open !== i}><p>{f.a}</p></div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
+/* ── through the mark, to the end ─────────────────────────────────── */
 export function Closing({ installTarget }: { installTarget: InstallTarget }) {
   return (
-    <section className={s.closing}>
-      <Canvas draw={ascii} className={s.fieldCanvas} fps={20} />
-      <h2 className={s.huge}><Scramble text="Merge with your eyes open." block /></h2>
-      <div className={s.actions}>
-        <a className={s.button} href={installTarget.href} {...external(installTarget)}>Continue with GitHub</a>
-        <a className={s.textLink} href="/dashboard">Open the dashboard</a>
+    <section className={s.closing} data-fly>
+      <div className={s.closingView}>
+        <div className={s.closingWords} data-fly-words>
+          <h2 className={s.huge}>Merge with your eyes open.</h2>
+          <div className={s.actions}>
+            <a className={s.button} href={installTarget.href} {...external(installTarget)}>Continue with GitHub</a>
+            <a className={s.textLink} href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">View the source</a>
+          </div>
+        </div>
+        <Flyover />
       </div>
-      <footer>
-        <span>Cortex</span>
-        <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">Source on GitHub</a>
-        <a href="/third-party/ky-license.txt">Code samples from ky, MIT licence</a>
-      </footer>
     </section>
+  );
+}
+
+export function Footer() {
+  return (
+      <footer className={s.footer}>
+        <div>
+          <CortexLogo />
+          <p>Know what a pull request can break before you merge it.</p>
+        </div>
+        <nav aria-label="Footer">
+          {LINKS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+          <a href="/dashboard">Dashboard</a>
+          <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+        </nav>
+        <p className={s.credits}>
+          Cheetah footage by <a href="https://commons.wikimedia.org/wiki/File:Cheetahs_on_the_Edge_(Director%27s_Cut).ogv" target="_blank" rel="noreferrer">Gregory Wilson</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>, cropped, graded and drawn over. Code samples from ky, <a href="/third-party/ky-license.txt">MIT licence</a>.
+        </p>
+      </footer>
   );
 }
