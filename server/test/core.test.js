@@ -938,3 +938,12 @@ test('toPullSummary reads the state GitHub splits across three fields', () => {
   assert.equal(stateOf({ state: 'closed', merged_at: 'then' }), 'merged');
   assert.equal(toPullSummary('r', pull).author, null);
 });
+
+test('installReturnPath only handles returns from an installation, and keeps nothing else', () => {
+  const { installReturnPath } = require('../dist/app/api-service/controllers/auth.controller');
+  assert.equal(installReturnPath({ code: 'c', installation_id: '9', setup_action: 'install' }), '/setup?installation_id=9&setup_action=install');
+  assert.equal(installReturnPath({ code: 'c', setup_action: 'request' }), '/setup?setup_action=request');
+  assert.equal(installReturnPath({ code: 'c', state: 's', installation_id: '9' }), null);
+  assert.equal(installReturnPath({ code: 'c' }), null);
+  assert.equal(installReturnPath({ installation_id: '//evil.test', setup_action: 'x' }), null);
+});
