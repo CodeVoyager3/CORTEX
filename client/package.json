@@ -9,7 +9,6 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.5.1",
     "@floating-ui/dom": "^1.8.0",
     "@fontsource-variable/inter-tight": "^6.0.1",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",

@@ -75,7 +75,6 @@ jobs:
 
     env:
       NEXT_PUBLIC_API_URL: http://localhost:3001
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
 
     steps:
       - name: Checkout repository

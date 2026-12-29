@@ -5,7 +5,7 @@ import {
   REPO_INSTALLATION_SELECT,
   buildRepoAccessWhere,
   canMutateRepo,
-  clerkEnabled,
+  authDisabled,
 } from '../middleware/auth';
 
 /** GET /api/reviews - all PR reviews, optionally filtered by ?repoId=. */
@@ -105,7 +105,7 @@ export async function createReview(req: Request, res: Response): Promise<void> {
       },
     });
 
-    if (clerkEnabled) {
+    if (!authDisabled) {
       if (!repo || !canMutateRepo(req, repo, 'run')) {
         res.status(403).json({ error: 'Not authorized to review this repository' });
         return;

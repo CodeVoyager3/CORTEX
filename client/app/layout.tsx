@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif, JetBrains_Mono } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "next-themes";
 import "@/components/arc/foundation.css";
 import "./globals.css";
@@ -72,11 +71,9 @@ export default function RootLayout({
             __html: `try{if(sessionStorage.getItem('cortex:booted'))document.documentElement.dataset.booted=''}catch(e){}`,
           }}
         />
-        <ClerkProvider signInUrl="/login" signUpUrl="/login" afterSignOutUrl="/">
-          <ThemeProvider attribute="data-theme" defaultTheme="dark" forcedTheme="dark" enableSystem={false}>
-            {children}
-          </ThemeProvider>
-        </ClerkProvider>
+        <ThemeProvider attribute="data-theme" defaultTheme="dark" forcedTheme="dark" enableSystem={false}>
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );

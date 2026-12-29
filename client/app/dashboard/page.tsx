@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { UserButton, useAuth, useUser } from '@clerk/nextjs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { setupSkipped } from '@/components/auth/setup-skip';
@@ -9,7 +8,10 @@ import { CortexMark } from '@/components/brand/cortex-logo';
 import { RollText } from '@/components/blueprint/primitives';
 import { PRImpactPanel } from '@/components/dashboard/pr-impact-panel';
 import { RepoPanel } from '@/components/dashboard/repo-panel';
-import { getInstall, listRepos, registerAuthTokenGetter, type ApiRepo } from '@/lib/api';
+import { AccountButton } from '@/components/auth/account-button';
+import { AuthShell, Busy } from '@/components/auth/auth-shell';
+import { useSession } from '@/components/auth/use-session';
+import { getInstall, listRepos, type ApiRepo } from '@/lib/api';
 
 type View = 'reviews' | 'repositories';
 
@@ -20,14 +22,11 @@ export default function DashboardPage() {
   const [reposLoaded, setReposLoaded] = useState(false);
   const initialUrlSyncDone = useRef(false);
   const router = useRouter();
-  const { getToken, userId } = useAuth();
-  const { user } = useUser();
+  const { user, state } = useSession({ required: true });
+  const userId = user?.id;
 
   useEffect(() => {
-    registerAuthTokenGetter(() => getToken());
-  }, [getToken]);
-
-  useEffect(() => {
+    if (!userId) return;
     const params = new URLSearchParams(window.location.search);
     const initialView = params.get('view');
     const requestedRepo = params.get('repo');
@@ -50,7 +49,7 @@ export default function DashboardPage() {
       .finally(() => {
         setReposLoaded(true);
       });
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!initialUrlSyncDone.current || !reposLoaded) return;
@@ -78,7 +77,7 @@ export default function DashboardPage() {
     let mounted = true;
     getInstall()
       .then((info) => {
-        if (mounted && (info.needsGithub || info.status === 'not_installed')) router.replace('/setup');
+        if (mounted && info.status === 'not_installed') router.replace('/setup');
       })
       .catch(() => {});
     return () => {
@@ -94,6 +93,21 @@ export default function DashboardPage() {
   }, []);
 
   const activeRepo = repos.find((r) => r.id === activeRepoId);
+
+  if (!user) {
+    return (
+      <AuthShell>
+        {state === 'error' ? (
+          <>
+            <h1>Cortex isn’t responding</h1>
+            <p>Your work is safe. Reload this page in a minute.</p>
+          </>
+        ) : (
+          <Busy title="Opening your dashboard" />
+        )}
+      </AuthShell>
+    );
+  }
 
   return (
     <div className="min-h-dvh h-dvh bg-[#F1EEE7] text-[#232323] flex flex-col overflow-hidden font-sans">
@@ -161,13 +175,7 @@ export default function DashboardPage() {
             })}
           </nav>
 
-          <UserButton
-            appearance={{
-              elements: {
-                avatarBox: 'h-7 w-7 rounded-[4px] ring-1 ring-white/20',
-              },
-            }}
-          />
+          <AccountButton user={user} />
         </div>
       </header>
 
@@ -195,7 +203,7 @@ export default function DashboardPage() {
           <PRImpactPanel
             activeRepo={activeRepo}
             repos={repos}
-            userFirstName={user?.firstName ?? undefined}
+            userFirstName={user.name?.split(' ')[0] || user.login}
             onNavigateRepos={() => setView('repositories')}
           />
         ) : (

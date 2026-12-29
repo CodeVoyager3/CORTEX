@@ -1,12 +1,9 @@
 /**
- * Typed client for the CORTEX API service (server/app/api-service, port 3001).
+ * Typed client for the CORTEX API.
  *
- * The dashboard previously talked to a legacy Python backend on port 8000;
- * everything now goes through this module so the base URL is configurable via
- * NEXT_PUBLIC_API_URL and response shapes live in one place.
+ * Paths are same-origin: next.config.ts forwards /api to NEXT_PUBLIC_API_URL, which
+ * lets the browser send the sign-in cookie without any cross-site exceptions.
  */
-
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -194,19 +191,11 @@ function safeJson(text: string): unknown {
   }
 }
 
-let getAuthToken: (() => Promise<string | null>) | null = null;
-
-export function registerAuthTokenGetter(getter: () => Promise<string | null>): void {
-  getAuthToken = getter;
-}
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getAuthToken ? await getAuthToken().catch(() => null) : null;
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(path, {
     ...init,
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
     cache: 'no-store',
@@ -230,6 +219,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 // API surface
 // ---------------------------------------------------------------------------
 
+export interface User {
+  id: string;
+  login: string;
+  name: string | null;
+  avatarUrl: string | null;
+}
+
+/** Null when nobody is signed in. */
+export const getMe = () =>
+  request<{ user: User | null }>('/api/me', { signal: AbortSignal.timeout(60_000) }).then((r) => r.user);
+
+export const signOut = () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+
 export interface InstallInfo {
   configured: boolean;
   installUrl: string | null;
@@ -237,8 +239,6 @@ export interface InstallInfo {
   status: 'installed' | 'not_installed' | 'unknown';
   /** GitHub accounts this user has it installed on. */
   accounts: string[];
-  /** The user signed in without linking a GitHub account. */
-  needsGithub: boolean;
 }
 
 export const getInstall = () => 

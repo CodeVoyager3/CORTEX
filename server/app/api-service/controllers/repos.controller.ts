@@ -8,8 +8,9 @@ import {
   REPO_INSTALLATION_SELECT,
   buildRepoAccessWhere,
   canMutateRepo,
-  clerkEnabled,
+  authDisabled,
   getRequestUserId,
+  hasRetiredOwner,
 } from '../middleware/auth';
 
 /**
@@ -163,13 +164,13 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
       include: { installation: REPO_INSTALLATION_SELECT },
     });
 
-    if (existingRepo && clerkEnabled && !canMutateRepo(req, existingRepo, 'run')) {
+    if (existingRepo && !hasRetiredOwner(existingRepo) && !canMutateRepo(req, existingRepo, 'run')) {
       res.status(403).json({ error: 'Not authorized to index this repository' });
       return;
     }
 
     // Prevent signed-in users from indexing private repos using the server's fallback GITHUB_TOKEN.
-    if (clerkEnabled && (!existingRepo || !existingRepo.installationId)) {
+    if (!authDisabled && (!existingRepo || !existingRepo.installationId)) {
       try {
         const probe = getPublicOctokit();
         const { data: ghRepo } = await probe.rest.repos.get({
@@ -205,7 +206,7 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
     }
 
     const repo = existingRepo ?? (await upsertRepository(parsed.owner, parsed.name));
-    if (userId && !repo.ownerId) {
+    if (userId && (!repo.ownerId || hasRetiredOwner(repo))) {
       await prisma.repository.update({
         where: { id: repo.id },
         data: { ownerId: userId },
@@ -219,7 +220,7 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
         select: { githubInstallationId: true },
       });
       if (installation) installationId = Number(installation.githubInstallationId);
-    } else if (githubAppConfigured && !clerkEnabled) {
+    } else if (githubAppConfigured && authDisabled) {
       // Only attach App installations automatically in single-tenant local mode;
       // multi-tenant deployments link installations via verified GitHub webhooks.
       try {

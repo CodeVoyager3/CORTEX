@@ -1,17 +1,16 @@
 'use client';
 
-import { useAuth, useReverification, useUser } from '@clerk/nextjs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FaGithub } from 'react-icons/fa';
 import { AuthShell, Busy } from '@/components/auth/auth-shell';
-import { clerkErrorMessage } from '@/components/auth/clerk-error';
+import { useSession } from '@/components/auth/use-session';
 import { setupSkipped, skipSetup } from '@/components/auth/setup-skip';
 import styles from '@/components/auth/auth.module.css';
-import { getInstall, listRepos, registerAuthTokenGetter, type ApiRepo } from '@/lib/api';
+import { getInstall, listRepos, type ApiRepo } from '@/lib/api';
 
-type Step = 'checking' | 'finishing' | 'link' | 'install' | 'requested' | 'repos';
+type Step = 'checking' | 'finishing' | 'install' | 'requested' | 'repos';
 
 const POLL_MS = 3_000;
 /** GitHub normally confirms a new installation within seconds. */
@@ -23,19 +22,18 @@ const CONFIRM_MS = 45_000;
  */
 export default function SetupPage() {
   const router = useRouter();
-  const { isLoaded, userId, getToken } = useAuth();
-  const { user } = useUser();
+  const { user, state } = useSession({ required: true });
+  const userId = user?.id;
   const [step, setStep] = useState<Step>('checking');
   const [installUrl, setInstallUrl] = useState<string | null>(null);
   const [repos, setRepos] = useState<ApiRepo[]>([]);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    registerAuthTokenGetter(() => getToken());
-  }, [getToken]);
+    if (state === 'error') router.replace('/dashboard');
+  }, [state, router]);
 
   useEffect(() => {
-    if (!isLoaded || !userId) return;
+    if (!userId) return;
     const params = new URLSearchParams(window.location.search);
     const returning = params.has('installation_id');
     let stopped = false;
@@ -58,8 +56,6 @@ export default function SetupPage() {
       }
       if (info?.status === 'installed' && returning) {
         setStep('repos');
-      } else if (info?.needsGithub && !setupSkipped(userId)) {
-        setStep('link');
       } else if (info?.status === 'not_installed' && info.installUrl && !setupSkipped(userId)) {
         setInstallUrl(info.installUrl);
         setStep('install');
@@ -85,7 +81,7 @@ export default function SetupPage() {
       document.removeEventListener('visibilitychange', recheck);
       window.removeEventListener('pageshow', recheck);
     };
-  }, [isLoaded, userId, router]);
+  }, [userId, router]);
 
   useEffect(() => {
     if (step !== 'repos') return;
@@ -104,25 +100,6 @@ export default function SetupPage() {
     };
   }, [step]);
 
-  const createGithubLink = useReverification(() =>
-    user?.createExternalAccount({ strategy: 'oauth_github', redirectUrl: `${window.location.origin}/setup` }),
-  );
-  const linkGithub = async () => {
-    setError(null);
-    let message = 'GitHub couldn’t be connected. Please try again.';
-    try {
-      const account = await createGithubLink();
-      const url = account?.verification?.externalVerificationRedirectURL;
-      if (url) {
-        window.location.href = url.href;
-        return;
-      }
-    } catch (err) {
-      message = clerkErrorMessage(err, message);
-    }
-    setError(message);
-  };
-
   const skip = () => {
     if (userId) skipSetup(userId);
     router.replace('/dashboard');
@@ -140,19 +117,6 @@ export default function SetupPage() {
         <Busy title="Finishing up with GitHub">
           <div className={styles.actions}>{dashboard}</div>
         </Busy>
-      )}
-      {step === 'link' && (
-        <>
-          <h1>Connect GitHub</h1>
-          <p>Your account isn’t linked to GitHub yet. Cortex needs it to find your repositories.</p>
-          <div className={styles.actions}>
-            <button type="button" className={styles.button} onClick={linkGithub}>
-              <FaGithub size={22} aria-hidden />Connect GitHub
-            </button>
-            <button type="button" className={styles.link} onClick={skip}>Not now</button>
-          </div>
-          {error && <p role="alert" className={styles.error}>{error}</p>}
-        </>
       )}
       {step === 'install' && installUrl && (
         <>
