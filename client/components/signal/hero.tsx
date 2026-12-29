@@ -45,7 +45,7 @@ export function Hero({ installTarget }: { installTarget: InstallTarget }) {
           </p>
           <div className={s.actions}>
             <a className={s.button} href={installTarget.href} {...(installTarget.external ? { target: '_blank', rel: 'noreferrer' } : {})}>
-              Install on GitHub
+              Continue with GitHub
             </a>
             <a className={s.textLink} href="#trace">See an example</a>
           </div>

@@ -173,7 +173,7 @@ export function BlueprintFooter({
       <div className="max-w-[1440px] mx-auto px-6 sm:px-12 lg:px-20 pt-10 pb-16 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         <div className="lg:col-span-6 space-y-6">
           <div className="inline-flex items-center gap-3.5 text-[#232323]">
-            <CortexMark className="size-8 text-[#232323]" strokeWidth={3.2} />
+            <CortexMark className="size-8 text-[#232323]" />
             <div className="font-mono text-[16px] leading-[1.1] tracking-[0.04em] uppercase font-medium">
               <div>CORTEX</div>
               <div>PR IMPACT CHECKS</div>

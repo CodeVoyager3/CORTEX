@@ -1,36 +1,27 @@
 import { cn } from '@/lib/utils';
 
-interface CortexMarkProps {
-  className?: string;
-  variant?: 'mono' | 'gradient';
-  strokeWidth?: number;
-}
+/** One blade on the +x axis, drawn at the origin of a -50..50 viewBox. */
+export const BLADE = 'M19 -7 L38 -15 L43 3 L20 7 Z';
+/** Five blades form a C; the sixth, at 0°, is the change landing in the gap. */
+export const BLADE_ANGLES = [60, 120, 180, 240, 300];
+export const CHANGE_OFFSET = 4;
 
-/**
- * Minimal geometric monochrome SVG mark for Cortex.
- * Uses `currentColor` for crisp rendering on pure black or stark white canvases.
- */
-export function CortexMark({
-  className,
-  strokeWidth = 3.2,
-}: CortexMarkProps) {
+/** The Cortex mark. Blades use `currentColor`; the change is always lilac. */
+export function CortexMark({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 64 64"
-      fill="none"
+      viewBox="-50 -50 100 100"
       aria-hidden="true"
-      className={cn('size-6 shrink-0 text-foreground', className)}
+      strokeWidth={7}
+      strokeLinejoin="round"
+      className={cn('size-6 shrink-0 overflow-visible', className)}
     >
-      <g stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-        <path d="M32 10 C39 10 41 18 32 32 C23 18 25 10 32 10 Z" />
-        <path d="M54 32 C54 39 46 41 32 32 C46 23 54 25 54 32 Z" />
-        <path d="M32 54 C25 54 23 46 32 32 C41 46 39 54 32 54 Z" />
-        <path d="M10 32 C10 25 18 23 32 32 C18 41 10 39 10 32 Z" />
-        <path d="M16.5 16.5 C23.5 16.5 28 22.5 32 32 C22.5 28 16.5 23.5 16.5 16.5 Z" />
-        <path d="M47.5 16.5 C47.5 23.5 41.5 28 32 32 C36 22.5 40.5 16.5 47.5 16.5 Z" />
-        <path d="M47.5 47.5 C40.5 47.5 36 41.5 32 32 C41.5 36 47.5 40.5 47.5 47.5 Z" />
-        <path d="M16.5 47.5 C16.5 40.5 22.5 36 32 32 C28 41.5 23.5 47.5 16.5 47.5 Z" />
+      <g fill="currentColor" stroke="currentColor">
+        {BLADE_ANGLES.map((a) => (
+          <path key={a} d={BLADE} transform={`rotate(${a})`} />
+        ))}
       </g>
+      <path d={BLADE} transform={`translate(${CHANGE_OFFSET} 0)`} fill="#cdb4f5" stroke="#cdb4f5" />
     </svg>
   );
 }
@@ -39,27 +30,15 @@ interface CortexLogoProps {
   className?: string;
   markClassName?: string;
   textClassName?: string;
-  variant?: 'mono' | 'gradient';
 }
 
-/**
- * Primary horizontal lockup: minimal monochrome SVG mark + editorial serif wordmark.
- */
-export function CortexLogo({
-  className,
-  markClassName,
-  textClassName,
-}: CortexLogoProps) {
+/** Horizontal lockup: mark + wordmark. */
+export function CortexLogo({ className, markClassName, textClassName }: CortexLogoProps) {
   return (
-    <span className={cn('inline-flex items-center gap-2 select-none text-foreground', className)}>
-      <CortexMark className={cn('size-5', markClassName)} />
-      <span
-        className={cn(
-          'font-editorial text-[23px] leading-none tracking-[-0.02em] text-foreground',
-          textClassName,
-        )}
-      >
-        Cortex
+    <span className={cn('inline-flex items-center gap-2.5 select-none', className)}>
+      <CortexMark className={cn('size-6', markClassName)} />
+      <span className={cn('text-[19px] font-medium leading-none tracking-[0.02em]', textClassName)}>
+        CORTEX
       </span>
     </span>
   );

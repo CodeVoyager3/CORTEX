@@ -3,11 +3,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { UserButton, useAuth, useUser } from '@clerk/nextjs';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { setupSkipped } from '@/components/auth/setup-skip';
 import { CortexMark } from '@/components/brand/cortex-logo';
 import { RollText } from '@/components/blueprint/primitives';
 import { PRImpactPanel } from '@/components/dashboard/pr-impact-panel';
 import { RepoPanel } from '@/components/dashboard/repo-panel';
-import { listRepos, registerAuthTokenGetter, type ApiRepo } from '@/lib/api';
+import { getInstall, listRepos, registerAuthTokenGetter, type ApiRepo } from '@/lib/api';
 
 type View = 'reviews' | 'repositories';
 
@@ -17,7 +19,8 @@ export default function DashboardPage() {
   const [activeRepoId, setActiveRepoId] = useState<string>('');
   const [reposLoaded, setReposLoaded] = useState(false);
   const initialUrlSyncDone = useRef(false);
-  const { getToken } = useAuth();
+  const router = useRouter();
+  const { getToken, userId } = useAuth();
   const { user } = useUser();
 
   useEffect(() => {
@@ -68,6 +71,21 @@ export default function DashboardPage() {
     }
   }, [view, activeRepoId, reposLoaded]);
 
+  // First-time users with nothing to look at go to setup; everyone else is left alone.
+  const hasOwnRepos = repos.some((r) => !r.isPublicDemo);
+  useEffect(() => {
+    if (!reposLoaded || hasOwnRepos || !userId || setupSkipped(userId)) return;
+    let mounted = true;
+    getInstall()
+      .then((info) => {
+        if (mounted && (info.needsGithub || info.status === 'not_installed')) router.replace('/setup');
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [reposLoaded, hasOwnRepos, userId, router]);
+
   const handleReposChange = useCallback((list: ApiRepo[]) => {
     setRepos(list);
     setActiveRepoId((prev) =>
@@ -93,7 +111,7 @@ export default function DashboardPage() {
             href="/"
             className="ca-focus flex items-center gap-2 shrink-0 rounded-[3px] px-1 py-0.5 text-white hover:opacity-90 transition-opacity"
           >
-            <CortexMark variant="mono" className="size-4 text-white" strokeWidth={3.5} />
+            <CortexMark className="size-4 text-white" />
             <span className="hidden sm:inline font-mono text-[13px] font-medium uppercase tracking-[0.06em] leading-none">
               CORTEX
             </span>

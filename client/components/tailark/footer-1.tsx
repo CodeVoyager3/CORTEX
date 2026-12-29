@@ -55,7 +55,7 @@ export default function FooterSection() {
                     <div className="col-span-2 flex flex-col justify-between gap-6">
                         <div className="space-y-4">
                             <Link href="/" className="inline-flex items-center">
-                                <CortexLogo variant="mono" />
+                                <CortexLogo />
                             </Link>
                             <p className="max-w-xs text-xs leading-relaxed text-[#a1a4a5]">
                                 AST-verified pull request impact analysis for TypeScript, JavaScript, Python, and C++ teams.

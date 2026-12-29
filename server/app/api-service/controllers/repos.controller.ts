@@ -4,7 +4,13 @@ import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { getPublicOctokit } from '../../../package/github/client';
 import { ragQueue } from '../queues';
-import { buildRepoAccessWhere, canMutateRepo, clerkEnabled, getRequestUserId } from '../middleware/auth';
+import {
+  REPO_INSTALLATION_SELECT,
+  buildRepoAccessWhere,
+  canMutateRepo,
+  clerkEnabled,
+  getRequestUserId,
+} from '../middleware/auth';
 
 /**
  * Parses user input from the dashboard index form.
@@ -154,10 +160,10 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
     const userId = getRequestUserId(req);
     const existingRepo = await prisma.repository.findUnique({
       where: { owner_name: { owner: parsed.owner, name: parsed.name } },
-      include: { installation: { select: { githubUserId: true } } },
+      include: { installation: REPO_INSTALLATION_SELECT },
     });
 
-    if (existingRepo && clerkEnabled && !canMutateRepo(req, existingRepo)) {
+    if (existingRepo && clerkEnabled && !canMutateRepo(req, existingRepo, 'run')) {
       res.status(403).json({ error: 'Not authorized to index this repository' });
       return;
     }
@@ -262,14 +268,14 @@ export async function deleteRepo(req: Request<{ id: string }>, res: Response): P
   try {
     const repo = await prisma.repository.findUnique({
       where: { id },
-      include: { installation: { select: { githubUserId: true } } },
+      include: { installation: REPO_INSTALLATION_SELECT },
     });
     if (!repo) {
       res.status(404).json({ error: 'Repository not found' });
       return;
     }
 
-    if (!canMutateRepo(req, repo)) {
+    if (!canMutateRepo(req, repo, 'delete')) {
       res.status(403).json({ error: 'Not authorized to delete this repository' });
       return;
     }

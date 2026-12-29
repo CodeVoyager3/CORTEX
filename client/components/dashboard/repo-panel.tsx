@@ -6,6 +6,7 @@ import { FaGithub } from 'react-icons/fa';
 import { type ActivityItem } from './activity-feed';
 import {
   type ApiRepo,
+  type InstallInfo,
   indexRepo,
   getJob,
   listRepos,
@@ -41,7 +42,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [installUrl, setInstallUrl] = useState<string | null>(null);
-  const [installConnected, setInstallConnected] = useState(false);
+  const [installStatus, setInstallStatus] = useState<InstallInfo['status']>('unknown');
   const [copiedPolicy, setCopiedPolicy] = useState(false);
 
   const handleCopyPolicy = async () => {
@@ -105,7 +106,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
       .then((res) => {
         if (!mounted) return;
         if (res.configured && res.installUrl) setInstallUrl(res.installUrl);
-        setInstallConnected(Boolean(res.connected));
+        setInstallStatus(res.status);
       })
       .catch(() => {});
 
@@ -186,8 +187,6 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
     }
   };
 
-  const isGithubConnected = installConnected || repos.some((r) => Boolean(r.installationId));
-
   return (
     <div className="relative flex-1 overflow-y-auto scrollbar-hide bg-[#F1EEE7] text-[#232323]">
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6 animate-fade-in">
@@ -222,9 +221,11 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
           <div className="bg-[#F7F5F0] border border-[#232323]/[0.14] flex items-center justify-between gap-3 px-4 py-3 rounded-[5px] text-xs text-[#5B5A56]">
             <span className="inline-flex items-center gap-2.5 min-w-0 truncate">
               <FaGithub className="w-4 h-4 text-[#232323] shrink-0" />
-              {isGithubConnected
+              {installStatus === 'installed'
                 ? 'GitHub App connected for automatic PR reviews.'
-                : 'Install the GitHub App for automatic PR reviews.'}
+                : installStatus === 'not_installed'
+                ? 'Choose which repositories Cortex reviews automatically.'
+                : 'GitHub App'}
             </span>
             <a
               href={installUrl}
@@ -232,7 +233,7 @@ export function RepoPanel({ onReposChange }: RepoPanelProps) {
               rel="noopener noreferrer"
               className="ca-focus rounded-[3px] px-1.5 py-0.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.05em] font-medium text-[#232323] hover:text-[#D94826] transition-colors shrink-0"
             >
-              {isGithubConnected ? 'Configure' : 'Install'}
+              {installStatus === 'not_installed' ? 'Choose repositories' : 'Manage on GitHub'}
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>

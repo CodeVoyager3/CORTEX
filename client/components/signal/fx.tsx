@@ -7,8 +7,14 @@ export const prefersReducedMotion = () =>
 
 const BOOTED = 'cortex:booted';
 let booted = false;
+export const isBooted = () => booted;
 export function finishBoot() {
   booted = true;
+  try {
+    sessionStorage.setItem(BOOTED, '1');
+  } catch {
+    // Storage blocked: the loader simply plays again next time.
+  }
   window.dispatchEvent(new Event(BOOTED));
 }
 /** True once the loading sequence has left the screen. */

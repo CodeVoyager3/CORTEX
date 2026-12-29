@@ -233,11 +233,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export interface InstallInfo {
   configured: boolean;
   installUrl: string | null;
-  connected?: boolean;
-  installations?: string[];
+  /** Whether the signed-in user has the GitHub App. `unknown`: couldn't check, so don't prompt. */
+  status: 'installed' | 'not_installed' | 'unknown';
+  /** GitHub accounts this user has it installed on. */
+  accounts: string[];
+  /** The user signed in without linking a GitHub account. */
+  needsGithub: boolean;
 }
 
-export const getInstall = () => request<InstallInfo>('/api/install-url');
+export const getInstall = () => 
+  request<InstallInfo>('/api/install-url', { signal: AbortSignal.timeout(20_000) });
 
 export const getHealth = () =>
   request<HealthInfo>('/api/health', { signal: AbortSignal.timeout(5000) });
