@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FaGithub } from 'react-icons/fa';
 import { AuthShell } from '@/components/auth/auth-shell';
+import { clerkErrorMessage } from '@/components/auth/clerk-error';
 import { safeNextPath } from '@/components/auth/next-path';
 import styles from '@/components/auth/auth.module.css';
 
@@ -41,10 +42,10 @@ export default function LoginPage() {
         redirectCallbackUrl: `/login/callback?redirect_url=${encodeURIComponent(next)}`,
       });
       if (!failure) return;
-    } catch {
-      // shown below
+      setError(clerkErrorMessage(failure, FAILED));
+    } catch (err) {
+      setError(clerkErrorMessage(err, FAILED));
     }
-    setError(FAILED);
     setBusy(false);
   };
 

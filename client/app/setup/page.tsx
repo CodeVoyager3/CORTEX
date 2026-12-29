@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FaGithub } from 'react-icons/fa';
 import { AuthShell, Busy } from '@/components/auth/auth-shell';
+import { clerkErrorMessage } from '@/components/auth/clerk-error';
 import { setupSkipped, skipSetup } from '@/components/auth/setup-skip';
 import styles from '@/components/auth/auth.module.css';
 import { getInstall, listRepos, registerAuthTokenGetter, type ApiRepo } from '@/lib/api';
@@ -108,6 +109,7 @@ export default function SetupPage() {
   );
   const linkGithub = async () => {
     setError(null);
+    let message = 'GitHub couldn’t be connected. Please try again.';
     try {
       const account = await createGithubLink();
       const url = account?.verification?.externalVerificationRedirectURL;
@@ -115,10 +117,10 @@ export default function SetupPage() {
         window.location.href = url.href;
         return;
       }
-    } catch {
-      // shown below
+    } catch (err) {
+      message = clerkErrorMessage(err, message);
     }
-    setError('GitHub couldn’t be connected. Please try again.');
+    setError(message);
   };
 
   const skip = () => {
