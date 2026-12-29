@@ -37,7 +37,7 @@ There is no AI involved. Every result comes from the structure of your code and 
 | **One comment** | Updated in place on every push, never duplicated |
 | **Private by default** | People see only the repositories GitHub lets them see. Code isn't sent to an AI provider |
 
-TypeScript and JavaScript are resolved precisely with `ts-morph`. Python and C++ get a simpler analysis that matches names and imports.
+TypeScript and JavaScript are resolved precisely with `ts-morph`. Python and C/C++ get a simpler analysis: functions are matched by name, but only between files that are linked through imports or includes.
 
 ### Dashboard
 

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isSourceFile } from './languages';
 import {
   Project,
   ModuleResolutionKind,
@@ -28,12 +29,11 @@ export interface ResolvedSymbolEdge {
 export type EdgeResolutionTier = 'ts-morph' | 'basic';
 
 const TS_JS_EXT_RE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i;
-const BASIC_LANG_EXT_RE = /\.(py|cpp|cc|cxx)$/i;
 const VIRTUAL_ROOT = '/repo';
 
 export function getEdgeResolutionTier(filePath: string): EdgeResolutionTier | null {
   if (TS_JS_EXT_RE.test(filePath)) return 'ts-morph';
-  if (BASIC_LANG_EXT_RE.test(filePath)) return 'basic';
+  if (isSourceFile(filePath)) return 'basic';
   return null;
 }
 

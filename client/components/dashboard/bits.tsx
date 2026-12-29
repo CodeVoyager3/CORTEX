@@ -15,7 +15,9 @@ export function timeAgo(iso: string): string {
   return `${plural(Math.floor(seconds / (size as number)), unit as string)} ago`;
 }
 
-export const isTestPath = (path: string) => /(\.test\.|\.spec\.|__tests__|(^|\/)tests?\/)/i.test(path);
+/** Keep in step with `isTestFile` in server/package/ast/languages.ts. */
+export const isTestPath = (path: string) =>
+  /(^|\/)(__tests__|tests?)\/|\.(test|spec)\.|(^|\/)(test_[^/]*|[^/]*_test|conftest)\.py$|(^|[/_-])(unit)?tests?\.(c|cc|cpp|cxx)$/i.test(path);
 
 /** Lets long paths wrap after a slash instead of mid-word. */
 export function Path({ children }: { children: string }) {

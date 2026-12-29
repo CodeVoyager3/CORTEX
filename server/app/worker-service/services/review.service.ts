@@ -1,7 +1,10 @@
 import { prisma } from '../../../package/db/prisma';
 import { astParser, type CodeChunk } from '../../../package/ast/parser';
-import { resolveImportsForFile } from '../../../package/ast/imports';
-import { blastRadiusService, computeBlastRiskScore, ImpactedChunk } from './blastRadius.service';
+import { createImportResolver, type ImportResolver } from '../../../package/ast/importResolver';
+import { normalizePath, resolveImportsForFile } from '../../../package/ast/imports';
+import { MODULE_SYMBOL, getExtension, isSourceFile, isTestFile } from '../../../package/ast/languages';
+import { findChangedNativeSymbols } from '../../../package/ast/nativeImpact';
+import { blastRadiusService, computeBlastRiskScore, ImpactedChunk, isBasicLangFile } from './blastRadius.service';
 import {
   INDEX_MAX_FILE_BYTES,
   INDEX_MAX_FILE_LINES,
@@ -40,13 +43,6 @@ export interface ReviewResult {
 /** Reviews saved before AI was removed may hold AI findings, so they are never reused. */
 export const REUSABLE_REVIEW = { status: 'completed', aiFree: true } as const;
 
-const SUPPORTED_AST_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
-
-function getExtension(filePath: string): string {
-  const idx = filePath.lastIndexOf('.');
-  return idx === -1 ? '' : filePath.slice(idx).toLowerCase();
-}
-
 function overlapsAnyHunk(chunk: Pick<CodeChunk, 'startLine' | 'endLine'>, hunks: DiffHunk[]): boolean {
   return hunks.some((h) => chunk.startLine <= h.endLine && chunk.endLine >= h.startLine);
 }
@@ -58,25 +54,30 @@ function overlapsAnyHunk(chunk: Pick<CodeChunk, 'startLine' | 'endLine'>, hunks:
 export function findModifiedSymbolsFromSnapshots(
   diffText: string,
   snapshot: ReviewSourceSnapshot,
+  resolver?: ImportResolver,
 ): { modifiedSymbols: string[]; headRuleChunks: RuleCheckChunk[]; symbolsByFile: Map<string, string[]> } {
   const fileEntries = parseDiffBaseAndHeadHunks(diffText);
   const symbols = new Set<string>();
   const symbolsByFile = new Map<string, Set<string>>();
   const addSymbol = (file: string, name: string) => {
-    symbols.add(name);
+    if (name !== MODULE_SYMBOL) symbols.add(name);
     if (!symbolsByFile.has(file)) symbolsByFile.set(file, new Set());
     symbolsByFile.get(file)!.add(name);
   };
   const headRuleChunks: RuleCheckChunk[] = [];
+  const changedNames = (file: string, content: string, chunks: CodeChunk[], hunks: DiffHunk[]) =>
+    isBasicLangFile(file)
+      ? findChangedNativeSymbols(file, content, chunks, hunks)
+      : chunks.filter((c) => c.name && overlapsAnyHunk(c, hunks)).map((c) => c.name);
 
   for (const entry of fileEntries) {
+    if (!isSourceFile(entry.filePath)) continue;
     const ext = getExtension(entry.filePath);
-    if (!SUPPORTED_AST_EXTENSIONS.has(ext)) continue;
 
     const headContent = snapshot.headFiles?.get(entry.newPath) ?? snapshot.headFiles?.get(entry.filePath);
     if (headContent !== undefined && entry.status !== 'deleted') {
       const parsed = astParser.parseFile(entry.filePath, headContent, ext);
-      const resolvedImports = parsed.length > 0 ? resolveImportsForFile(parsed[0]!.imports, entry.filePath) : [];
+      const resolvedImports = parsed.length > 0 ? resolveImportsForFile(parsed[0]!.imports, entry.filePath, resolver) : [];
       for (const chunk of parsed) {
         headRuleChunks.push({
           filePath: entry.filePath,
@@ -84,19 +85,17 @@ export function findModifiedSymbolsFromSnapshots(
           imports: chunk.imports,
           resolvedImports,
         });
-        if (overlapsAnyHunk(chunk, entry.headChanged)) {
-          if (chunk.name) addSymbol(entry.oldPath, chunk.name);
-        }
+      }
+      for (const name of changedNames(entry.filePath, headContent, parsed, entry.headChanged)) {
+        addSymbol(entry.oldPath, name);
       }
     }
 
     const baseContent = snapshot.baseFiles?.get(entry.oldPath) ?? snapshot.baseFiles?.get(entry.filePath);
     if (baseContent !== undefined && entry.status !== 'added' && entry.baseChanged.length > 0) {
-      const parsed = astParser.parseFile(entry.oldPath, baseContent, ext);
-      for (const chunk of parsed) {
-        if (overlapsAnyHunk(chunk, entry.baseChanged) && chunk.name) {
-          addSymbol(entry.oldPath, chunk.name);
-        }
+      const parsed = astParser.parseFile(entry.oldPath, baseContent, getExtension(entry.oldPath) || ext);
+      for (const name of changedNames(entry.oldPath, baseContent, parsed, entry.baseChanged)) {
+        addSymbol(entry.oldPath, name);
       }
     }
   }
@@ -131,6 +130,7 @@ async function findModifiedSymbolsFromDiff(
         where: {
           repositoryId,
           filePath,
+          nodeType: { not: 'module' },
           OR: hunks.map((h) => ({
             startLine: { lte: h.endLine },
             endLine: { gte: h.startLine },
@@ -150,8 +150,24 @@ async function findModifiedSymbolsFromDiff(
   return [...symbols];
 }
 
-function isTestFile(filePath: string): boolean {
-  return /(\.test\.|\.spec\.|__tests__|\/tests?\/)/i.test(filePath.replace(/\\/g, '/'));
+/** Links the imports of changed Python and C++ files to the repository's files, for rule checks. */
+async function loadImportResolver(
+  repositoryId: string,
+  changedFiles: string[],
+): Promise<ImportResolver | undefined> {
+  if (!changedFiles.some(isBasicLangFile)) return undefined;
+  const files = await prisma.codeChunk.findMany({
+    where: { repositoryId, nodeType: 'module' },
+    select: { filePath: true, imports: true },
+  });
+  return createImportResolver(
+    [...files.map((f) => f.filePath), ...changedFiles],
+    new Map(
+      files
+        .filter((f) => f.filePath.endsWith('__init__.py'))
+        .map((f) => [normalizePath(f.filePath), f.imports]),
+    ),
+  );
 }
 
 function sanitizeMermaidLabel(text: string): string {
@@ -382,7 +398,8 @@ export class ReviewService {
       let headRuleChunks: RuleCheckChunk[] = [];
 
       if (hasSnapshot && snapshot) {
-        const snap = findModifiedSymbolsFromSnapshots(effectiveDiff, snapshot);
+        const resolver = await loadImportResolver(repositoryId, changedFilePaths);
+        const snap = findModifiedSymbolsFromSnapshots(effectiveDiff, snapshot, resolver);
         changedSymbolNames = snap.modifiedSymbols;
         symbolsByFile = snap.symbolsByFile;
         headRuleChunks = snap.headRuleChunks;

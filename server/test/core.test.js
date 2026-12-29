@@ -16,7 +16,6 @@ const {
   computeBlastRiskScore,
   isTsOrJsFile,
   isBasicLangFile,
-  BASIC_LANG_FILE_REGEX,
   partitionModifiedFiles,
   buildBlastFallbackPlan,
   dedupeBasicBlastResults,
@@ -403,15 +402,6 @@ test('buildBlastFallbackPlan prevents non-code files from triggering bare-name f
   assert.equal(mixed.shouldRunTsMorph, true);
   assert.equal(mixed.shouldRunBasicFallback, true);
   assert.deepEqual(mixed.fallbackFiles, ['scripts/job.py']);
-  assert.equal(mixed.restrictFallbackToBasicLangs, true);
-
-  const basicRe = new RegExp(BASIC_LANG_FILE_REGEX, 'i');
-  assert.equal(basicRe.test('a.py'), true);
-  assert.equal(basicRe.test('b.cpp'), true);
-  assert.equal(basicRe.test('c.hpp'), true);
-  assert.equal(basicRe.test('a.ts'), false);
-  assert.equal(basicRe.test('b.tsx'), false);
-  assert.equal(basicRe.test('README.md'), false);
 });
 
 test('parseCortexRc accepts array rules schema and ignores invalid layers object', () => {
@@ -969,4 +959,138 @@ test('normalizePem repairs keys mangled by hosting dashboards and leaves the res
     assert.equal(isReadablePrivateKey(normalizePem(key.slice(0, 300))), false);
   }
   for (const raw of ['SHA256:abc=', 'Iv1.abc', '']) assert.equal(isReadablePrivateKey(normalizePem(raw)), false);
+});
+
+const { astParser: nativeParser } = require('../dist/package/ast/parser');
+const { createImportResolver } = require('../dist/package/ast/importResolver');
+const { isTestFile } = require('../dist/package/ast/languages');
+const { normalizePath: moduleKey } = require('../dist/package/ast/imports');
+const { findChangedNativeSymbols, traceNativeImpact } = require('../dist/package/ast/nativeImpact');
+
+/** Reads files the way indexing does and returns the rows matching works from. */
+function buildNativeGraph(files) {
+  const parsed = Object.entries(files).map(([filePath, content]) => ({
+    filePath,
+    chunks: nativeParser.parseFile(filePath, content, filePath.slice(filePath.lastIndexOf('.'))),
+  }));
+  const resolver = createImportResolver(
+    Object.keys(files),
+    new Map(
+      parsed.filter((f) => f.filePath.endsWith('__init__.py')).map((f) => [moduleKey(f.filePath), f.chunks[0].imports]),
+    ),
+  );
+  let id = 0;
+  return parsed.flatMap(({ filePath, chunks }) => {
+    const resolvedImports = resolver.resolve(chunks[0].imports, filePath);
+    return chunks.map((c) => ({ ...c, id: String(id++), filePath, symbolName: c.name, nodeType: c.type, resolvedImports }));
+  });
+}
+const impactOf = (graph, file, names) =>
+  traceNativeImpact(graph, [file], () => names)
+    .map((i) => `${i.hop}:${i.chunk.filePath}:${i.kind === 'import' ? '(import)' : i.chunk.symbolName}`)
+    .sort();
+
+test('Python imports link to files: relative, absolute, src layout, re-exports and the standard library', () => {
+  const resolver = createImportResolver(
+    ['src/shop/__init__.py', 'src/shop/cart.py', 'src/shop/tax/__init__.py', 'src/shop/tax/rates.py', 'src/shop/json.py', 'tests/test_cart.py'],
+    new Map([['src/shop/__init__', ['.cart', '.cart.Cart']]]),
+  );
+  assert.deepEqual(resolver.resolve(['.tax.rates'], 'src/shop/cart.py'), ['src/shop/tax/rates']);
+  assert.deepEqual(resolver.resolve(['..cart.Cart'], 'src/shop/tax/rates.py'), ['src/shop/cart']);
+  assert.deepEqual(resolver.resolve(['shop.cart'], 'tests/test_cart.py'), ['src/shop/cart']);
+  assert.deepEqual(resolver.resolve(['shop.Cart'], 'tests/test_cart.py'), ['src/shop/__init__', 'src/shop/cart']);
+  assert.deepEqual(resolver.resolve(['json', 'os.path', 'requests'], 'src/shop/cart.py'), []);
+});
+
+test('C++ includes link to headers, and a header shares its source file key', () => {
+  const resolver = createImportResolver(['src/db/store.cc', 'src/db/store.h', 'include/kv/api.h', 'a/util.h', 'b/util.h', 'b/x/main.cc']);
+  assert.deepEqual(resolver.resolve(['"store.h"', '<vector>'], 'src/db/main.cc'), ['src/db/store']);
+  assert.deepEqual(resolver.resolve(['"kv/api.h"', '<kv/api.h>'], 'src/db/store.cc'), ['include/kv/api']);
+  assert.deepEqual(resolver.resolve(['"../db/store.h"'], 'src/app/main.cc'), ['src/db/store']);
+  assert.deepEqual(resolver.resolve(['"util.h"'], 'b/x/main.cc'), ['b/util']);
+});
+
+test('the parser reads C++ methods, headers, prototypes and classes behind export macros', () => {
+  const kinds = (file, code) =>
+    nativeParser.parseFile(file, code, file.slice(file.lastIndexOf('.'))).filter((c) => c.type !== 'module').map((c) => `${c.type} ${c.name}`).sort();
+  assert.deepEqual(
+    kinds('db.h', 'class KV_EXPORT DB : public Base {\n public:\n  DB();\n  virtual int Get(int k) = 0;\n  int size() const { return n_; }\n  int n_;\n};\nKV_API int Open(int a);\n'),
+    ['class DB', 'declaration DB', 'declaration Get', 'declaration Open', 'method size'],
+  );
+  assert.deepEqual(
+    kinds('db.cc', 'namespace kv {\nStatus DB::Get(int k) { return 1; }\nDB::~DB() {}\nconst char* Name() { return ""; }\ntemplate <class T> T Max(T a) { return a; }\nstruct P { int x; };\n}\nTEST(DBTest, Reads) { Open(1); }\n'),
+    ['class P', 'function DBTest.Reads', 'function Max', 'function Name', 'method Get', 'method ~DB'],
+  );
+});
+
+test('Python impact follows imports, not just names, and ignores other languages', () => {
+  const graph = buildNativeGraph({
+    'app/__init__.py': '',
+    'app/billing.py': 'RATE = 2\n\ndef charge(x):\n    return x * RATE\n',
+    'app/other.py': 'def charge(x):\n    return x\n\ndef local():\n    return charge(1)\n',
+    'app/orders.py': 'from .billing import charge\n\ndef place():\n    return charge(3)\n',
+    'app/views.py': 'from app import orders\n\n@orders.place\ndef view(charge):\n    return charge\n',
+    'app/table.py': 'from app.billing import charge\nHANDLERS = [charge]\n',
+    'native/charge.cpp': 'int run() { return charge(1); }\n',
+  });
+  assert.deepEqual(impactOf(graph, 'app/billing.py', ['charge']), [
+    '1:app/orders.py:place',
+    '1:app/table.py:(import)',
+    '2:app/views.py:view',
+  ]);
+  // A changed constant reaches everything that imports the file.
+  assert.deepEqual(impactOf(graph, 'app/billing.py', ['<module>']), ['1:app/orders.py:(import)', '1:app/table.py:(import)']);
+});
+
+test('C++ impact finds callers that only see the interface header', () => {
+  const graph = buildNativeGraph({
+    'include/kv/db.h': 'class KV_EXPORT DB {\n public:\n  virtual int Get(int k) = 0;\n};\n',
+    'db/impl.h': '#include "kv/db.h"\nclass Impl : public DB {\n  int Get(int k) override;\n};\n',
+    'db/impl.cc': '#include "db/impl.h"\nint Impl::Get(int k) {\n  return k;\n}\n',
+    'tools/dump.cc': '#include "kv/db.h"\nvoid Dump(DB* db) {\n  db->Get(1);\n}\n',
+    'misc/cache.cc': 'void Warm(Cache* c) {\n  c->Get(1);\n}\n',
+  });
+  assert.deepEqual(impactOf(graph, 'db/impl.cc', ['Get']), ['1:tools/dump.cc:Dump']);
+});
+
+test('graphs stored before imports were linked still match by name', () => {
+  const row = (id, filePath, symbolName, calls) => ({ id, filePath, symbolName, nodeType: 'function', startLine: 1, imports: [], resolvedImports: [], calls });
+  assert.deepEqual(impactOf([row('1', 'a.py', 'run', []), row('2', 'b.py', 'go', ['run']), row('3', 'c.cc', 'x', ['run'])], 'a.py', ['run']), ['1:b.py:go']);
+});
+
+test('changed Python and C++ lines map to the right names', () => {
+  const changedAt = (file, code, ...lines) =>
+    findChangedNativeSymbols(file, code, nativeParser.parseFile(file, code, file.slice(file.lastIndexOf('.'))), lines.map((l) => ({ startLine: l, endLine: l }))).sort();
+  const py = ['"""Docs', 'more', '"""', 'import os', 'LIMIT = 3', '', 'class A(B):', '    kind = 1', '    def __init__(self):', '        self.x = 1', '    def go(self):', '        return 2'].join('\n');
+  assert.deepEqual(changedAt('a.py', py, 1, 2, 4, 6), []);
+  assert.deepEqual(changedAt('a.py', py, 5), ['<module>']);
+  assert.deepEqual(changedAt('a.py', py, 12), ['go']);
+  assert.deepEqual(changedAt('a.py', py, 10), ['A', '__init__']);
+  assert.deepEqual(changedAt('a.py', py, 8), ['A']);
+  assert.deepEqual(changedAt('pkg/__init__.py', 'from .a import A\n', 1), ['<module>']);
+  const h = ['#include <x>', '/* note', ' about */', '#define MAX 4', 'int Open(int a);', 'class A {', '  int Get();', '};'].join('\n');
+  assert.deepEqual(changedAt('a.h', h, 1, 2, 3), []);
+  assert.deepEqual(changedAt('a.h', h, 4), ['<module>']);
+  assert.deepEqual(changedAt('a.h', h, 5), ['Open']);
+  assert.deepEqual(changedAt('a.h', h, 7), ['Get']);
+});
+
+test('architecture rules apply to Python and C++ imports', () => {
+  const rules = { rules: [{ from: 'src/web', disallowImport: 'src/billing' }] };
+  const check = (filePath, content) =>
+    evaluateArchitectureRules(
+      rules,
+      findModifiedSymbolsFromSnapshots(`diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n@@ -0,0 +1 @@\n+x\n`, {
+        headFiles: new Map([[filePath, content]]),
+      }).headRuleChunks,
+    ).length;
+  assert.equal(check('src/web/a.py', 'from src.billing import api\n'), 1);
+  assert.equal(check('src/web/a.py', 'from ..billing import api\n'), 1);
+  assert.equal(check('src/web/a.py', 'from src.orders import api\n'), 0);
+  assert.equal(check('src/web/a.cc', '#include "src/billing/api.h"\nint x;\n'), 1);
+});
+
+test('test files are recognised in every language', () => {
+  for (const f of ['tests/a.py', 'pkg/test_cart.py', 'pkg/cart_test.py', 'conftest.py', 'db/store_test.cc', 'db/store_unittest.cc', 'src/a.test.ts', 'src/__tests__/a.ts']) assert.equal(isTestFile(f), true, f);
+  for (const f of ['src/latest.py', 'src/contest.cc', 'src/testing_tools.ts', 'app/attest.cpp']) assert.equal(isTestFile(f), false, f);
 });

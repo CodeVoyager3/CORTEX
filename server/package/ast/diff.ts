@@ -184,6 +184,10 @@ export const INDEX_SKIP_DIRS = new Set([
   '.output',
   'public',
   'assets',
+  'venv',
+  'site-packages',
+  'third_party',
+  '_deps',
 ]);
 export const INDEX_MAX_FILE_BYTES = 500_000;
 export const INDEX_MAX_FILE_LINES = 15_000;

@@ -1,3 +1,6 @@
+import { guessImport, type ImportResolver } from './importResolver';
+import { SOURCE_EXTENSIONS, getExtension, isJsFamily, languageOf } from './languages';
+
 /**
  * Shared import/path resolution helpers.
  *
@@ -8,16 +11,14 @@
  * rules as the single source of truth.
  */
 
-export const SOURCE_EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.py', '.cpp', '.cc', '.cxx'];
+export { SOURCE_EXTENSIONS };
 
 const APP_ROOT_MARKERS = new Set(['app', 'src', 'pages', 'components', 'lib', 'hooks', 'utils']);
 
 /** Strips a known source extension so `a.ts` and `a` compare equal. */
 export function stripSourceExtension(p: string): string {
-  for (const ext of SOURCE_EXTENSIONS) {
-    if (p.endsWith(ext)) return p.slice(0, -ext.length);
-  }
-  return p;
+  const ext = getExtension(p);
+  return ext && SOURCE_EXTENSIONS.includes(ext) ? p.slice(0, -ext.length) : p;
 }
 
 /** Normalizes a repo-relative path: forward slashes, no leading `./`, extension stripped. */
@@ -113,17 +114,24 @@ export function buildTargetKeys(modifiedFiles: string[]): Set<string> {
 }
 
 /**
- * Pre-resolves all relative and `@/`/`~/` import specifiers for a source file at
- * index time so PostgreSQL GIN indexes on `resolvedImports` can match directly.
+ * Pre-resolves a source file's imports at index time so PostgreSQL GIN indexes on
+ * `resolvedImports` can match directly. JavaScript and TypeScript are resolved from the text;
+ * Python and C++ need `resolver`, and are guessed from the text without it.
  */
 export function resolveImportsForFile(
   imports: string[],
   filePath: string,
-  knownFiles?: ReadonlySet<string> | ReadonlyMap<string, string>,
+  resolver?: ImportResolver,
 ): string[] {
+  const language = languageOf(filePath);
+  if (language !== null && !isJsFamily(language)) {
+    if (resolver) return resolver.resolve(imports, filePath);
+    return [...new Set(imports.map((spec) => guessImport(spec, filePath)).filter((path): path is string => Boolean(path)))];
+  }
+
   const resolved = new Set<string>();
   for (const spec of imports) {
-    const r = resolveImportSpecifier(spec, filePath, knownFiles);
+    const r = resolveImportSpecifier(spec, filePath);
     if (r) resolved.add(r);
   }
   return [...resolved];

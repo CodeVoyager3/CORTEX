@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { cacheGetJson, cacheSetJson } from '../../../package/cache/redis';
-import { BUILTIN_CALLEE_IGNORE } from '../../../package/ast/parser';
+import { isIgnoredCallee } from '../../../package/ast/parser';
+import { MODULE_SYMBOL, isJsFamily, isTestFile as isTestFilePath, languageOf } from '../../../package/ast/languages';
 import { normalizePath, resolveImportSpecifier } from '../../../package/ast/imports';
 import {
   blastRadiusService,
@@ -12,10 +13,6 @@ import { buildRepoAccessWhere } from '../middleware/auth';
 
 const MAX_MATCHING_CHUNKS = 20;
 const MAX_DEPENDENCIES = 50;
-
-function isTestFilePath(filePath: string): boolean {
-  return /(\.test\.|\.spec\.|__tests__|\/tests?\/)/i.test(filePath);
-}
 
 function isEntrypointFile(filePath: string): boolean {
   return /(^|\/)(index|main|app|page|layout|route|server|worker)\.[jt]sx?$|\/routes\//i.test(
@@ -69,7 +66,8 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       return;
     }
 
-    const scope = { repositoryId: { in: allowedRepoIds } };
+    // Header prototypes only help with matching; the definition is what people look for.
+    const scope = { repositoryId: { in: allowedRepoIds }, nodeType: { not: 'declaration' } };
 
     let matches = await prisma.codeChunk.findMany({
       where: { ...scope, symbolName: symbol },
@@ -83,6 +81,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         endLine: true,
         content: true,
         imports: true,
+        resolvedImports: true,
         calls: true,
       },
       take: MAX_MATCHING_CHUNKS,
@@ -101,6 +100,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
           endLine: true,
           content: true,
           imports: true,
+          resolvedImports: true,
           calls: true,
         },
         take: MAX_MATCHING_CHUNKS,
@@ -137,13 +137,8 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     const rawCallees = [
       ...new Set(
         matches
-          .flatMap((m) => m.calls.map((c) => c.trim()))
-          .filter(
-            (name) =>
-              name.length >= 2 &&
-              !matchedSymbolNames.includes(name) &&
-              !BUILTIN_CALLEE_IGNORE.has(name),
-          ),
+          .flatMap((m) => m.calls.map((c) => c.trim()).filter((name) => !isIgnoredCallee(name, m.filePath)))
+          .filter((name) => name.length >= 2 && !matchedSymbolNames.includes(name)),
       ),
     ];
 
@@ -152,6 +147,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         ? await prisma.codeChunk.findMany({
             where: {
               repositoryId: { in: repoIds },
+              nodeType: { not: 'declaration' },
               symbolName: { in: rawCallees },
             },
             select: {
@@ -175,8 +171,11 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       const files = filesByRepo.get(chunk.repositoryId);
       if (!files) continue;
 
-      for (const spec of chunk.imports) {
-        const resolved = resolveImportSpecifier(spec, chunk.filePath);
+      // Python and C++ imports can only be linked with the whole file list, so use what indexing stored.
+      const targets = isJsFamily(languageOf(chunk.filePath))
+        ? chunk.imports.map((spec) => resolveImportSpecifier(spec, chunk.filePath))
+        : chunk.resolvedImports;
+      for (const resolved of targets) {
         if (!resolved) continue;
 
         const targetFile = files.get(resolved) ?? files.get(`${resolved}/index`);
@@ -305,7 +304,8 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
       const rows = await prisma.codeChunk.findMany({
         where: {
           repositoryId: { in: allowedRepoIds },
-          symbolName: { contains: query, mode: 'insensitive', notIn: ['anonymous', 'default'] },
+          nodeType: { not: 'declaration' },
+          symbolName: { contains: query, mode: 'insensitive', notIn: ['anonymous', 'default', MODULE_SYMBOL] },
         },
         distinct: ['repositoryId', 'symbolName', 'filePath'],
         select: { repositoryId: true, symbolName: true, nodeType: true, filePath: true },
@@ -324,7 +324,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
     }
 
     const chunks = await prisma.codeChunk.findMany({
-      where: { repositoryId: { in: allowedRepoIds } },
+      where: { repositoryId: { in: allowedRepoIds }, nodeType: { not: 'declaration' } },
       select: {
         symbolName: true,
         nodeType: true,
@@ -342,10 +342,10 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
 
     for (const chunk of chunks) {
       const name = chunk.symbolName?.trim();
-      if (!name || name === 'anonymous' || name === 'default') continue;
+      if (!name || name === 'anonymous' || name === 'default' || name === MODULE_SYMBOL) continue;
 
       const verifiedCalls = chunk.calls.filter(
-        (c) => c !== name && !BUILTIN_CALLEE_IGNORE.has(c) && knownSymbols.has(c),
+        (c) => c !== name && !isIgnoredCallee(c, chunk.filePath) && knownSymbols.has(c),
       );
       const totalDeps = verifiedCalls.length + Math.min(chunk.imports.length, 4);
       const existing = symbolMap.get(name);
@@ -419,7 +419,7 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
     }
 
     const chunks = await prisma.codeChunk.findMany({
-      where: { repositoryId: { in: allowedRepoIds } },
+      where: { repositoryId: { in: allowedRepoIds }, nodeType: { not: 'declaration' } },
       select: {
         symbolName: true,
         nodeType: true,
@@ -430,11 +430,14 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
       },
     });
 
+    // Using a type is a dependency, but doesn't make a function "large".
+    const classNames = new Set(chunks.filter((c) => c.nodeType === 'class' || c.nodeType === 'type').map((c) => c.symbolName));
+
     // Build fan-in map: symbolName -> caller chunks
     const callersBySymbol = new Map<string, Array<{ filePath: string; symbolName: string }>>();
     for (const chunk of chunks) {
       for (const callee of chunk.calls) {
-        if (!callee || callee === chunk.symbolName || BUILTIN_CALLEE_IGNORE.has(callee)) continue;
+        if (!callee || callee === chunk.symbolName || isIgnoredCallee(callee, chunk.filePath)) continue;
         let list = callersBySymbol.get(callee);
         if (!list) {
           list = [];
@@ -471,7 +474,7 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
 
     for (const chunk of chunks) {
       const name = chunk.symbolName?.trim();
-      if (!name || name === 'anonymous' || name === 'default') continue;
+      if (!name || name === 'anonymous' || name === 'default' || name === MODULE_SYMBOL) continue;
 
       const key = `${chunk.filePath}::${name}`;
       if (seenSymbols.has(key)) continue;
@@ -481,7 +484,7 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
       const fanIn = callers.length;
       const testCallers = callers.filter((c) => isTestFilePath(c.filePath)).length;
       const lines = Math.max(1, chunk.endLine - chunk.startLine + 1);
-      const nonBuiltinCalls = chunk.calls.filter((c) => !BUILTIN_CALLEE_IGNORE.has(c)).length;
+      const nonBuiltinCalls = chunk.calls.filter((c) => !isIgnoredCallee(c, chunk.filePath) && !classNames.has(c)).length;
 
       if (fanIn >= 2 && testCallers === 0 && !isTestFilePath(chunk.filePath)) {
         unprotectedHotspots.push({
@@ -497,7 +500,10 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
         fanIn === 0 &&
         !isTestFilePath(chunk.filePath) &&
         !isEntrypointFile(chunk.filePath) &&
+        // Run by the language itself, never by name.
+        !/^(__\w+__$|~|operator\b|main$)/.test(name) &&
         chunk.nodeType !== 'class' &&
+        chunk.nodeType !== 'type' &&
         lines >= 5
       ) {
         deadSymbols.push({

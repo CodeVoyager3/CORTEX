@@ -3,6 +3,8 @@ import JavaScript from 'tree-sitter-javascript';
 import TypeScript from 'tree-sitter-typescript';
 import Python from 'tree-sitter-python';
 import Cpp from 'tree-sitter-cpp';
+import { isJsFamily, languageOf, type Language } from './languages';
+import { extractNativeChunks, hideCppMacros, type NativeLanguage } from './nativeSymbols';
 
 // 1. Define the shape of the data your worker expects
 export interface CodeChunk {
@@ -15,7 +17,7 @@ export interface CodeChunk {
   calls: string[];
 }
 
-export const BUILTIN_CALLEE_IGNORE = new Set([
+const BUILTIN_CALLEE_IGNORE = new Set([
   // JS/TS Array, String, Object, Promise, Map, Set, Console, JSON, Math
   'map', 'filter', 'reduce', 'forEach', 'find', 'findIndex', 'some', 'every', 'includes', 'indexOf',
   'slice', 'splice', 'push', 'pop', 'shift', 'unshift', 'join', 'split', 'trim', 'replace', 'replaceAll',
@@ -29,13 +31,17 @@ export const BUILTIN_CALLEE_IGNORE = new Set([
   'status', 'json', 'send', 'end', 'next', 'use', 'listen',
   'useState', 'useEffect', 'useCallback', 'useMemo', 'useRef', 'useContext',
   'findMany', 'findUnique', 'findFirst', 'createMany', 'updateMany', 'deleteMany', 'upsert',
-  // Python built-ins
-  'len', 'print', 'range', 'str', 'int', 'float', 'list', 'dict', 'tuple', 'append', 'extend', 'strip',
 ]);
 
-type LangKey = 'js' | 'ts' | 'tsx' | 'py' | 'cpp';
+/** True for names too common to say anything. Python and C++ names were already filtered when read. */
+export function isIgnoredCallee(name: string, filePath: string): boolean {
+  return isJsFamily(languageOf(filePath)) && BUILTIN_CALLEE_IGNORE.has(name);
+}
 
-const SYMBOL_QUERY_STRINGS: Record<LangKey, string> = {
+type LangKey = Language;
+type JsLangKey = Exclude<LangKey, NativeLanguage>;
+
+const SYMBOL_QUERY_STRINGS: Record<JsLangKey, string> = {
   js: `
     (function_declaration name: (identifier) @name) @function
     (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
@@ -58,17 +64,9 @@ const SYMBOL_QUERY_STRINGS: Record<LangKey, string> = {
     (interface_declaration name: (type_identifier) @name) @interface
     (type_alias_declaration name: (type_identifier) @name) @type
   `,
-  py: `
-    (function_definition name: (identifier) @name) @function
-    (class_definition name: (identifier) @name) @class
-  `,
-  cpp: `
-    (function_definition declarator: (function_declarator declarator: (identifier) @name)) @function
-    (class_specifier name: (type_identifier) @name) @class
-  `,
 };
 
-const CALL_QUERY_STRINGS: Record<LangKey, string> = {
+const CALL_QUERY_STRINGS: Record<JsLangKey, string> = {
   js: `
     (call_expression function: (identifier) @callee)
     (call_expression
@@ -84,18 +82,9 @@ const CALL_QUERY_STRINGS: Record<LangKey, string> = {
     (call_expression
       function: (member_expression property: (property_identifier) @callee))
   `,
-  py: `
-    (call function: (identifier) @callee)
-    (call function: (attribute attribute: (identifier) @callee))
-  `,
-  cpp: `
-    (call_expression function: (identifier) @callee)
-    (call_expression
-      function: (field_expression field: (field_identifier) @callee))
-  `,
 };
 
-const IMPORT_QUERY_STRINGS: Record<LangKey, string> = {
+const IMPORT_QUERY_STRINGS: Record<JsLangKey, string> = {
   js: `
     (import_statement source: (string (string_fragment) @module))
     (call_expression
@@ -113,15 +102,6 @@ const IMPORT_QUERY_STRINGS: Record<LangKey, string> = {
     (call_expression
       function: (identifier) @require (#eq? @require "require")
       arguments: (arguments (string (string_fragment) @module)))
-  `,
-  py: `
-    (import_statement name: (dotted_name) @module)
-    (import_from_statement module_name: (dotted_name) @module)
-    (import_from_statement module_name: (relative_import) @module)
-  `,
-  cpp: `
-    (preproc_include path: (system_lib_string) @module)
-    (preproc_include path: (string_literal) @module)
   `,
 };
 
@@ -137,39 +117,20 @@ export class ASTParser {
   }
 
   private getLanguageConfig(extension: string): { langKey: LangKey; language: any } | null {
-    switch (extension) {
-      case '.js':
-      case '.jsx':
-      case '.mjs':
-      case '.cjs':
-        return { langKey: 'js', language: JavaScript };
-      case '.ts':
-      case '.mts':
-      case '.cts':
-        return { langKey: 'ts', language: TypeScript.typescript };
-      case '.tsx':
-        return { langKey: 'tsx', language: TypeScript.tsx };
-      case '.py':
-        return { langKey: 'py', language: Python };
-      case '.cpp':
-      case '.cc':
-      case '.cxx':
-        return { langKey: 'cpp', language: Cpp };
-      default:
-        return null;
-    }
+    const langKey = languageOf(extension);
+    if (!langKey) return null;
+    const language = { js: JavaScript, ts: TypeScript.typescript, tsx: TypeScript.tsx, py: Python, cpp: Cpp }[langKey];
+    return { langKey, language };
   }
 
-  private resolveLangKey(language: any): LangKey | null {
+  private resolveLangKey(language: any): JsLangKey | null {
     if (language === JavaScript) return 'js';
     if (language === TypeScript.typescript) return 'ts';
     if (language === TypeScript.tsx) return 'tsx';
-    if (language === Python) return 'py';
-    if (language === Cpp) return 'cpp';
     return null;
   }
 
-  private getSymbolQuery(langKey: LangKey, language: any): Parser.Query {
+  private getSymbolQuery(langKey: JsLangKey, language: any): Parser.Query {
     let q = this.symbolQueries.get(langKey);
     if (!q) {
       q = new Parser.Query(language, SYMBOL_QUERY_STRINGS[langKey]);
@@ -178,7 +139,7 @@ export class ASTParser {
     return q;
   }
 
-  private getCallQuery(langKey: LangKey, language: any): Parser.Query {
+  private getCallQuery(langKey: JsLangKey, language: any): Parser.Query {
     let q = this.callQueries.get(langKey);
     if (!q) {
       q = new Parser.Query(language, CALL_QUERY_STRINGS[langKey]);
@@ -187,7 +148,7 @@ export class ASTParser {
     return q;
   }
 
-  private getImportQuery(langKey: LangKey, language: any): Parser.Query {
+  private getImportQuery(langKey: JsLangKey, language: any): Parser.Query {
     let q = this.importQueries.get(langKey);
     if (!q) {
       q = new Parser.Query(language, IMPORT_QUERY_STRINGS[langKey]);
@@ -277,7 +238,13 @@ export class ASTParser {
 
     // Step 2: Parse the syntax tree
     this.parser.setLanguage(language);
-    const tree = this.parser.parse(fileContent);
+    const tree = this.parser.parse(langKey === 'cpp' ? hideCppMacros(fileContent) : fileContent);
+
+    if (langKey === 'py' || langKey === 'cpp') {
+      return extractNativeChunks(tree, fileContent, langKey, language, (node) =>
+        this.buildClassSkeleton(node, fileContent, langKey),
+      );
+    }
 
     // Step 3: Run the cached query against the AST
     const query = this.getSymbolQuery(langKey, language);

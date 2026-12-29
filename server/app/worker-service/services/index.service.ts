@@ -2,7 +2,9 @@ import { createHash } from 'crypto';
 import { prisma as sharedPrisma } from '../../../package/db/prisma';
 import { findAdded } from '../../../package/repos/selection';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
-import { resolveImportsForFile } from '../../../package/ast/imports';
+import { createImportResolver, type ImportResolver } from '../../../package/ast/importResolver';
+import { normalizePath, resolveImportsForFile } from '../../../package/ast/imports';
+import { getExtension, isSourceFile } from '../../../package/ast/languages';
 import { extractTsSymbolEdgesAsync } from '../../../package/ast/tsEdges';
 
 // ---------------------------------------------------------------------------
@@ -13,13 +15,6 @@ import { extractTsSymbolEdgesAsync } from '../../../package/ast/tsEdges';
 export interface RepoFile {
   path: string;
   content: string;
-}
-
-/** Shape of a changed-file entry for handleIncrementalPush. */
-export interface ChangedFile {
-  path: string;
-  content?: string; // absent for 'removed'
-  status: 'added' | 'modified' | 'removed';
 }
 
 interface PreparedChunk {
@@ -36,22 +31,12 @@ interface PreparedChunk {
   calls: string[];
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/** Supported file extensions — must match astParser's switch. */
-const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
+/** Raise when the way code is read changes, so every repository is refreshed the next time it's read. */
+const READER_VERSION = 2;
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Returns the file extension including the leading dot, lower-cased. */
-function getExtension(filePath: string): string {
-  const idx = filePath.lastIndexOf('.');
-  return idx === -1 ? '' : filePath.slice(idx).toLowerCase();
-}
 
 /**
  * Builds a deterministic, repo-scoped, content-addressable ID for a chunk:
@@ -61,10 +46,12 @@ function buildChunkId(
   repositoryId: string,
   filePath: string,
   chunkItem: CodeChunk,
+  resolvedImports: string[],
   index: number,
 ): string {
+  // Links are part of the identity: adding a file can change them without touching this one.
   const hash = createHash('sha256')
-    .update(`${chunkItem.type}\0${chunkItem.name}\0${chunkItem.content}`)
+    .update(JSON.stringify([READER_VERSION, chunkItem.type, chunkItem.name, chunkItem.content, chunkItem.calls, chunkItem.imports, resolvedImports]))
     .digest('hex')
     .slice(0, 16);
   return `${repositoryId}::${filePath}::${chunkItem.type}::${chunkItem.name}::${hash}::${index}`;
@@ -85,12 +72,13 @@ function prepareFileChunks(
   repositoryId: string,
   filePath: string,
   chunks: CodeChunk[],
+  resolver: ImportResolver,
 ): PreparedChunk[] {
   if (chunks.length === 0) return [];
-  const resolvedImports = resolveImportsForFile(chunks[0]?.imports ?? [], filePath);
+  const resolvedImports = resolveImportsForFile(chunks[0]?.imports ?? [], filePath, resolver);
 
   return chunks.map((c, index) => ({
-    id: buildChunkId(repositoryId, filePath, c, index),
+    id: buildChunkId(repositoryId, filePath, c, resolvedImports, index),
     repositoryId,
     filePath,
     symbolName: c.name,
@@ -117,10 +105,6 @@ export class IndexService {
     await this.prisma.codeChunk.createMany({ data: items, skipDuplicates: true });
   }
 
-  // -------------------------------------------------------------------------
-  // 1. indexFullRepository
-  // -------------------------------------------------------------------------
-
   /**
    * Content-Addressable Delta Indexing workflow:
    *   1. Parse all supported files with cooperative event-loop yielding every 15 files.
@@ -145,21 +129,28 @@ export class IndexService {
     console.log(`[Index] Delta-indexing repository ${owner}/${repoName} (id=${repo.id})`);
 
     // 1. In-memory AST parsing with cooperative event-loop yielding every 15 files
-    const preparedChunks: PreparedChunk[] = [];
+    const parsed: Array<{ path: string; chunks: CodeChunk[] }> = [];
     for (let i = 0; i < files.length; i++) {
       if (i > 0 && i % 15 === 0) {
         await new Promise<void>((resolve) => setImmediate(resolve));
       }
 
       const file = files[i]!;
-      const ext = getExtension(file.path);
-      if (!SUPPORTED_EXTENSIONS.has(ext)) continue;
-
-      const chunks = astParser.parseFile(file.path, file.content, ext);
-      if (chunks.length === 0) continue;
-
-      preparedChunks.push(...prepareFileChunks(repo.id, file.path, chunks));
+      if (!isSourceFile(file.path)) continue;
+      const chunks = astParser.parseFile(file.path, file.content, getExtension(file.path));
+      if (chunks.length > 0) parsed.push({ path: file.path, chunks });
     }
+
+    // Imports are linked once every file is known.
+    const resolver = createImportResolver(
+      parsed.map((f) => f.path),
+      new Map(
+        parsed
+          .filter((f) => /(^|\/)__init__\.py$/.test(f.path))
+          .map((f) => [normalizePath(f.path), f.chunks[0]!.imports]),
+      ),
+    );
+    const preparedChunks = parsed.flatMap((f) => prepareFileChunks(repo.id, f.path, f.chunks, resolver));
 
     // 2. Content-Addressable Set-Difference Delta against existing PostgreSQL chunks
     const existingRows = await this.prisma.codeChunk.findMany({
@@ -218,56 +209,6 @@ export class IndexService {
 
     console.log(
       `[Index] Full index complete: ${preparedChunks.length} total chunks (${chunksToInsert.length} new/changed) across ${files.length} files. SHA=${headSha}`,
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // 2. handleIncrementalPush
-  // -------------------------------------------------------------------------
-
-  /**
-   * Fast incremental update triggered by a GitHub `push` event:
-   * replaces the chunks of every added, modified or removed file in two queries.
-   */
-  public async handleIncrementalPush(
-    repositoryId: string,
-    changedFiles: ChangedFile[],
-    headSha: string,
-  ): Promise<void> {
-    const staleFilePaths = changedFiles
-      .filter((f) => f.status === 'removed' || f.status === 'modified')
-      .map((f) => f.path);
-
-    if (staleFilePaths.length > 0) {
-      const { count } = await this.prisma.codeChunk.deleteMany({
-        where: { repositoryId, filePath: { in: staleFilePaths } },
-      });
-      console.log(`[Index] Deleted ${count} stale chunks across ${staleFilePaths.length} files`);
-    }
-
-    const filesToIndex = changedFiles.filter(
-      (f) => (f.status === 'added' || f.status === 'modified') && f.content !== undefined,
-    );
-
-    const pooledChunks: PreparedChunk[] = [];
-    for (const file of filesToIndex) {
-      const ext = getExtension(file.path);
-      if (!SUPPORTED_EXTENSIONS.has(ext)) continue;
-
-      const chunks = astParser.parseFile(file.path, file.content!, ext);
-      if (chunks.length === 0) continue;
-
-      pooledChunks.push(...prepareFileChunks(repositoryId, file.path, chunks));
-    }
-
-    await this.insertChunks(pooledChunks);
-    await this.prisma.repository.update({
-      where: { id: repositoryId },
-      data: { lastIndexedSha: headSha },
-    });
-
-    console.log(
-      `[Index] Incremental push complete (${pooledChunks.length} chunks across ${filesToIndex.length} files). SHA=${headSha}`,
     );
   }
 }
