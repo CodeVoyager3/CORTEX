@@ -1,4 +1,9 @@
-import type { ReviewIssue } from '../ai/review';
+export interface ReviewIssue {
+  filePath: string;
+  lineNumber: number;
+  description: string;
+  severity: 'low' | 'medium' | 'high' | 'critical' | string;
+}
 
 export interface ArchitectureRule {
   name?: string;
@@ -35,7 +40,7 @@ export function parseCortexRc(rawJson: string): CortexRcConfig {
 
 /**
  * Deterministically checks architectural import boundaries defined in `.cortexrc.json`
- * against indexed AST chunks before invoking the LLM.
+ * against parsed code.
  */
 export function evaluateArchitectureRules(
   config: CortexRcConfig,

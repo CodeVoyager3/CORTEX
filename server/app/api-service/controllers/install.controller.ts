@@ -3,7 +3,7 @@ import { getInstallUrl, listInstallationRepos } from '../../../package/github/cl
 import { githubAppConfigured } from '../../../package/config/env';
 import { prisma, upsertInstallation } from '../../../package/db/prisma';
 import type { InstallStatus, UserInstallation } from '../../../package/github/user-access';
-import { ragQueue } from '../queues';
+import { indexQueue } from '../queues';
 import { authDisabled, getRequestGithub } from '../middleware/auth';
 
 /** How long GitHub's webhook gets to record a new installation before we do it ourselves. */
@@ -35,7 +35,7 @@ async function recoverMissedInstallations(
         await prisma.installation.update({ where: { id: row.id }, data: { githubUserId } });
       }
       for (const { owner, name } of repos) {
-        await ragQueue.add('index-repo', { kind: 'install', installationId: inst.id, owner, repo: name });
+        await indexQueue.add('index-repo', { kind: 'install', installationId: inst.id, owner, repo: name });
       }
       console.log(`[api] Recovered installation ${inst.id}; queued ${repos.length} repo(s)`);
     } catch (err) {

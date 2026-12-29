@@ -75,8 +75,7 @@ export async function getReview(req: Request<{ id: string }>, res: Response): Pr
 
 /**
  * POST /api/reviews - queue a PR review from the dashboard. The review worker
- * fetches the diff, computes blast radius, retrieves RAG context, runs the LLM
- * review and posts the CORTEX comment on GitHub.
+ * fetches the diff, computes the blast radius, checks the rules and posts the CORTEX comment on GitHub.
  */
 export async function createReview(req: Request, res: Response): Promise<void> {
   try {

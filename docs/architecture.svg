@@ -39,30 +39,19 @@
 <text x="88" y="520" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Download repository at commit</text>
 <text x="88" y="540" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Tree-sitter: chunks and imports</text>
 <text x="88" y="560" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">ts-morph: TS/JS symbol edges</text>
-<text x="88" y="580" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Embed new or changed chunks</text>
+<text x="88" y="580" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Store new or changed symbols</text>
 <text x="88" y="600" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Refresh on default-branch push</text>
 <rect x="530" y="468" width="360" height="178" rx="12" fill="#14171c" stroke="#7a5a2a" stroke-width="1.5"/>
 <text x="548" y="496" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="start">Review worker</text>
 <text x="548" y="520" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Fetch PR diff, base and head files</text>
 <text x="548" y="540" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Blast radius: callers up to 3 hops</text>
 <text x="548" y="560" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Rules from base-branch .cortexrc.json</text>
-<text x="548" y="580" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">LLM findings and risk score</text>
+<text x="548" y="580" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Rule findings and risk score</text>
 <text x="548" y="600" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="start">Save review, post one PR comment</text>
-<rect x="950" y="250" width="210" height="100" rx="12" fill="#14171c" stroke="#2b3038" stroke-width="1.5"/>
-<text x="1055.0" y="278" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="middle">Pinecone</text>
-<text x="1055.0" y="302" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">llama-text-embed-v2</text>
-<text x="1055.0" y="322" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">One namespace per repo</text>
-<rect x="950" y="390" width="210" height="140" rx="12" fill="#14171c" stroke="#2b3038" stroke-width="1.5"/>
-<text x="1055.0" y="418" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="middle">LLM router</text>
-<text x="1055.0" y="442" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">Groq (gpt-oss, Llama)</text>
-<text x="1055.0" y="462" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">Gemini · Cloudflare AI</text>
-<text x="1055.0" y="482" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">Cooldown on 429 / 503</text>
 <rect x="950" y="570" width="210" height="96" rx="12" fill="#14171c" stroke="#2b3038" stroke-width="1.5"/>
 <text x="1055.0" y="598" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="middle">Upstash Redis</text>
 <text x="1055.0" y="622" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">Optional cache</text>
 <text x="1055.0" y="642" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">In-memory fallback</text>
-<path d="M920 300H947" fill="none" stroke="#8b949e" stroke-width="1.6" marker-end="url(#a)"/>
-<path d="M920 460H947" fill="none" stroke="#8b949e" stroke-width="1.6" marker-end="url(#a)"/>
 <path d="M920 618H947" fill="none" stroke="#8b949e" stroke-width="1.6" marker-end="url(#a)" stroke-dasharray="5 5"/>
 <path d="M480 666V705" fill="none" stroke="#8b949e" stroke-width="1.6" marker-end="url(#a)"/>
 <rect x="40" y="708" width="880" height="68" rx="12" fill="#121a26" stroke="#3b5b8c" stroke-width="1.5"/>

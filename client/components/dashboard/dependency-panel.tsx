@@ -15,7 +15,6 @@ import {
   LayoutGridDuotone as LayoutGrid,
   Layers2Duotone as ListTree,
 } from '@/components/ui/rune-icons';
-import { type ActivityItem } from './activity-feed';
 import {
   getDependencies,
   getDependencySymbols,
@@ -40,19 +39,15 @@ interface DepNode {
 }
 
 interface DependencyPanelProps {
-  onActivity: (item: ActivityItem) => void;
   activeRepoId?: string;
   initialSymbol?: string | null;
   onClearInitialSymbol?: () => void;
-  onSimulateRefactor?: (symbol: string) => void;
 }
 
 export function DependencyPanel({
-  onActivity,
   activeRepoId,
   initialSymbol,
   onClearInitialSymbol,
-  onSimulateRefactor,
 }: DependencyPanelProps) {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<DepNode | null>(null);
@@ -100,13 +95,6 @@ export function DependencyPanel({
     setError(null);
     setResult(null);
 
-    onActivity({
-      id: crypto.randomUUID(),
-      query: `Dependencies of ${target}`,
-      entity: target,
-      type: 'dependency',
-      time: 'just now',
-    });
 
     try {
       const data = await getDependencies(target, activeRepoId);
@@ -730,16 +718,6 @@ export function DependencyPanel({
                           {primaryMatch.content}
                         </pre>
 
-                        {onSimulateRefactor && (
-                          <button
-                            type="button"
-                            onClick={() => onSimulateRefactor(result.entity)}
-                            className="w-full py-2 px-3 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
-                          >
-                            <span>Simulate Refactor in Copilot</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
                     )}
                   </div>

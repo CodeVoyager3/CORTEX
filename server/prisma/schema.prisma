@@ -60,7 +60,7 @@ model CodeChunk {
   nodeType        String        // e.g., function | class | method | arrow_function
   startLine       Int
   endLine         Int
-  content         String        // Enriched text sent to Pinecone
+  content         String        // Source of the symbol
   imports         String[]      // Raw import strings mapped from AST
   resolvedImports String[]      // Pre-resolved normalized import target keys
   calls           String[]      // Callee symbol names this chunk invokes (outgoing call edges)
@@ -79,7 +79,7 @@ model PRReview {
   prNumber       Int
   headSha        String?
   status         String     // "pending" | "completed" | "failed"
-  llmSkipped     Boolean    @default(false)
+  aiFree         Boolean    @default(false) @map("llmSkipped") // false = saved before AI was removed
   riskScore      Int?
   changedSymbols String[]   @default([])
   blastRadius    Json?
@@ -100,14 +100,4 @@ model Issue {
   review      PRReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
   @@index([reviewId])
-}
-
-model QueryCache {
-  id           String   @id // SHA-256 content hash
-  repositoryId String
-  mode         String   // "chat" | "simulate"
-  responseJson String
-  createdAt    DateTime @default(now())
-
-  @@index([repositoryId])
 }

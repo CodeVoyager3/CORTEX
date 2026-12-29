@@ -560,11 +560,7 @@ export function PRImpactPanel({
                   : rev.status === 'pending'
                   ? 'running'
                   : issueCount === 0
-                  ? rev.llmSkipped
-                    ? 'AI skipped'
-                    : 'clean'
-                  : rev.llmSkipped
-                  ? `${issueCount} issue${issueCount === 1 ? '' : 's'} · no AI`
+                  ? 'clean'
                   : `${issueCount} issue${issueCount === 1 ? '' : 's'}`;
 
               return (
@@ -598,8 +594,6 @@ export function PRImpactPanel({
                     className={`text-[11px] font-mono ${
                       rev.status === 'failed'
                         ? 'text-[#FF8A70]'
-                        : rev.llmSkipped
-                        ? 'text-[#FFB84D]'
                         : issueCount === 0 && rev.status === 'completed'
                         ? 'text-[#4ADE80]'
                         : 'text-[#9E9C95]'
@@ -981,19 +975,11 @@ export function PRImpactPanel({
                                 <p className="font-mono text-xs font-medium text-[#232323]">
                                   PR #{rev.prNumber}
                                 </p>
-                                <p
-                                  className={`text-[11px] font-mono truncate ${
-                                    rev.llmSkipped ? 'text-[#9A4A06]' : 'text-[#5B5A56]'
-                                  }`}
-                                >
+                                <p className="text-[11px] font-mono truncate text-[#5B5A56]">
                                   {issueCount > 0
-                                    ? rev.llmSkipped
-                                      ? `${issueCount} finding${issueCount === 1 ? '' : 's'} · no AI`
-                                      : `${issueCount} finding${issueCount === 1 ? '' : 's'}`
+                                    ? `${issueCount} finding${issueCount === 1 ? '' : 's'}`
                                     : rev.status === 'completed'
-                                    ? rev.llmSkipped
-                                      ? 'AI skipped'
-                                      : 'Clean'
+                                    ? 'Clean'
                                     : rev.status}
                                 </p>
                               </div>
@@ -1056,11 +1042,6 @@ export function PRImpactPanel({
                         </>
                       )}
                     </button>
-                    {detail.llmSkipped && (
-                      <span className="rounded-[4px] border border-[#FF9100]/40 bg-[#FF9100]/15 px-3 py-1 text-xs font-mono font-medium text-[#FFB84D]">
-                        AI skipped
-                      </span>
-                    )}
                     {risk ? (
                       <span className={`rounded-[4px] border px-3 py-1 text-xs font-mono font-medium ${risk.darkBadge}`}>
                         Risk {detail.riskScore} · {risk.label}
@@ -1073,11 +1054,6 @@ export function PRImpactPanel({
                   </div>
                 </div>
                 <p className="text-sm text-[#DEDEDE]/85">{verdictLine}</p>
-                {detail.llmSkipped && (
-                  <p className="rounded-[4px] border border-[#FF9100]/35 bg-[#FF9100]/12 px-3 py-2 text-xs text-[#FFD18C]">
-                    AI summary was skipped due to an LLM error; deterministic AST &amp; rule findings are shown below. Re-run this PR to retry AI analysis.
-                  </p>
-                )}
               </header>
 
               {/* 2. Changed & Affected Call Sites Table */}

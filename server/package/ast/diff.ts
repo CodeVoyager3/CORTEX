@@ -222,10 +222,6 @@ export function shouldSkipDiffFile(filePath: string): boolean {
   return IGNORED_DIFF_PATTERNS.some((re) => re.test(normalized));
 }
 
-export function isNonLogicFile(filePath: string): boolean {
-  return /\.(md|mdx|txt|json|ya?ml|toml|ini|css|scss|less)$/i.test(filePath);
-}
-
 /**
  * Strips lockfiles/generated assets and trims long unchanged context runs
  * to keep at most ±5 context lines around actual `+`/`-` edits.

@@ -2,20 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
-const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile, getIndexSkipReason } = require('../dist/package/ast/diff');
-const { buildChatPrompt } = require('../dist/package/ai/chat');
-const { buildReviewPrompt, capDiffForReview, selectReviewTier, parseReviewIssuesJson } = require('../dist/package/ai/review');
-const {
-  parseRetryAfterMs,
-  isProviderOnCooldown,
-  tripProviderCooldown,
-  resetProviderCooldowns,
-  estimatePromptTokens,
-} = require('../dist/package/ai/router');
+const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, getIndexSkipReason } = require('../dist/package/ast/diff');
 const {
   cacheGetJson,
   cacheSetJson,
-  cacheIncrByWithTtl,
   cacheAcquireLock,
   cacheReleaseLock,
   resetMemoryCache,
@@ -34,10 +24,9 @@ const {
 const {
   buildBlastMermaid,
   findModifiedSymbolsFromSnapshots,
-  isReusableCachedReview,
+  REUSABLE_REVIEW,
   formatCommentBody,
 } = require('../dist/app/worker-service/services/review.service');
-const { buildDynamicPrompts } = require('../dist/app/api-service/controllers/suggestions.controller');
 const { normalizePush } = require('../dist/app/webhook-service/normalizers');
 const { ASTParser } = require('../dist/package/ast/parser');
 const {
@@ -152,9 +141,9 @@ test('evaluateArchitectureRules flags disallowed cross-layer imports from .corte
 
   const violations = evaluateArchitectureRules(cfg, [
     {
-      filePath: 'app/api-service/controllers/chat.controller.ts',
+      filePath: 'app/api-service/controllers/repos.controller.ts',
       startLine: 5,
-      imports: ['../../worker-service/services/rag.service'],
+      imports: ['../../worker-service/services/index.service'],
     },
   ]);
 
@@ -351,32 +340,7 @@ test('buildBlastMermaid emits color-coded mermaid flowchart for impacted nodes',
   assert.ok(mermaid.includes(':::test'));
 });
 
-test('buildDynamicPrompts synthesizes repo-specific prompts without LLM', () => {
-  const { prompts, topSymbols } = buildDynamicPrompts([
-    {
-      symbolName: 'handleWebhook',
-      nodeType: 'function',
-      filePath: 'src/routes/webhook.ts',
-      calls: ['verifySig', 'enqueueJob', 'logEvent'],
-      imports: ['./queue'],
-    },
-    {
-      symbolName: 'AuthGuard',
-      nodeType: 'class',
-      filePath: 'src/middleware/auth.ts',
-      calls: ['verifyJwt'],
-      imports: [],
-    },
-  ]);
-
-  assert.equal(topSymbols[0].name, 'handleWebhook');
-  assert.equal(topSymbols[0].depCount, 4);
-  assert.ok(prompts.some((p) => p.text.includes('handleWebhook')));
-  assert.ok(prompts.some((p) => p.text.includes('src/routes/webhook.ts')));
-  assert.ok(prompts.some((p) => p.text.includes('AuthGuard')));
-});
-
-test('pruneDiffText drops lockfiles/assets and isNonLogicFile classifies docs/configs', () => {
+test('pruneDiffText drops lockfiles and assets', () => {
   const rawDiff = [
     'diff --git a/package-lock.json b/package-lock.json',
     '--- a/package-lock.json',
@@ -397,15 +361,6 @@ test('pruneDiffText drops lockfiles/assets and isNonLogicFile classifies docs/co
   assert.deepEqual(keptFiles, ['src/auth.ts']);
   assert.equal(prunedDiff.includes('package-lock.json'), false);
   assert.equal(prunedDiff.includes('src/auth.ts'), true);
-  assert.equal(isNonLogicFile('README.md'), true);
-  assert.equal(isNonLogicFile('src/auth.ts'), false);
-});
-
-test('buildChatPrompt separates static system prefix from dynamic user question', () => {
-  const payload = buildChatPrompt('Where is auth?', 'File: src/auth.ts');
-  assert.equal(typeof payload.system, 'string');
-  assert.ok(payload.system.includes('File: src/auth.ts'));
-  assert.equal(payload.user, 'Where is auth?');
 });
 
 test('partitionModifiedFiles splits TS/JS, Python/C++, and ignored non-code files', () => {
@@ -459,18 +414,6 @@ test('buildBlastFallbackPlan prevents non-code files from triggering bare-name f
   assert.equal(basicRe.test('README.md'), false);
 });
 
-test('isReusableCachedReview excludes llmSkipped reviews and formatCommentBody notes retry', () => {
-  assert.equal(isReusableCachedReview({ status: 'completed', llmSkipped: false }), true);
-  assert.equal(isReusableCachedReview({ status: 'completed', llmSkipped: true }), false);
-  assert.equal(isReusableCachedReview({ status: 'failed', llmSkipped: false }), false);
-
-  const skippedComment = formatCommentBody([], [], 41, [], ['a.ts'], 10, true);
-  assert.ok(skippedComment.includes('AI summary was skipped'));
-
-  const okComment = formatCommentBody([], [], 41, [], ['a.ts'], 10, false);
-  assert.equal(okComment.includes('AI summary was skipped'), false);
-});
-
 test('parseCortexRc accepts array rules schema and ignores invalid layers object', () => {
   const valid = parseCortexRc(JSON.stringify({
     rules: [{ from: 'app/api-service', disallowImport: 'worker-service', severity: 'high' }],
@@ -490,70 +433,12 @@ test('parseCortexRc accepts array rules schema and ignores invalid layers object
   assert.equal(invalid.rules.length, 0);
 });
 
-test('capDiffForReview preserves short diffs and truncates oversized diffs with marker', () => {
-  const short = 'diff --git a/a.ts b/a.ts\n+const x = 1;';
-  assert.equal(capDiffForReview(short, 100), short);
-
-  const long = Array.from({ length: 40 }, (_, i) => `+line ${i} ${'x'.repeat(20)}`).join('\n');
-  const capped = capDiffForReview(long, 200);
-  assert.ok(capped.includes('[... diff truncated to 200 chars for token budget ...]'));
-  assert.ok(capped.length < long.length);
-});
-
-test('selectReviewTier routes small low-risk PRs to medium and high-impact PRs to deep', () => {
-  assert.equal(selectReviewTier(0, 0, 500), 'medium');
-  assert.equal(selectReviewTier(2, 0, 5_999), 'medium');
-  assert.equal(selectReviewTier(3, 0, 100), 'deep');
-  assert.equal(selectReviewTier(0, 1, 100), 'deep');
-  assert.equal(selectReviewTier(0, 0, 6_000), 'deep');
-});
-
-test('buildReviewPrompt keeps system strictly static for prefix caching and sets maxTokens', () => {
-  const p1 = buildReviewPrompt({
-    diffText: '+const a = 1;',
-    blastRadiusSummary: 'Caller A',
-    repositoryContext: 'Context A',
-    tier: 'medium',
-  });
-  const p2 = buildReviewPrompt({
-    diffText: '+const b = 2;',
-    blastRadiusSummary: 'Caller B',
-    repositoryContext: 'Context B',
-    tier: 'deep',
-  });
-
-  assert.equal(p1.system, p2.system);
-  assert.equal(p1.maxTokens, 2000);
-  assert.equal(p1.reasoningEffort, 'low');
-  assert.equal(p1.tier, 'medium');
-  assert.equal(p2.tier, 'deep');
-  assert.ok(p1.user.includes('Caller A'));
-  assert.ok(p1.user.includes('+const a = 1;'));
-  assert.ok(!p1.system.includes('Caller A'));
-});
-
-test('router circuit breaker parses Retry-After and manages provider cooldowns', () => {
-  resetProviderCooldowns();
-  assert.equal(parseRetryAfterMs({ headers: { get: (k) => (k === 'retry-after' ? '12' : null) } }), 12_000);
-  assert.equal(parseRetryAfterMs({ headers: { 'retry-after': '500' } }), 120_000);
-  assert.equal(parseRetryAfterMs({}), 30_000);
-
-  assert.equal(isProviderOnCooldown('groq-deep', 1_000), false);
-  tripProviderCooldown('groq-deep', 5_000, 1_000);
-  assert.equal(isProviderOnCooldown('groq-deep', 3_000), true);
-  assert.equal(isProviderOnCooldown('groq-deep', 6_000), false);
-  resetProviderCooldowns();
-});
-
-test('cache helpers handle JSON round-trip, counters, and singleflight locks', async () => {
+test('cache helpers handle JSON round-trip and singleflight locks', async () => {
   resetMemoryCache();
 
   await cacheSetJson('test:json', { ok: true, count: 3 }, 60);
   assert.deepEqual(await cacheGetJson('test:json'), { ok: true, count: 3 });
   assert.equal(await cacheGetJson('test:missing'), null);
-
-  assert.equal(await cacheIncrByWithTtl('test:tpm', 150, 60), 150);
-  assert.equal(await cacheIncrByWithTtl('test:tpm', 200, 60), 350);
 
   assert.equal(await cacheAcquireLock('test:lock', 60), true);
   assert.equal(await cacheAcquireLock('test:lock', 60), false);
@@ -562,15 +447,6 @@ test('cache helpers handle JSON round-trip, counters, and singleflight locks', a
   await cacheReleaseLock('test:lock');
 
   resetMemoryCache();
-});
-
-test('estimatePromptTokens estimates input chars plus maxTokens budget', () => {
-  const est = estimatePromptTokens({
-    system: 'a'.repeat(400),
-    user: 'b'.repeat(400),
-    maxTokens: 900,
-  });
-  assert.equal(est, 1_100);
 });
 
 test('dedupeBasicBlastResults collapses duplicate file-level direct_import rows', () => {
@@ -597,21 +473,6 @@ test('dedupeBasicBlastResults collapses duplicate file-level direct_import rows'
     parserEntries.map((e) => e.symbolName).sort(),
     ['helper', 'parse'],
   );
-});
-
-test('parseReviewIssuesJson handles plain, fenced, and prose-wrapped JSON and rejects non-JSON', () => {
-  const sample = { issues: [{ filePath: 'a.ts', lineNumber: 4, description: 'Bug', severity: 'high' }] };
-  assert.deepEqual(parseReviewIssuesJson(JSON.stringify(sample)), sample.issues);
-  assert.deepEqual(
-    parseReviewIssuesJson('```json\n' + JSON.stringify(sample) + '\n```'),
-    sample.issues,
-  );
-  assert.deepEqual(
-    parseReviewIssuesJson('Here is the result:\n' + JSON.stringify(sample) + '\nDone.'),
-    sample.issues,
-  );
-  assert.throws(() => parseReviewIssuesJson('no json here'));
-  assert.throws(() => parseReviewIssuesJson('{"wrongKey":[]}'));
 });
 
 test('postPrComment skips gracefully on 401/403/404 and updates existing marker comment', async () => {
@@ -906,7 +767,6 @@ test('getIndexSkipReason and formatCommentBody surface skipped files and file co
     ['User'],
     ['src/types.ts', 'vendor/lib.js'],
     58,
-    false,
     [{ path: 'vendor/lib.js', reason: 'excluded folder `vendor/`' }],
   );
   assert.match(body, /Blast Risk Score: \*\*58\/100\*\* \(Moderate\) · \*\*1\*\* affected file\(s\)/);
@@ -1041,4 +901,8 @@ test('only installation-free repos from the old sign-in provider can be claimed'
   assert.equal(hasRetiredOwner({ ownerId: 'user_abc', installationId: 'i' }), false);
   assert.equal(hasRetiredOwner({ ownerId: 'github:7', installationId: null }), false);
   assert.equal(hasRetiredOwner({ ownerId: null, installationId: null }), false);
+});
+
+test('reviews saved before AI was removed are never reused', () => {
+  assert.deepEqual(REUSABLE_REVIEW, { status: 'completed', aiFree: true });
 });

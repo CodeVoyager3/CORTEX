@@ -1,6 +1,6 @@
 import type { Octokit } from '@octokit/rest';
 import AdmZip from 'adm-zip';
-import { QUEUE_NAMES, initQueues, type RagJobData } from '../../../package/queue';
+import { QUEUE_NAMES, initQueues, type IndexJobData } from '../../../package/queue';
 import { getOctokit, getPublicOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
@@ -10,7 +10,7 @@ import {
   INDEX_MAX_FILE_LINES,
   INDEX_SKIP_DIRS,
 } from '../../../package/ast/diff';
-import { ragService, type ChangedFile, type RepoFile } from '../services/rag.service';
+import { indexService, type ChangedFile, type RepoFile } from '../services/index.service';
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
 const SKIP_DIRS = INDEX_SKIP_DIRS;
@@ -57,7 +57,7 @@ async function downloadRepositoryFiles(
   repoName: string,
   ref: string,
 ): Promise<{ files: RepoFile[]; headSha: string | null }> {
-  console.log(`[RAG Worker] Downloading zipball ${owner}/${repoName}@${ref.substring(0, 7)}`);
+  console.log(`[Index Worker] Downloading zipball ${owner}/${repoName}@${ref.substring(0, 7)}`);
 
   const response = await octokit.rest.repos.downloadZipballArchive({ owner, repo: repoName, ref });
 
@@ -112,16 +112,16 @@ async function downloadRepositoryFiles(
       totalBytes += content.length;
       files.push({ path: relativePath, content });
     } catch (err) {
-      console.warn(`[RAG Worker] Skipping ${relativePath}: ${(err as Error).message}`);
+      console.warn(`[Index Worker] Skipping ${relativePath}: ${(err as Error).message}`);
     }
   }
 
   console.log(
-    `[RAG Worker] Extracted ${files.length} supported source files (${Math.round(totalBytes / 1024)} KB) from zipball (sha=${headSha?.slice(0, 7) ?? 'unknown'}, skippedOversize=${skippedOversize}, skippedByCap=${skippedByCap})`,
+    `[Index Worker] Extracted ${files.length} supported source files (${Math.round(totalBytes / 1024)} KB) from zipball (sha=${headSha?.slice(0, 7) ?? 'unknown'}, skippedOversize=${skippedOversize}, skippedByCap=${skippedByCap})`,
   );
   if (skippedByCap > 0) {
     console.warn(
-      `[RAG Worker] Repo ${owner}/${repoName} exceeded index cap (${env.maxIndexFiles} files / ${Math.round(env.maxIndexBytes / 1_000_000)} MB); ${skippedByCap} file(s) were skipped to protect worker memory. Increase MAX_INDEX_FILES/MAX_INDEX_BYTES on a larger worker.`,
+      `[Index Worker] Repo ${owner}/${repoName} exceeded index cap (${env.maxIndexFiles} files / ${Math.round(env.maxIndexBytes / 1_000_000)} MB); ${skippedByCap} file(s) were skipped to protect worker memory. Increase MAX_INDEX_FILES/MAX_INDEX_BYTES on a larger worker.`,
     );
   }
   return { files, headSha };
@@ -148,7 +148,7 @@ async function linkInstallation(
  * Full-index workflow shared by `install` (GitHub App installed) and `manual`
  * (dashboard "Index Repository") jobs: resolve default branch, download the
  * zipball (extracting the commit SHA directly from the archive root folder),
- * and run two-phase AST + Pinecone indexing.
+ * and store its AST graph.
  */
 async function runFullIndex(
   label: 'install' | 'manual',
@@ -156,7 +156,7 @@ async function runFullIndex(
   repoName: string,
   installationId: number | undefined,
 ): Promise<void> {
-  console.log(`[RAG Worker] Full index (${label}) for ${owner}/${repoName}`);
+  console.log(`[Index Worker] Full index (${label}) for ${owner}/${repoName}`);
 
   let effectiveInstallationId = installationId;
   if (effectiveInstallationId === undefined && githubAppConfigured) {
@@ -178,7 +178,7 @@ async function runFullIndex(
     const status = err?.status ?? err?.response?.status;
     if (status === 401 && effectiveInstallationId === undefined) {
       console.warn(
-        `[RAG Worker] GITHUB_TOKEN rejected (401 Bad credentials) — retrying unauthenticated for public repo ${owner}/${repoName}. Rotate or remove GITHUB_TOKEN in your environment.`,
+        `[Index Worker] GITHUB_TOKEN rejected (401 Bad credentials) — retrying unauthenticated for public repo ${owner}/${repoName}. Rotate or remove GITHUB_TOKEN in your environment.`,
       );
       octokit = getPublicOctokit();
       ({ data: repoMeta } = await octokit.rest.repos.get({ owner, repo: repoName }));
@@ -195,38 +195,38 @@ async function runFullIndex(
     repoName,
     repoMeta.default_branch,
   );
-  await ragService.indexFullRepository(owner, repoName, files, headSha ?? repoMeta.default_branch);
-  console.log(`[RAG Worker] Full index complete for ${owner}/${repoName}`);
+  await indexService.indexFullRepository(owner, repoName, files, headSha ?? repoMeta.default_branch);
+  console.log(`[Index Worker] Full index complete for ${owner}/${repoName}`);
 }
 
-async function handleInstall(job: Extract<RagJobData, { kind: 'install' }>): Promise<void> {
+async function handleInstall(job: Extract<IndexJobData, { kind: 'install' }>): Promise<void> {
   await runFullIndex('install', job.owner, job.repo, job.installationId);
 }
 
-async function handleManual(job: Extract<RagJobData, { kind: 'manual' }>): Promise<void> {
+async function handleManual(job: Extract<IndexJobData, { kind: 'manual' }>): Promise<void> {
   await runFullIndex('manual', job.owner, job.repo, job.installationId);
 }
 
-async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<void> {
+async function handlePush(job: Extract<IndexJobData, { kind: 'push' }>): Promise<void> {
   const { owner, repo: repoName, headSha, changedFiles, installationId } = job;
 
   // Ignore branch deletes (GitHub sends an all-zeros `after` sha).
   if (/^0+$/.test(headSha)) {
-    console.log(`[RAG Worker] Ignoring branch delete for ${owner}/${repoName}`);
+    console.log(`[Index Worker] Ignoring branch delete for ${owner}/${repoName}`);
     return;
   }
 
-  console.log(`[RAG Worker] Processing push for ${owner}/${repoName} @ ${headSha.substring(0, 7)}`);
+  console.log(`[Index Worker] Processing push for ${owner}/${repoName} @ ${headSha.substring(0, 7)}`);
   const octokit = getOctokit(installationId);
   const repo = await upsertRepository(owner, repoName);
   await linkInstallation(repo.id, installationId);
 
   // First push / never indexed -> full zipball index.
   if (!repo.lastIndexedSha) {
-    console.log('[RAG Worker] No lastIndexedSha - running full repository index');
+    console.log('[Index Worker] No lastIndexedSha - running full repository index');
     const { files } = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
-    await ragService.indexFullRepository(owner, repoName, files, headSha);
-    console.log(`[RAG Worker] Full index complete for ${owner}/${repoName}`);
+    await indexService.indexFullRepository(owner, repoName, files, headSha);
+    console.log(`[Index Worker] Full index complete for ${owner}/${repoName}`);
     return;
   }
 
@@ -250,7 +250,7 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
       }));
     }
   } catch (err) {
-    console.warn(`[RAG Worker] Compare API failed, falling back to webhook commit list: ${(err as Error).message}`);
+    console.warn(`[Index Worker] Compare API failed, falling back to webhook commit list: ${(err as Error).message}`);
   }
 
   const hasTsOrConfigChange = rawChanged.some((f) => {
@@ -262,10 +262,10 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
   });
 
   if (hasTsOrConfigChange) {
-    console.log('[RAG Worker] Push modifies TS/JS or tsconfig.json — running delta full index to refresh SymbolEdge graph');
+    console.log('[Index Worker] Push modifies TS/JS or tsconfig.json — running delta full index to refresh SymbolEdge graph');
     const { files: repoFiles } = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
-    await ragService.indexFullRepository(owner, repoName, repoFiles, headSha);
-    console.log(`[RAG Worker] Delta full index complete for ${owner}/${repoName}`);
+    await indexService.indexFullRepository(owner, repoName, repoFiles, headSha);
+    console.log(`[Index Worker] Delta full index complete for ${owner}/${repoName}`);
     return;
   }
 
@@ -273,7 +273,7 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
     .filter((f) => !shouldSkipPath(f.path) && SUPPORTED_EXTENSIONS.has(getExtension(f.path)))
     .map((f) => ({ path: f.path, status: f.status }));
   if (files.length === 0) {
-    console.log('[RAG Worker] No supported changed files detected in push. Skipping.');
+    console.log('[Index Worker] No supported changed files detected in push. Skipping.');
     return;
   }
 
@@ -294,17 +294,17 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
             file.content = Buffer.from(response.data.content, 'base64').toString('utf-8');
           }
         } catch (err) {
-          console.warn(`[RAG Worker] Failed to fetch content for ${file.path}: ${(err as Error).message}`);
+          console.warn(`[Index Worker] Failed to fetch content for ${file.path}: ${(err as Error).message}`);
         }
       }),
     );
   }
 
-  await ragService.handleIncrementalPush(repo.id, files, headSha);
-  console.log(`[RAG Worker] Successfully indexed push for ${owner}/${repoName}`);
+  await indexService.handleIncrementalPush(repo.id, files, headSha);
+  console.log(`[Index Worker] Successfully indexed push for ${owner}/${repoName}`);
 }
 
-async function processRagJob(data: RagJobData): Promise<void> {
+async function processIndexJob(data: IndexJobData): Promise<void> {
   switch (data.kind) {
     case 'install':
       await handleInstall(data);
@@ -317,27 +317,27 @@ async function processRagJob(data: RagJobData): Promise<void> {
       return;
     default: {
       const unhandled: never = data;
-      throw new Error(`[RAG Worker] Unknown job kind: ${JSON.stringify(unhandled)}`);
+      throw new Error(`[Index Worker] Unknown job kind: ${JSON.stringify(unhandled)}`);
     }
   }
 }
 
-export async function startRagWorker(): Promise<void> {
+export async function startIndexWorker(): Promise<void> {
   const boss = await initQueues();
-  await boss.work<RagJobData>(QUEUE_NAMES.rag, async (jobs) => {
+  await boss.work<IndexJobData>(QUEUE_NAMES.index, async (jobs) => {
     for (const job of jobs) {
-      console.log(`[RAG Worker] Picked up job #${job.id} (${job.data.kind})`);
+      console.log(`[Index Worker] Picked up job #${job.id} (${job.data.kind})`);
       try {
-        await processRagJob(job.data);
-        console.log(`[RAG Worker] Job #${job.id} completed successfully`);
+        await processIndexJob(job.data);
+        console.log(`[Index Worker] Job #${job.id} completed successfully`);
       } catch (err) {
-        console.error(`[RAG Worker] Job #${job.id} failed: ${(err as Error).message}`);
+        console.error(`[Index Worker] Job #${job.id} failed: ${(err as Error).message}`);
         throw err;
       }
     }
   });
 }
 
-void startRagWorker().catch((err) => {
-  console.error('[RAG Worker] Failed to start:', err);
+void startIndexWorker().catch((err) => {
+  console.error('[Index Worker] Failed to start:', err);
 });

@@ -185,7 +185,7 @@ export function requireApiAuth(req: Request, res: Response, next: NextFunction):
 }
 
 /**
- * Protects GitHub/Groq/Pinecone quotas. Counted per user, because requests proxied by the
+ * Protects the server and its GitHub quota. Counted per user, because requests proxied by the
  * site all share its IP address.
  */
 export const apiRateLimiter = rateLimit({

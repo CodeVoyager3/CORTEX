@@ -31,7 +31,7 @@ CORTEX indexes a repository into a symbol-level dependency graph. When a pull re
 | **Symbol-level impact** | TypeScript and JavaScript call edges resolved with `ts-morph`, followed up to 3 hops |
 | **Python and C++** | Basic Tree-sitter analysis, matched by name and imports, so less precise |
 | **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch |
-| **AI findings** | LLM review grounded in the diff and caller code. Deterministic findings still post if the LLM fails |
+| **No AI** | Every finding comes from the code's structure and your rules. Code isn't sent to an AI provider |
 | **One PR comment** | Updated in place on every new push, not duplicated |
 | **Dashboard** | Risk score, affected `file:line` call sites, findings and repository management |
 
@@ -50,22 +50,19 @@ The server runs as **one process** by default: API, webhook receiver and workers
 3. The review worker fetches the diff and the changed files at base and head.
 4. It finds changed symbols, then walks the dependency graph to their callers.
 5. It applies `.cortexrc.json` rules from the base branch.
-6. An LLM reviews the diff with the affected caller code.
-7. The result is saved and posted as a single PR comment.
+6. It scores the risk. The result is saved and posted as a single PR comment.
 
-A completed review of the same commit is reused. A review where the AI step failed is not.
+A completed review of the same commit is reused.
 
 ### Risk score
 
 ```text
-min(100, 12 × direct callers
-       +  6 × 2-hop callers
-       +  3 × 3-hop callers
-       +  4 × affected files
-       + 10 × findings)
+raw   = 12 × direct callers + 6 × 2-hop callers + 3 × 3-hop callers
+      +  4 × affected files + finding weights
+score = 100 × raw / (raw + 80)
 ```
 
-It is a heuristic for ordering attention, not a probability of failure.
+A high-severity finding scores at least 40 and a critical one at least 65. It is a heuristic for ordering attention, not a probability of failure.
 
 ## Architecture rules
 
@@ -98,8 +95,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 | Frontend | Next.js 16, React 19, Tailwind CSS 4, Three.js |
 | Backend | Node.js 22, Express 5, TypeScript |
 | Analysis | Tree-sitter, ts-morph |
-| Data | PostgreSQL 16, Prisma 7, pg-boss, Pinecone, Upstash Redis (optional) |
-| AI | Groq, with Gemini and Cloudflare Workers AI as optional fallbacks |
+| Data | PostgreSQL 16, Prisma 7, pg-boss, Upstash Redis (optional) |
 | GitHub | GitHub App, Octokit, signed webhooks |
 
 ## Quick start
@@ -108,8 +104,6 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 
 - Node.js 22
 - Docker, or your own PostgreSQL 16
-- A [Pinecone](https://www.pinecone.io/) serverless index: **1024 dimensions, cosine**
-- A [Groq](https://console.groq.com/) API key
 - A [GitHub App](#github-app-setup), for sign-in and pull request checks
 
 ### 1. Clone
@@ -158,16 +152,12 @@ Server variables (`server/.env`):
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL connection |
-| `PINECONE_API_KEY`, `PINECONE_INDEX` | for indexing | Embeddings and vector search (index defaults to `cortex-index`) |
-| `GROQ_API_KEY` | for AI | Primary LLM provider |
 | `GITHUB_WEBHOOK_SECRET` | for webhooks | Verifies `x-hub-signature-256` |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG` | recommended | GitHub App access |
 | `GITHUB_TOKEN` | no | Fallback token for local testing |
 | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | for sign-in | Sign in with GitHub. The secret also encrypts session cookies |
 | `AUTH_DISABLED` | no | `true` skips sign-in, for local use only |
 | `ALLOWED_ORIGINS` | in production | Comma-separated site addresses people can sign in from |
-| `GEMINI_API_KEY` | no | LLM fallback |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | no | LLM fallback |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache |
 
 > [!WARNING]
@@ -203,9 +193,7 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 | GET | `/reviews`, `/reviews/:id` | Review reports |
 | POST | `/reviews` 🔒 | Queue a PR review |
 | GET | `/jobs/:queue/:id` 🔒 | Job progress |
-| POST | `/chat` | Ask a question about indexed code |
 | GET | `/dependencies`, `/dependencies/symbols`, `/dependencies/hotspots` | Dependency graph |
-| GET | `/suggestions` | Suggested questions |
 
 The webhook receiver is `POST /webhook`, outside `/api`.
 
@@ -223,7 +211,7 @@ CORTEX/
 │   │   ├── api-service/    REST controllers and auth
 │   │   ├── webhook-service/
 │   │   └── worker-service/ Indexing, review and blast radius
-│   ├── package/            AI, AST, cache, database, GitHub, queue
+│   ├── package/            AST, auth, cache, database, GitHub, queue
 │   ├── prisma/             Schema and migrations
 │   └── test/
 ├── .cortexrc.json          Rules CORTEX enforces on itself
@@ -248,4 +236,3 @@ CI runs the schema check, migrations, tests and rules for the server, then type 
 - Precise call edges cover TypeScript and JavaScript only.
 - Dynamic calls, reflection and runtime dependency injection may be missed.
 - The dependency graph reflects the last indexed default branch.
-- AI findings can be wrong. Treat them as suggestions.

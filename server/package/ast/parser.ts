@@ -198,7 +198,7 @@ export class ASTParser {
 
   /**
    * Strips method bodies from a class node so `@class` chunks store only
-   * the class header, fields, and method signatures — preventing double-embedding
+   * the class header, fields, and method signatures — preventing double-indexing
    * of methods that are already captured individually as `@method` chunks.
    */
   private buildClassSkeleton(
@@ -379,8 +379,8 @@ export class ASTParser {
 
   /**
    * Extracts all import/require statements from the parsed tree.
-   * This powers the "Blast Radius" feature — giving the LLM context
-   * about every external file a module depends on.
+   * This powers the "Blast Radius" feature: it shows
+   * every external file a module depends on.
    */
   public extractImports(tree: Parser.Tree, language: any): string[] {
     const langKey = this.resolveLangKey(language);

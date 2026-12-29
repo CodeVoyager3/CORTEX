@@ -20,8 +20,6 @@ export interface HealthInfo {
   ok: boolean;
   database: boolean;
   redis: boolean;
-  pineconeConfigured: boolean;
-  groqConfigured: boolean;
   githubConfigured: boolean;
   queues: { rag: QueueCounts | null; review: QueueCounts | null } | null;
 }
@@ -99,12 +97,6 @@ export interface JobInfo {
   returnValue: unknown;
 }
 
-export interface ChatResponse {
-  answer: string;
-  target_entity?: string;
-  dependencies?: string[];
-}
-
 export interface DependencyMatch {
   repositoryId: string;
   repository: string;
@@ -113,19 +105,6 @@ export interface DependencyMatch {
   startLine?: number;
   endLine?: number;
   content?: string;
-}
-
-export interface DynamicPrompt {
-  category: string;
-  text: string;
-  targetSymbol?: string;
-}
-
-export interface SuggestionsResponse {
-  repository: string | null;
-  repositoryId: string | null;
-  prompts: DynamicPrompt[];
-  topSymbols: SymbolSummary[];
 }
 
 export interface BlastRadiusNode {
@@ -263,7 +242,7 @@ export const getJob = (queue: 'rag' | 'review', id: string) =>
   request<JobInfo>(`/api/jobs/${queue}/${encodeURIComponent(id)}`);
 
 export const deleteRepo = (id: string) =>
-  request<{ ok: boolean; pineconeCleared: boolean }>(`/api/repos/${id}`, { method: 'DELETE' });
+  request<{ ok: boolean }>(`/api/repos/${id}`, { method: 'DELETE' });
 
 export interface ReviewBlastItem {
   id: string;
@@ -283,7 +262,6 @@ export interface ReviewListItem {
   prNumber: number;
   headSha?: string | null;
   status: string;
-  llmSkipped?: boolean;
   riskScore?: number | null;
   changedSymbols?: string[];
   blastRadius?: ReviewBlastItem[] | null;
@@ -309,22 +287,6 @@ export const triggerReview = (owner: string, repo: string, prNumber: number) =>
     method: 'POST',
     body: JSON.stringify({ owner, repo, prNumber }),
   });
-
-export const chat = (
-  question: string,
-  options?: { repoId?: string; mode?: 'chat' | 'simulate'; symbol?: string },
-) =>
-  request<ChatResponse>('/api/chat', {
-    method: 'POST',
-    body: JSON.stringify({ question, ...options }),
-  });
-
-export const getSuggestions = (repoId?: string) => {
-  const params = new URLSearchParams();
-  if (repoId) params.set('repoId', repoId);
-  const qs = params.toString();
-  return request<SuggestionsResponse>(`/api/suggestions${qs ? `?${qs}` : ''}`);
-};
 
 export interface SymbolSummary {
   name: string;

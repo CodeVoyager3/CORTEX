@@ -9,7 +9,8 @@ import { assertPresent, env } from '../config/env';
  */
 
 export const QUEUE_NAMES = {
-  rag: 'rag-queue',
+  // Historical name: renaming it would strand jobs already queued in production.
+  index: 'rag-queue',
   review: 'review-queue',
 } as const;
 
@@ -44,7 +45,7 @@ export async function initQueues(): Promise<PgBoss> {
     initPromise = (async () => {
       const boss = getBoss();
       await boss.start();
-      await boss.createQueue(QUEUE_NAMES.rag, DEFAULT_QUEUE_POLICY);
+      await boss.createQueue(QUEUE_NAMES.index, DEFAULT_QUEUE_POLICY);
       await boss.createQueue(QUEUE_NAMES.review, DEFAULT_QUEUE_POLICY);
       return boss;
     })().catch((err) => {
@@ -61,7 +62,7 @@ export interface ChangedFileRef {
   status: 'added' | 'modified' | 'removed';
 }
 
-export type RagJobData =
+export type IndexJobData =
   | { kind: 'install'; installationId?: number; owner: string; repo: string }
   | { kind: 'manual'; installationId?: number; owner: string; repo: string }
   | {

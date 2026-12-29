@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Loader2, Plus, Trash2, ExternalLink, RefreshCw, Copy, Check, FileCode2 } from 'lucide-react';
 import { FaGithub } from 'react-icons/fa';
-import { type ActivityItem } from './activity-feed';
 import {
   type ApiRepo,
   type InstallInfo,
@@ -15,7 +14,6 @@ import {
 } from '@/lib/api';
 
 interface RepoPanelProps {
-  onActivity?: (item: ActivityItem) => void;
   onReposChange?: (repos: ApiRepo[]) => void;
 }
 

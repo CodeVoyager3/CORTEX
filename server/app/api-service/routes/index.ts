@@ -5,9 +5,7 @@ import { listReviews, getReview, createReview } from '../controllers/reviews.con
 import { getInstall } from '../controllers/install.controller';
 import { getHealth } from '../controllers/health.controller';
 import { getJob } from '../controllers/jobs.controller';
-import { chat } from '../controllers/chat.controller';
 import { getDependencies, getHotspots, listSymbols } from '../controllers/dependencies.controller';
-import { getDynamicSuggestions } from '../controllers/suggestions.controller';
 import { finishLogin, getMe, logout, startLogin } from '../controllers/auth.controller';
 import { apiRateLimiter, attachGithubAccess, attachSession, requireApiAuth } from '../middleware/auth';
 
@@ -34,11 +32,9 @@ apiRouter.get('/repos', listRepos);
 apiRouter.get('/repos/:id', getRepo);
 apiRouter.get('/reviews', listReviews);
 apiRouter.get('/reviews/:id', getReview);
-apiRouter.post('/chat', chat);
 apiRouter.get('/dependencies/symbols', listSymbols);
 apiRouter.get('/dependencies/hotspots', getHotspots);
 apiRouter.get('/dependencies', getDependencies);
-apiRouter.get('/suggestions', getDynamicSuggestions);
 
 // Mutating / private endpoints (require a signed-in user)
 apiRouter.post('/repos/index', requireApiAuth, indexRepo);

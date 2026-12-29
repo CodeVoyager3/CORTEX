@@ -178,7 +178,7 @@ export const EXAMPLE_SHOP_DATA: LandingReviewData = {
       lines: [
         '1 rule finding flagged for reviewer attention',
         'pull request edits cannot switch off your rules',
-        'results still post even if the AI step is unavailable',
+        'no AI involved',
       ],
     },
     {
@@ -387,7 +387,7 @@ function mapRealReviewToData(review: RawReviewItem, repoLabel: string): LandingR
         lines: [
           `${ruleFindings} ${pluralize(ruleFindings, 'finding')} reported`,
           'pull request edits cannot switch off your rules',
-          'results still post if the AI step is unavailable',
+          'no AI involved',
         ],
       },
       {

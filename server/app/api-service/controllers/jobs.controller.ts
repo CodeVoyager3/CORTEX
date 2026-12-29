@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { ragQueue, reviewQueue } from '../queues';
+import { indexQueue, reviewQueue } from '../queues';
 
 /**
  * GET /api/jobs/:queue/:id - pg-boss job status for dashboard polling
@@ -16,7 +16,7 @@ export async function getJob(
     return;
   }
 
-  const target = queue === 'rag' ? ragQueue : reviewQueue;
+  const target = queue === 'rag' ? indexQueue : reviewQueue;
 
   try {
     const job = await target.getJob(id);

@@ -1,8 +1,8 @@
-import type { ChangedFileRef, RagJobData, ReviewJobData } from '../../package/queue';
+import type { ChangedFileRef, IndexJobData, ReviewJobData } from '../../package/queue';
 
 /**
  * Pure normalization of raw GitHub webhook payloads into the typed job contract
- * (`RagJobData` / `ReviewJobData`) shared with the worker-service.
+ * (`IndexJobData` / `ReviewJobData`) shared with the worker-service.
  *
  * Keeping these side-effect free and separate from the route handler makes the
  * GitHub-specific parsing easy to unit test and ensures workers never have to
@@ -55,10 +55,10 @@ export function resolveRepo(repo: GitHubRepoRef | undefined): { owner: string; r
 }
 
 /**
- * Normalizes a `push` event into an install/push RAG job.
+ * Normalizes a `push` event into an install/push index job.
  * Returns null when the payload is missing the fields we require.
  */
-export function normalizePush(payload: GitHubPushPayload): RagJobData | null {
+export function normalizePush(payload: GitHubPushPayload): IndexJobData | null {
   const resolved = resolveRepo(payload.repository);
   if (!resolved) return null;
 

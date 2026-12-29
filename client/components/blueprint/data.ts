@@ -59,9 +59,9 @@ export const CASCADE_FEATURES: CascadeFeature[] = [
   },
   {
     num: '004',
-    tag: 'RESULTS EVEN IF THE AI IS DOWN',
-    body: 'Callers, affected files, rule findings and the risk score do not depend on the AI. If the AI step fails, the core report still posts.',
-    trace: 'You still get a clear review comment and can re-run the AI summary.',
+    tag: 'NO AI INVOLVED',
+    body: 'Callers, affected files, rule findings and the risk score come from reading your code and your rules. An AI writes none of it.',
+    trace: 'Your code is not sent to an AI provider.',
     indentClass: 'lg:ml-0',
   },
   {
@@ -334,7 +334,7 @@ export const TICKET_CHECKLIST = [
   'SEE WHICH FUNCTIONS DEPEND ON YOUR CHANGE',
   'SPOT IMPACT UP TO THREE STEPS AWAY',
   'KEEP YOUR RULES ACTIVE ON EVERY PULL REQUEST',
-  'GET CORE RESULTS EVEN IF THE AI IS DOWN',
+  'RESULTS FROM YOUR CODE, NOT FROM AN AI',
   'ONE CLEAN COMMENT, UPDATED ON EVERY PUSH',
 ];
 
@@ -348,7 +348,7 @@ export const FAQ_ITEMS = [
   {
     code: 'Q.002',
     q: 'WHAT HAPPENS TO MY CODE?',
-    a: 'Cortex stores an index of your code so it can trace callers. When AI review runs, it sends the change and related code to an outside AI provider.',
+    a: 'Cortex stores an index of your code so it can trace callers. It is not sent to an AI provider. Removing a repository from Cortex deletes its index.',
   },
   {
     code: 'Q.003',
@@ -372,8 +372,8 @@ export const FAQ_ITEMS = [
   },
   {
     code: 'Q.007',
-    q: 'WHAT IF THE AI STEP IS UNAVAILABLE?',
-    a: 'You still get the callers, affected files, rule findings and risk score in the pull request comment. Re-running the review can retry the AI summary.',
+    q: 'DOES CORTEX USE AI?',
+    a: 'No. Everything it reports comes from the structure of your code and the rules you set.',
   },
 ];
 
