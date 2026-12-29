@@ -1150,7 +1150,10 @@ test('what Python decides while running is marked as possible: overrides and unk
     'zoo/dog.py': 'from zoo.animal import Animal\n\nclass Dog(Animal):\n    def speak(self): ...\n    def fetch_ball(self): ...\n',
     'zoo/show.py': 'from zoo.animal import Animal\nfrom zoo import dog\n\ndef perform(a: Animal):\n    a.speak()\n\ndef play(pet):\n    pet.fetch_ball()\n',
     'other/tool.py': 'def go(thing):\n    thing.fetch_ball()\n',
+    'zoo/shape.py': 'from abc import ABC, abstractmethod\n\nclass Shape(ABC):\n    @abstractmethod\n    def area(self): ...\n',
+    'zoo/square.py': 'from zoo.shape import Shape\n\nclass Square(Shape):\n    def area(self):\n        return 1\n',
   });
+  assert.deepEqual(users('zoo/shape.py', 'Shape.area'), ['implements zoo/square.py:Square.area']);
   assert.deepEqual(users('zoo/animal.py', 'Animal.speak'), ['call zoo/show.py:perform']);
   assert.deepEqual(users('zoo/dog.py', 'Dog.speak'), ['maybe zoo/show.py:perform']);
   assert.deepEqual(users('zoo/dog.py', 'Dog.fetch_ball'), ['maybe zoo/show.py:play']);
@@ -1226,7 +1229,7 @@ cppTest('overriding methods and code clangd cannot see are marked as possible', 
     'win.cc': '#include "impl.h"\n#ifdef _WIN32\nint Win(Impl* impl) { return impl->Get(1); }\n#endif\nint Lost(Unknown* u) { return u->Get(1); }\n',
     'other.cc': 'int Other(Unknown* u) { return u->Get(1); }\n',
   });
-  assert.deepEqual(users('db.h', 'DB::Get'), ['call dump.cc:Dump', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
+  assert.deepEqual(users('db.h', 'DB::Get'), ['call dump.cc:Dump', 'implements impl.h:Impl::Get', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
   assert.deepEqual(users('impl.cc', 'Impl::Get'), ['maybe dump.cc:Dump', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
 });
 

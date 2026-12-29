@@ -11,6 +11,7 @@ import type { RepoSourceFile, ResolvedSymbolEdge } from './tsEdges';
 /** Below this much free memory Pyright is not started: running out would take the server with it. */
 const MIN_FREE_MB = 700;
 const MAX_HEAP_MB = 1536;
+const METHODS = new Set(['method']);
 
 /** Folders imports are written from, such as "backend" for `backend/app/__init__.py`. */
 function importRoots(paths: readonly string[]): string[] {
@@ -45,7 +46,10 @@ export async function extractPythonEdges(
     return null;
   }
 
-  const collector = new EdgeCollector(python, '.', (c) => c.type === 'method' && !isCommonPythonMethod(c.name));
+  const collector = new EdgeCollector(python, '.', {
+    matchable: (c) => c.type === 'method' && !isCommonPythonMethod(c.name),
+    isOpen: (c) => c.type === 'method' && /^\s*@(abc\.)?abstractmethod\b|\braise NotImplementedError\b/m.test(c.content),
+  });
   /** pytest fixtures by file and name. */
   const fixtures = new Map<string, Target>();
   for (const { path, chunks } of python) {
@@ -79,7 +83,7 @@ export async function extractPythonEdges(
       uses.forEach((use, i) => {
         const { locations, known } = answers[i]!;
         collector.addUse(path, use, collector.targetsAt(use.name, locations));
-        if (!known && use.kind === 'use' && use.attribute) collector.addUnknown(path, use);
+        if (!known && use.kind === 'use' && use.attribute) collector.addUnknown(path, use, METHODS);
       });
     }
   });

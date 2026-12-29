@@ -24,8 +24,9 @@ export interface ResolvedSymbolEdge {
   toLine: number;
   /**
    * `import`: the file only imports it. `maybe`: may happen, but only running the code would tell.
+   * `implements`: a method that fills in this one from a base class or interface.
    */
-  kind: 'call' | 'import' | 'maybe';
+  kind: 'call' | 'import' | 'maybe' | 'implements';
 }
 
 const TS_JS_EXT_RE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i;

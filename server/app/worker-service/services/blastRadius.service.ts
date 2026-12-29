@@ -245,7 +245,8 @@ export class BlastRadiusService {
               1 AS hop_depth,
               e."toSymbol" AS via_symbol,
               e."kind" = 'import' AS import_only,
-              e."kind" = 'maybe' AS uncertain,
+              e."kind" IN ('maybe', 'implements') AS uncertain,
+              e."kind" = 'implements' AS last,
               ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
             FROM "SymbolEdge" e
             WHERE e."repositoryId" = ${repositoryId}
@@ -269,6 +270,7 @@ export class BlastRadiusService {
               eg.from_symbol AS via_symbol,
               e."kind" = 'import' AS import_only,
               eg.uncertain OR e."kind" = 'maybe' AS uncertain,
+              false AS last,
               eg.path || (e."fromFile" || '::' || e."fromSymbol")
             FROM "SymbolEdge" e
             INNER JOIN edge_graph eg
@@ -278,7 +280,9 @@ export class BlastRadiusService {
               AND eg.hop_depth < 3
               -- Nothing calls a file's top-level code, and importing it is not using it.
               AND eg.from_symbol <> ${MODULE_SYMBOL}
-              AND e."kind" <> 'import'
+              AND e."kind" NOT IN ('import', 'implements')
+              -- Filling in a changed method doesn't affect those who call the replacement.
+              AND NOT eg.last
               AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
           )
           SELECT DISTINCT ON (from_file, from_symbol)

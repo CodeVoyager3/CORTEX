@@ -44,21 +44,27 @@ const keyOf = (t: { file: string; symbol: string }) => `${t.file}\0${t.symbol}`;
 export class EdgeCollector {
   private readonly targets = new Map<string, Target>();
   private readonly byLine = new Map<string, Target>();
-  private readonly callable = new Map<string, Map<string, Target>>();
+  private readonly matchable = new Map<string, Map<string, Target>>();
   /** One thing with several places, such as a C++ prototype and its definition. */
   private readonly groups = new Map<string, Set<Target>>();
   private readonly edges = new Map<string, ResolvedSymbolEdge>();
   private readonly parents: Array<{ child: Target; base: Target }> = [];
   private readonly calls: Array<{ file: string; use: Use; target: Target }> = [];
-  private readonly unknown: Array<{ file: string; use: Use }> = [];
+  private readonly unknown: Array<{ file: string; use: Use; types: ReadonlySet<string> }> = [];
+  /** Methods made to be replaced: abstract or virtual. */
+  private readonly open = new Set<Target>();
   readonly names = new Set<string>();
 
   constructor(
     private readonly files: readonly ParsedFile[],
     /** Between a class and its member: `.` or `::`. */
     private readonly separator: string,
-    /** Whether an unresolved call by this name may be matched to it. */
-    isCallable: (chunk: CodeChunk) => boolean,
+    rules: {
+      /** Whether something unresolved with this name may be matched to it. */
+      matchable(chunk: CodeChunk): boolean;
+      /** Whether a method is meant to be filled in by other classes. */
+      isOpen(chunk: CodeChunk): boolean;
+    },
   ) {
     for (const { path, chunks } of files) {
       for (const chunk of chunks) {
@@ -68,9 +74,10 @@ export class EdgeCollector {
         this.targets.set(keyOf(found), target);
         this.byLine.set(`${path}:${chunk.nameLine}:${chunk.name}`, target);
         this.names.add(chunk.name);
-        if (!isCallable(chunk)) continue;
-        if (!this.callable.has(chunk.name)) this.callable.set(chunk.name, new Map());
-        this.callable.get(chunk.name)!.set(keyOf(target), target);
+        if (rules.isOpen(chunk)) this.open.add(target);
+        if (!rules.matchable(chunk)) continue;
+        if (!this.matchable.has(chunk.name)) this.matchable.set(chunk.name, new Map());
+        this.matchable.get(chunk.name)!.set(keyOf(target), target);
       }
     }
   }
@@ -124,7 +131,7 @@ export class EdgeCollector {
   }
 
   connect(file: string, use: Pick<Use, 'from' | 'line'>, to: Target, kind: ResolvedSymbolEdge['kind']): void {
-    const strength = { call: 0, import: 1, maybe: 2 } as const;
+    const strength = { call: 0, import: 1, implements: 2, maybe: 3 } as const;
     for (const member of this.placesOf(to)) {
       if (file === member.file && use.from === member.symbol) continue;
       // Changing a field changes its class, whose own functions are part of the same file.
@@ -149,8 +156,9 @@ export class EdgeCollector {
     }
   }
 
-  addUnknown(file: string, use: Use): void {
-    this.unknown.push({ file, use });
+  /** `types`: the kinds of thing it could be. */
+  addUnknown(file: string, use: Use, types: ReadonlySet<string>): void {
+    this.unknown.push({ file, use, types });
   }
 
   finish(): ResolvedSymbolEdge[] {
@@ -182,7 +190,7 @@ export class EdgeCollector {
     return result;
   }
 
-  /** Calling Animal.speak may run Dog.speak. */
+  /** Calling Animal.speak may run Dog.speak, and changing an abstract Animal.speak breaks Dog.speak. */
   private addOverrides(): void {
     const children = new Map<Set<Target>, Target[]>();
     for (const { child, base } of this.parents) {
@@ -218,6 +226,12 @@ export class EdgeCollector {
       return found.size <= MAX_OVERRIDES ? [...found] : [];
     };
 
+    for (const target of this.open) {
+      for (const override of overridesOf(target)) {
+        this.connect(override.file, { from: override.symbol, line: override.line - 1 }, target, 'implements');
+      }
+    }
+
     const cache = new Map<Target, Target[]>();
     for (const { file, use, target } of this.calls) {
       if (!cache.has(target)) cache.set(target, overridesOf(target));
@@ -233,11 +247,10 @@ export class EdgeCollector {
       importsOf.set(key, [...(importsOf.get(key) ?? []), ...resolvedImports]);
     }
     const visible = new Map<string, Set<string>>();
-    for (const { file, use } of this.unknown) {
-      const candidates = this.callable.get(use.name);
-      if (!candidates) continue;
-      const groups = new Set([...candidates.values()].map((t) => this.groupOf(t)));
-      if (groups.size > MAX_POSSIBLE_TARGETS) continue;
+    for (const { file, use, types } of this.unknown) {
+      const candidates = [...(this.matchable.get(use.name)?.values() ?? [])].filter((t) => types.has(t.type));
+      const groups = new Set(candidates.map((t) => this.groupOf(t)));
+      if (groups.size === 0 || groups.size > MAX_POSSIBLE_TARGETS) continue;
       if (!visible.has(file)) {
         visible.set(file, reachableFrom(normalizePath(file), (key) => importsOf.get(key) ?? []));
       }

@@ -12,6 +12,10 @@ import type { RepoSourceFile, ResolvedSymbolEdge } from './tsEdges';
 /** Below this much free memory clangd is not started: running out would take the server with it. */
 const MIN_FREE_MB = 700;
 const MAX_INCLUDE_ROOTS = 80;
+/** What `name(...)` can be, and what a plain `name` is worth matching to. */
+const CALLABLE = new Set(['function', 'method', 'declaration', 'class']);
+const TYPES = new Set(['class', 'type']);
+const signature = (content: string) => content.split('{', 1)[0]!;
 
 /**
  * The folders `#include` paths start from, worked out from the includes themselves: when
@@ -64,7 +68,10 @@ export async function extractCppEdges(
   const collector = new EdgeCollector(
     cpp,
     '::',
-    (c) => (c.type === 'function' || c.type === 'method' || c.type === 'declaration') && !isCommonCppName(c.name),
+    {
+      matchable: (c) => (CALLABLE.has(c.type) || TYPES.has(c.type)) && !isCommonCppName(c.name),
+      isOpen: (c) => (c.type === 'method' || c.type === 'declaration') && /\b(virtual|override|final)\b/.test(signature(c.content)),
+    },
   );
   const namePositions = new Map<string, Target>();
   for (const { path, chunks } of cpp) {
@@ -95,10 +102,8 @@ export async function extractCppEdges(
           const own = namePositions.get(`${path}:${use.line + 1}:${use.character}`);
           // Asked about its own name, clangd answers with the matching prototype or definition.
           if (own) targets.filter((t) => sameThing(own, t)).forEach((target) => collector.unite(own, target));
-          else if (guessed) {
-            if (use.call) collector.addUnknown(path, use);
-          } else if (targets.length > 0) resolved.push({ file: path, use, targets });
-          else if (!known && use.call) collector.addUnknown(path, use);
+          else if (targets.length > 0 && !guessed) resolved.push({ file: path, use, targets });
+          else if (guessed || !known) collector.addUnknown(path, use, use.call ? CALLABLE : TYPES);
         });
       }
     };
