@@ -368,7 +368,7 @@ export const FAQ_ITEMS = [
   {
     code: 'Q.006',
     q: 'HOW ACCURATE IS IT?',
-    a: 'We renamed code in four public TypeScript libraries not used for tuning and checked which files stopped compiling. Cortex had listed 119 of those 129 files (92%). Results vary by codebase, and changes to types alone are not traced well.',
+    a: 'We renamed code in four public TypeScript libraries not used for tuning and checked which files stopped compiling. Cortex had listed 120 of those 129 files (93%). Results vary by codebase, and changes to types alone are not traced well.',
   },
   {
     code: 'Q.007',
