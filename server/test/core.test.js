@@ -1011,3 +1011,34 @@ test('teammates only reach the repos and actions GitHub grants them', () => {
   assert.equal(teamAllows(access, repo('web', 2n), 'run'), false);
   assert.equal(teamAllows(access, { ...repo('web'), installation: null }, 'run'), false);
 });
+
+const { seal, unseal, safeNextPath, readCookie } = require('../dist/package/auth/session');
+const { hasRetiredOwner } = require('../dist/app/api-service/middleware/auth');
+
+test('session cookies reject tampering, expiry, other secrets and the wrong kind', () => {
+  const value = seal('session', 'secret', { githubUserId: '7' }, 60_000);
+  assert.deepEqual(unseal('session', 'secret', value), { githubUserId: '7' });
+  assert.equal(unseal('session', 'other', value), null);
+  assert.equal(unseal('login', 'secret', value), null);
+  assert.equal(unseal('session', 'secret', seal('session', 'secret', {}, -1)), null);
+  const bytes = Buffer.from(value, 'base64url');
+  bytes[bytes.length - 1] ^= 1;
+  assert.equal(unseal('session', 'secret', bytes.toString('base64url')), null);
+  for (const junk of [undefined, '', 'abc', '%%%']) assert.equal(unseal('session', 'secret', junk), null);
+  assert.equal(readCookie('a=1; cortex_session=x=y; b=2', 'cortex_session'), 'x=y');
+});
+
+test('safeNextPath never leaves the site', () => {
+  const at = (raw) => safeNextPath(raw, 'https://cortex.test');
+  assert.equal(at('/setup?installation_id=5'), '/setup?installation_id=5');
+  for (const bad of [undefined, '', 'https://evil.test/x', '//evil.test', '/\\evil.test', '/\t/evil.test', '/login?x', '/api/auth/login', 'javascript:alert(1)']) {
+    assert.equal(at(bad), '/setup', String(bad));
+  }
+});
+
+test('only installation-free repos from the old sign-in provider can be claimed', () => {
+  assert.equal(hasRetiredOwner({ ownerId: 'user_abc', installationId: null }), true);
+  assert.equal(hasRetiredOwner({ ownerId: 'user_abc', installationId: 'i' }), false);
+  assert.equal(hasRetiredOwner({ ownerId: 'github:7', installationId: null }), false);
+  assert.equal(hasRetiredOwner({ ownerId: null, installationId: null }), false);
+});

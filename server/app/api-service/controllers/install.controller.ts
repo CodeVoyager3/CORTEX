@@ -4,7 +4,7 @@ import { githubAppConfigured } from '../../../package/config/env';
 import { prisma, upsertInstallation } from '../../../package/db/prisma';
 import type { InstallStatus, UserInstallation } from '../../../package/github/user-access';
 import { ragQueue } from '../queues';
-import { clerkEnabled, getRequestGithub } from '../middleware/auth';
+import { authDisabled, getRequestGithub } from '../middleware/auth';
 
 /** How long GitHub's webhook gets to record a new installation before we do it ourselves. */
 const WEBHOOK_GRACE_MS = 2 * 60 * 1000;
@@ -58,19 +58,19 @@ export async function getInstall(req: Request, res: Response): Promise<void> {
   let status: InstallStatus = 'unknown';
   let accounts: string[] = [];
 
-  if (configured && (github?.githubUserId || !clerkEnabled)) {
+  if (configured && (github || authDisabled)) {
     try {
       const rows = await prisma.installation.findMany({
-        // Without Clerk the server is single-tenant, so every installation is the caller's.
-        where: github?.githubUserId ? { githubUserId: github.githubUserId } : {},
+        // With auth disabled the server is single-tenant, so every installation is the caller's.
+        where: github ? { githubUserId: github.githubUserId } : {},
         select: { owner: true },
       });
       const live = github?.access.installations ?? [];
       accounts = [...new Set([...rows.map((r) => r.owner), ...live.map((i) => i.account)])].filter(Boolean);
       if (accounts.length > 0) status = 'installed';
-      else status = clerkEnabled ? (github?.access.status ?? 'unknown') : 'not_installed';
+      else status = github?.access.status ?? 'not_installed';
 
-      if (github?.githubUserId && live.length > 0) {
+      if (github && live.length > 0) {
         void recoverMissedInstallations(live, github.githubUserId);
       }
     } catch (err) {
@@ -83,6 +83,5 @@ export async function getInstall(req: Request, res: Response): Promise<void> {
     installUrl,
     status,
     accounts,
-    needsGithub: github?.linked === false,
   });
 }

@@ -95,7 +95,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 16, React 19, Tailwind CSS 4, Three.js, Clerk |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4, Three.js |
 | Backend | Node.js 22, Express 5, TypeScript |
 | Analysis | Tree-sitter, ts-morph |
 | Data | PostgreSQL 16, Prisma 7, pg-boss, Pinecone, Upstash Redis (optional) |
@@ -110,7 +110,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 - Docker, or your own PostgreSQL 16
 - A [Pinecone](https://www.pinecone.io/) serverless index: **1024 dimensions, cosine**
 - A [Groq](https://console.groq.com/) API key
-- A [Clerk](https://clerk.com/) application (the dashboard requires it)
+- A [GitHub App](#github-app-setup), for sign-in and pull request checks
 
 ### 1. Clone
 
@@ -143,8 +143,6 @@ Create `client/.env.local`:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:3001
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
-CLERK_SECRET_KEY=sk_test_...
 ```
 
 ```bash
@@ -165,14 +163,15 @@ Server variables (`server/.env`):
 | `GITHUB_WEBHOOK_SECRET` | for webhooks | Verifies `x-hub-signature-256` |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG` | recommended | GitHub App access |
 | `GITHUB_TOKEN` | no | Fallback token for local testing |
-| `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` | in production | API authentication |
-| `ALLOWED_ORIGINS` | in production | Comma-separated dashboard origins |
+| `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | for sign-in | Sign in with GitHub. The secret also encrypts session cookies |
+| `AUTH_DISABLED` | no | `true` skips sign-in, for local use only |
+| `ALLOWED_ORIGINS` | in production | Comma-separated site addresses people can sign in from |
 | `GEMINI_API_KEY` | no | LLM fallback |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | no | LLM fallback |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache |
 
 > [!WARNING]
-> Without the Clerk keys the API runs in **permissive mode** and every repository is visible to anyone who can reach it. Use that only on your own machine.
+> With `AUTH_DISABLED=true` every repository is visible to anyone who can reach the API. Use that only on your own machine.
 
 ## GitHub App setup
 
@@ -182,25 +181,21 @@ Server variables (`server/.env`):
 4. Subscribe to **Push** and **Pull request** events.
 5. Copy the App ID, private key and slug into `server/.env`.
 6. Set the **Setup URL** to `https://<your-site>/setup` and tick **Redirect on update**, so people return to Cortex after choosing repositories.
-7. Under **Account permissions**, grant **Email addresses: Read** (needed for sign-in).
-8. Under **Optional features**, opt out of user token expiration.
-9. If other people will install the App, make it public under **Advanced**.
-
-### Sign in with GitHub (Clerk)
-
-1. In Clerk, open **SSO connections**, enable **GitHub** and turn on **custom credentials**.
-2. Copy Clerk's callback URL into the GitHub App's **Callback URL**.
-3. Copy the App's **Client ID** and a new **client secret** into Clerk. Use the App's credentials, not a separate OAuth app: they let Cortex see installations made by a teammate.
-4. Turn off Clerk's other sign-in methods and any extra required sign-up fields. Cortex only shows the GitHub button.
+7. Set the **Callback URL** to `https://<your-site>/api/auth/callback`. For local work, add `http://localhost:3000/api/auth/callback` too.
+8. Copy the **Client ID** and a new **client secret** into `server/.env` as `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`.
+9. Under **Optional features**, opt out of user token expiration. Otherwise people sign in again every 8 hours.
+10. If other people will install the App, make it public under **Advanced**.
 
 For local development, expose port 3001 with a tunnel such as `smee.io` or `ngrok`.
 
 ## API
 
-All routes are under `/api`. Routes marked 🔒 need a signed-in user when Clerk is configured.
+All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 
 | Method | Route | Purpose |
 |---|---|---|
+| GET | `/auth/login`, `/auth/callback`, `/me` | GitHub sign-in, current user |
+| POST | `/auth/logout` | Sign out |
 | GET | `/health`, `/install-url`, `/stats` | Status, App install link and the caller's install status, totals |
 | GET | `/repos`, `/repos/:id` | Repositories |
 | POST | `/repos/index` 🔒 | Index a repository |

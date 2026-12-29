@@ -8,12 +8,21 @@ import { getJob } from '../controllers/jobs.controller';
 import { chat } from '../controllers/chat.controller';
 import { getDependencies, getHotspots, listSymbols } from '../controllers/dependencies.controller';
 import { getDynamicSuggestions } from '../controllers/suggestions.controller';
-import { apiRateLimiter, optionalClerkMiddleware, requireApiAuth } from '../middleware/auth';
+import { finishLogin, getMe, logout, startLogin } from '../controllers/auth.controller';
+import { apiRateLimiter, attachGithubAccess, attachSession, requireApiAuth } from '../middleware/auth';
 
 export const apiRouter = Router();
 
-apiRouter.use(optionalClerkMiddleware);
+apiRouter.use(attachSession);
 apiRouter.use(apiRateLimiter);
+
+// Sign-in (no GitHub access lookup needed)
+apiRouter.get('/auth/login', startLogin);
+apiRouter.get('/auth/callback', finishLogin);
+apiRouter.post('/auth/logout', logout);
+apiRouter.get('/me', getMe);
+
+apiRouter.use(attachGithubAccess);
 
 // Public system health & install URL
 apiRouter.get('/health', getHealth);
@@ -31,7 +40,7 @@ apiRouter.get('/dependencies/hotspots', getHotspots);
 apiRouter.get('/dependencies', getDependencies);
 apiRouter.get('/suggestions', getDynamicSuggestions);
 
-// Mutating / private endpoints (require authenticated Clerk session when configured)
+// Mutating / private endpoints (require a signed-in user)
 apiRouter.post('/repos/index', requireApiAuth, indexRepo);
 apiRouter.delete('/repos/:id', requireApiAuth, deleteRepo);
 apiRouter.post('/reviews', requireApiAuth, createReview);

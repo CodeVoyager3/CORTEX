@@ -66,9 +66,11 @@ export const env = {
   githubAppId: str('GITHUB_APP_ID'),
   githubAppPrivateKey: pem('GITHUB_APP_PRIVATE_KEY'),
   githubAppSlug: str('GITHUB_APP_SLUG'),
+  // Sign-in. The secret also encrypts session cookies, so replacing it signs everyone out.
+  githubClientId: str('GITHUB_APP_CLIENT_ID'),
+  githubClientSecret: str('GITHUB_APP_CLIENT_SECRET'),
+  authDisabled: str('AUTH_DISABLED') === 'true',
 
-  clerkSecretKey: str('CLERK_SECRET_KEY'),
-  clerkPublishableKey: str('CLERK_PUBLISHABLE_KEY'),
   allowedOrigins: (str('ALLOWED_ORIGINS') ?? 'http://localhost:3000,https://cortex-ten-umber.vercel.app')
     .split(',')
     .map((o) => o.trim().replace(/\/+$/, ''))

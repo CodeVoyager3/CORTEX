@@ -10,7 +10,7 @@
 <text x="730.0" y="100" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="middle">Next.js dashboard</text>
 <text x="730.0" y="124" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">Reviews · Repositories</text>
 <rect x="940" y="72" width="220" height="82" rx="12" fill="#14171c" stroke="#2b3038" stroke-width="1.5"/>
-<text x="1050.0" y="100" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="middle">Clerk</text>
+<text x="1050.0" y="100" font-size="16" fill="#f0f3f6" font-weight="600" text-anchor="middle">GitHub sign-in</text>
 <text x="1050.0" y="124" font-size="13" fill="#9aa4af" font-weight="400" text-anchor="middle">Sign-in and sessions</text>
 <path d="M938 113H904" fill="none" stroke="#8b949e" stroke-width="1.6" marker-end="url(#a)" stroke-dasharray="5 5"/>
 <rect x="40" y="214" width="880" height="452" rx="16" fill="#0f1216" stroke="#3a414b" stroke-width="1.5" stroke-dasharray="6 6"/>
