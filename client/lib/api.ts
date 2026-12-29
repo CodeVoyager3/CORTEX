@@ -40,6 +40,8 @@ export interface ApiRepo {
   owner: string;
   name: string;
   lastIndexedSha: string | null;
+  /** What the queue is doing with a repository that hasn't been read yet. */
+  readState?: 'waiting' | 'active' | 'failed' | null;
   installationId: string | null;
   isPublicDemo?: boolean;
   fileCount: number;
@@ -226,16 +228,16 @@ export const getInstall = () =>
 export interface SyncResult {
   status: InstallInfo['status'];
   accounts: string[];
-  /** Repositories GitHub says this user has given Cortex. */
-  total: number;
+  /** Every repository this user has given Cortex on GitHub, added or not. */
+  repos: Array<{ owner: string; name: string }>;
   jobs: Array<{ repo: string; jobId: string }>;
   /** Why GitHub couldn't answer: sign in again, or a server setting is wrong. */
   problem?: 'signin' | 'app_mismatch' | 'app_key_format' | 'app_key' | 'app_credentials';
 }
 
-/** Asks GitHub which repositories the user gave Cortex and starts reading any new ones. */
-export const syncInstallations = () =>
-  request<SyncResult>('/api/installations/sync', { method: 'POST', signal: AbortSignal.timeout(60_000) });
+/** Asks GitHub which repositories the user gave Cortex, and adds the ones named in `add`. */
+export const syncInstallations = (add: string[] = []) =>
+  request<SyncResult>('/api/installations/sync', { method: 'POST', body: JSON.stringify({ add }), signal: AbortSignal.timeout(60_000) });
 
 export const getHealth = () =>
   request<HealthInfo>('/api/health', { signal: AbortSignal.timeout(5000) });

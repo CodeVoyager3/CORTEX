@@ -175,3 +175,25 @@ export function Reach({ changed, items, href }: { changed: string[]; items: Step
     </>
   );
 }
+
+/** One page of a list. Goes back to the first page when the list is filtered differently. */
+export function usePages<T>(items: T[], size: number, resetKey = '') {
+  const [at, setAt] = useState({ key: resetKey, page: 0 });
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const page = at.key === resetKey ? Math.min(at.page, pages - 1) : 0;
+  return {
+    shown: items.slice(page * size, (page + 1) * size),
+    pager: { page, pages, size, total: items.length, go: (next: number) => setAt({ key: resetKey, page: next }) },
+  };
+}
+
+export function Pager({ page, pages, size, total, go, label }: ReturnType<typeof usePages>['pager'] & { label: string }) {
+  if (pages < 2) return null;
+  return (
+    <nav className={styles.pager} aria-label={label}>
+      <span role="status">{page * size + 1} to {Math.min(total, (page + 1) * size)} of {total}</span>
+      <button type="button" className={styles.secondary} disabled={page === 0} onClick={() => go(page - 1)}>Previous</button>
+      <button type="button" className={styles.secondary} disabled={page === pages - 1} onClick={() => go(page + 1)}>Next</button>
+    </nav>
+  );
+}

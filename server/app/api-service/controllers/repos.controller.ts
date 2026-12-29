@@ -3,6 +3,7 @@ import { prisma, upsertRepository, upsertInstallation } from '../../../package/d
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { getPublicOctokit } from '../../../package/github/client';
+import { QUEUE_NAMES } from '../../../package/queue';
 import { indexQueue } from '../queues';
 import {
   REPO_INSTALLATION_SELECT,
@@ -38,6 +39,32 @@ export function parseGithubRepoInput(input: string): { owner: string; name: stri
   }
 
   return null;
+}
+
+type ReadState = 'waiting' | 'active' | 'failed';
+
+/** What the queue is doing with repositories that haven't been read yet. */
+async function readStates(repos: Array<{ owner: string; name: string; lastIndexedSha: string | null }>): Promise<Map<string, ReadState>> {
+  const names = repos.filter((r) => !r.lastIndexedSha).map((r) => `${r.owner}/${r.name}`);
+  if (names.length === 0) return new Map();
+  try {
+    const rows = await prisma.$queryRaw<Array<{ repo: string; state: string }>>`
+      SELECT DISTINCT ON (repo) repo, state FROM (
+        SELECT (data->>'owner') || '/' || (data->>'repo') AS repo, state::text AS state, created_on
+        FROM pgboss.job WHERE name = ${QUEUE_NAMES.index}
+      ) jobs
+      WHERE repo = ANY(${names}::text[])
+      ORDER BY repo, created_on DESC
+    `;
+    return new Map(
+      rows.flatMap(({ repo, state }): Array<[string, ReadState]> =>
+        state === 'active' ? [[repo, 'active']] : state === 'failed' || state === 'cancelled' ? [[repo, 'failed']] : state === 'completed' ? [] : [[repo, 'waiting']],
+      ),
+    );
+  } catch (err) {
+    console.warn('[api] Could not read queue states:', (err as Error).message);
+    return new Map();
+  }
 }
 
 /** GET /api/repos - all tracked repositories with counts for the dashboard. */
@@ -79,12 +106,14 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
       }
     }
 
+    const states = await readStates(repos);
     res.json(
       repos.map((repo) => ({
         id: repo.id,
         owner: repo.owner,
         name: repo.name,
         lastIndexedSha: repo.lastIndexedSha,
+        readState: states.get(`${repo.owner}/${repo.name}`) ?? null,
         installationId: repo.installationId,
         isPublicDemo: repo.isPublicDemo,
         fileCount: fileCounts.get(repo.id) ?? 0,

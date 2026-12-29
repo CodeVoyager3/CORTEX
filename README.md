@@ -33,6 +33,7 @@ There is no AI involved. Every result comes from the structure of your code and 
 | **What a change can break** | Follows the callers of each changed function up to three steps away, with `file:line` for every one |
 | **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch, so a pull request can't switch them off |
 | **Untested changes** | Flags a change that affects three or more places without touching a test, and names the tests to run |
+| **You choose** | Cortex reads and checks only the repositories you add, even if GitHub gives it access to all of them |
 | **One comment** | Updated in place on every push, never duplicated |
 | **Private by default** | People see only the repositories GitHub lets them see. Code isn't sent to an AI provider |
 
@@ -42,6 +43,7 @@ TypeScript and JavaScript are resolved precisely with `ts-morph`. Python and C++
 
 <img src="docs/dashboard.jpg" alt="The dashboard: open pull requests, the ones that need a look first, each with callers affected, findings and a risk score" width="100%" />
 
+- **Repositories**: pick what to watch, and remove many at once
 - **Pull requests**, live from GitHub, with the risky ones first
 - **Findings** across every open pull request
 - **Code explorer**: pick any function to see what depends on it
@@ -236,7 +238,7 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 | POST | `/auth/logout` | Sign out |
 | GET | `/health`, `/install-url`, `/stats` | Status, App install link and the caller's install status, totals |
 | GET | `/repos`, `/repos/:id` | Repositories |
-| POST | `/installations/sync` 🔒 | Ask GitHub which repositories the caller chose, and read any new ones |
+| POST | `/installations/sync` 🔒 | Ask GitHub which repositories the caller can add. `add` names the ones to add and read |
 | POST | `/repos/index` 🔒 | Index a repository |
 | DELETE | `/repos/:id` 🔒 | Remove a repository |
 | GET | `/pulls` | Recent pull requests, live from GitHub |
@@ -291,6 +293,7 @@ CI runs the schema check, migrations, tests and rules for the server, then type 
 
 - Precise call edges cover TypeScript and JavaScript only.
 - Dynamic calls, reflection and runtime dependency injection may be missed.
+- Three or fewer repositories are added automatically. With more, you pick them in the dashboard.
 - The graph reflects the default branch as last read.
 - Files over 500 KB or 15,000 lines are skipped, and so are generated folders such as `dist` and `vendor`.
 

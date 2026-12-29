@@ -5,6 +5,10 @@ import { prisma } from '../../../package/db/prisma';
 import type { InstallStatus } from '../../../package/github/user-access';
 import { authDisabled, getRequestGithub, getSession, refreshGithubAccess } from '../middleware/auth';
 import { syncInstallations } from '../services/install-sync';
+import { parseGithubRepoInput } from './repos.controller';
+
+/** Most repositories one request may add. */
+const MAX_ADD = 100;
 
 /**
  * GET /api/install-url — the GitHub App install link and whether the CALLER has it installed.
@@ -46,18 +50,20 @@ export async function getInstall(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * POST /api/installations/sync - asks GitHub which repositories the caller gave Cortex, and
- * starts reading any we don't have. Works even when GitHub's webhooks never reach us.
+ * POST /api/installations/sync - asks GitHub which repositories the caller gave Cortex. Works even
+ * when GitHub's webhooks never reach us. `add` (["owner/name"]) also adds and reads those.
  */
 export async function syncInstall(req: Request, res: Response): Promise<void> {
   const session = getSession(req);
   if (!session || !githubAppConfigured) {
-    res.json({ status: 'unknown', accounts: [], total: 0, jobs: [] });
+    res.json({ status: 'unknown', accounts: [], repos: [], jobs: [] });
     return;
   }
   try {
+    const names: unknown[] = Array.isArray(req.body?.add) ? req.body.add.slice(0, MAX_ADD) : [];
+    const add = names.flatMap((n) => (typeof n === 'string' ? (parseGithubRepoInput(n) ?? []) : []));
     const access = await refreshGithubAccess(session);
-    res.json(await syncInstallations(access, session.githubUserId));
+    res.json(await syncInstallations(access, session.githubUserId, add));
   } catch (err) {
     console.error('[api] Could not sync installations:', err);
     res.status(502).json({ error: 'GitHub didn’t answer. Please try again.' });

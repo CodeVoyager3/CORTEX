@@ -53,6 +53,10 @@ interface Workspace {
   synced: SyncResult | null;
   syncError: string | null;
   sync: () => Promise<void>;
+  /** Granted on GitHub but not added to Cortex yet, as "owner/name". */
+  available: string[];
+  /** Adds repositories and starts reading them. False if it didn't work; `syncError` says why. */
+  addRepos: (names: string[]) => Promise<boolean>;
   /** The user went to GitHub to pick repositories: look again when they come back. */
   expectChanges: () => void;
   isBusy: (key: string) => boolean;
@@ -76,6 +80,9 @@ export const errorText = (err: unknown, fallback: string) =>
 
 const repoKey = (fullName: string) => `repo:${fullName.toLowerCase()}`;
 export const repoJobKey = (repo: { owner: string; name: string }) => repoKey(`${repo.owner}/${repo.name}`);
+
+/** Queued or being read right now. */
+export const isReading = (repo: ApiRepo) => repo.readState === 'waiting' || repo.readState === 'active';
 
 function initialScope(): string | null {
   const asked = new URLSearchParams(window.location.search).get('repo');
@@ -124,7 +131,7 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
     }
   }, []);
 
-  const waiting = reviews.some((r) => r.status === 'pending') || repos.some((r) => r.installationId && !r.lastIndexedSha);
+  const waiting = reviews.some((r) => r.status === 'pending') || repos.some(isReading);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -187,25 +194,36 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
     };
   }, [jobs, refresh, say, fail]);
 
-  const sync = useCallback(async () => {
-    if (syncBusy.current) return;
+  const ask = useCallback(async (add: string[]) => {
+    if (syncBusy.current) return false;
     syncBusy.current = true;
     setSyncing(true);
     setSyncError(null);
     try {
-      const result = await syncInstallations();
+      const result = await syncInstallations(add);
       await refresh();
       setSynced(result);
       for (const { repo, jobId } of result.jobs.slice(0, MAX_FOLLOWED)) {
         start(repoKey(repo), { queue: 'rag', id: jobId, done: `${repo} is ready.` });
       }
+      return !result.problem;
     } catch (err) {
       setSyncError(errorText(err, 'GitHub couldn’t be reached.'));
+      return false;
     } finally {
       syncBusy.current = false;
       setSyncing(false);
     }
   }, [refresh, start]);
+  const sync = useCallback(async () => {
+    await ask([]);
+  }, [ask]);
+  const addRepos = ask;
+
+  const available = useMemo(() => {
+    const added = new Set(repos.map((r) => `${r.owner}/${r.name}`.toLowerCase()));
+    return (synced?.repos ?? []).map((r) => `${r.owner}/${r.name}`).filter((name) => !added.has(name.toLowerCase()));
+  }, [synced, repos]);
 
   useEffect(() => {
     getInstall().then(setInstall).catch(() => {});
@@ -298,6 +316,8 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       synced,
       syncError,
       sync,
+      available,
+      addRepos,
       expectChanges,
       isBusy: (key) => key in jobs,
       failure: (key) => failures[key],
@@ -306,7 +326,7 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       notice,
       say,
     }),
-    [user, repos, reviews, live, scopeId, setScope, loaded, error, install, refresh, syncing, synced, syncError, sync, expectChanges, jobs, failures, checkPull, readRepo, notice, say],
+    [user, repos, reviews, live, scopeId, setScope, loaded, error, install, refresh, syncing, synced, syncError, sync, available, addRepos, expectChanges, jobs, failures, checkPull, readRepo, notice, say],
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

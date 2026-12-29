@@ -2,7 +2,7 @@ import type { Octokit } from '@octokit/rest';
 import { QUEUE_NAMES, initQueues, type ReviewJobData } from '../../../package/queue';
 import { getOctokit } from '../../../package/github/client';
 import { githubAppConfigured } from '../../../package/config/env';
-import { upsertRepository } from '../../../package/db/prisma';
+import { findAdded } from '../../../package/repos/selection';
 import { parseCortexRc, type CortexRcConfig } from '../../../package/ast/rules';
 import { parseDiffBaseAndHeadHunks } from '../../../package/ast/diff';
 import { reviewService, type ReviewSourceSnapshot } from '../services/review.service';
@@ -181,7 +181,11 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
   console.log(`[Review Worker] Processing PR #${prNumber} for ${owner}/${repoName}`);
 
   const octokit = getOctokit(installationId);
-  const repo = await upsertRepository(owner, repoName);
+  const repo = await findAdded(owner, repoName);
+  if (!repo) {
+    console.log(`[Review Worker] Skipping PR #${prNumber}: ${owner}/${repoName} is no longer added`);
+    return;
+  }
 
   let diffText: string;
   let prBaseSha: string | undefined;
