@@ -68,7 +68,7 @@ export const CASCADE_FEATURES: CascadeFeature[] = [
     num: '005',
     tag: 'ONE COMMENT, KEPT UP TO DATE',
     body: 'Every push updates the same pull request comment in place, so your thread stays readable from the first commit to approval.',
-    trace: 'One living summary per pull request—never duplicate bot spam.',
+    trace: 'One living summary per pull request, never duplicate bot spam.',
     indentClass: 'lg:ml-[18%]',
   },
 ];
@@ -238,9 +238,9 @@ export const SHOWCASE_CASES: ShowcaseCase[] = [
     scope: 'moderate risk',
     verdict: 'Touches 2 direct callers, 1 caller two steps away, 3 affected files and 1 rule finding.',
     callSites: [
-      'checkout() — Direct caller',
-      'previewCart() — Direct caller',
-      'submitOrder() — Two steps away',
+      'checkout(): Direct caller',
+      'previewCart(): Direct caller',
+      'submitOrder(): Two steps away',
     ],
     patternSeed: 101,
   },
@@ -253,8 +253,8 @@ export const SHOWCASE_CASES: ShowcaseCase[] = [
     scope: 'rule finding',
     verdict: 'Flags a rule violation from the target branch while keeping the rest of the checkout flow clean.',
     callSites: [
-      'previewCart() — Rule finding',
-      'submitOrder() — Two steps away',
+      'previewCart(): Rule finding',
+      'submitOrder(): Two steps away',
     ],
     patternSeed: 202,
   },
@@ -267,9 +267,9 @@ export const SHOWCASE_CASES: ShowcaseCase[] = [
     scope: 'wider impact',
     verdict: 'Shows direct and downstream callers across checkout and cart before review starts.',
     callSites: [
-      'submitOrder() — Direct caller',
-      'previewCart() — Two steps away',
-      'calculateTotal() — Shared helper',
+      'submitOrder(): Direct caller',
+      'previewCart(): Two steps away',
+      'calculateTotal(): Shared helper',
     ],
     patternSeed: 303,
   },
@@ -282,8 +282,8 @@ export const SHOWCASE_CASES: ShowcaseCase[] = [
     scope: 'low risk',
     verdict: 'One direct caller, one affected file and no rule findings. Easy pull request to scan.',
     callSites: [
-      'previewCart() — Changed',
-      'calculateTotal() — Unchanged helper',
+      'previewCart(): Changed',
+      'calculateTotal(): Unchanged helper',
     ],
     patternSeed: 404,
   },
@@ -358,7 +358,7 @@ export const FAQ_ITEMS = [
   {
     code: 'Q.004',
     q: 'WHAT DOES THE RISK SCORE MEAN?',
-    a: 'It is a guide to where to look first, not a chance of failure. It combines direct callers, indirect callers, affected files and rule findings on a flattening curve—so large changes stay distinguishable—and shows the affected file count beside the score.',
+    a: 'It is a guide to where to look first, not a chance of failure. It combines direct callers, indirect callers, affected files and rule findings on a flattening curve, so large changes stay distinguishable, and shows the affected file count beside the score.',
   },
   {
     code: 'Q.005',
