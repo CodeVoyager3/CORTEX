@@ -72,7 +72,7 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
   try {
     const repos = await prisma.repository.findMany({
       where: buildRepoAccessWhere(req),
-      include: { _count: { select: { chunks: true, reviews: true } } },
+      include: { _count: { select: { chunks: { where: { nodeType: { notIn: ['module', 'declaration'] } } }, reviews: true } } },
       orderBy: { name: 'asc' },
     });
 

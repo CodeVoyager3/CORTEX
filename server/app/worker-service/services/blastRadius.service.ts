@@ -1,5 +1,7 @@
 import { prisma } from '../../../package/db/prisma';
 import { buildTargetKeys } from '../../../package/ast/imports';
+import { isJsFamily, languageOf, MODULE_SYMBOL, SOURCE_EXTENSIONS } from '../../../package/ast/languages';
+import { traceNativeImpact } from '../../../package/ast/nativeImpact';
 
 export interface ImpactedChunk {
   id: string;
@@ -12,6 +14,8 @@ export interface ImpactedChunk {
   referenceLine?: number | null;
   resolution?: 'ts-morph' | 'basic';
 }
+
+const FILE_IMPORT = '(file import)';
 
 interface RecursiveBlastRow {
   id: string;
@@ -52,7 +56,7 @@ export function dedupeBasicBlastResults(items: ImpactedChunk[]): ImpactedChunk[]
     seenImportFiles.add(item.filePath);
     output.push({
       ...item,
-      symbolName: '(file import)',
+      symbolName: FILE_IMPORT,
       referenceLine: null,
     });
   }
@@ -112,6 +116,9 @@ export function computeBlastRiskScore(
   return Math.min(100, Math.max(severityFloor, curvedScore));
 }
 
+const NATIVE_FILE_REGEX = '\\.(py|cpp|cc|cxx|c|h|hpp|hh|hxx)$';
+const NATIVE_SUFFIXES = SOURCE_EXTENSIONS.filter((ext) => isBasicLangFile(`x${ext}`));
+
 interface SymbolEdgeBlastRow {
   from_file: string;
   from_symbol: string;
@@ -120,41 +127,11 @@ interface SymbolEdgeBlastRow {
   via_symbol: string | null;
 }
 
-const TS_JS_EXTENSIONS = new Set([
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.cts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-]);
-
-export function isTsOrJsFile(filePath: string): boolean {
-  const idx = filePath.lastIndexOf('.');
-  if (idx === -1) return false;
-  return TS_JS_EXTENSIONS.has(filePath.slice(idx).toLowerCase());
-}
-
-const BASIC_LANG_EXTENSIONS = new Set([
-  '.py',
-  '.cpp',
-  '.cc',
-  '.cxx',
-  '.c',
-  '.h',
-  '.hpp',
-  '.hh',
-  '.hxx',
-]);
-
-export const BASIC_LANG_FILE_REGEX = '\\.(py|cpp|cc|cxx|c|h|hpp|hh|hxx)$';
+export const isTsOrJsFile = (filePath: string): boolean => isJsFamily(languageOf(filePath));
 
 export function isBasicLangFile(filePath: string): boolean {
-  const idx = filePath.lastIndexOf('.');
-  if (idx === -1) return false;
-  return BASIC_LANG_EXTENSIONS.has(filePath.slice(idx).toLowerCase());
+  const language = languageOf(filePath);
+  return language !== null && !isJsFamily(language);
 }
 
 export function partitionModifiedFiles(modifiedFiles: string[]): {
@@ -180,7 +157,6 @@ export interface BlastFallbackPlan {
   shouldRunTsMorph: boolean;
   shouldRunBasicFallback: boolean;
   fallbackFiles: string[];
-  restrictFallbackToBasicLangs: boolean;
 }
 
 export function buildBlastFallbackPlan(
@@ -197,7 +173,6 @@ export function buildBlastFallbackPlan(
       shouldRunTsMorph: hasTsMorphEdges,
       shouldRunBasicFallback: !hasTsMorphEdges,
       fallbackFiles: [],
-      restrictFallbackToBasicLangs: false,
     };
   }
 
@@ -209,7 +184,6 @@ export function buildBlastFallbackPlan(
       shouldRunTsMorph: tsJsFiles.length > 0,
       shouldRunBasicFallback: nonTsJsFiles.length > 0,
       fallbackFiles: nonTsJsFiles,
-      restrictFallbackToBasicLangs: true,
     };
   }
 
@@ -221,7 +195,6 @@ export function buildBlastFallbackPlan(
     shouldRunTsMorph: false,
     shouldRunBasicFallback: fallbackFiles.length > 0,
     fallbackFiles,
-    restrictFallbackToBasicLangs: tsJsFiles.length === 0 && nonTsJsFiles.length > 0,
   };
 }
 
@@ -229,9 +202,9 @@ export class BlastRadiusService {
   /**
    * Calculates up to 3-hop downstream blast radius.
    * Prefers verified `ts-morph` `SymbolEdge` rows (scoped by file + symbol, zero name collisions)
-   * for TypeScript/JavaScript files when present for the repository; falls back to the basic
-   * Tree-sitter `calls`/`resolvedImports` CTE only for Python/C++ files (or repos without
-   * SymbolEdge rows). Non-code files (README.md, JSON, YAML, etc.) never trigger fallback matching.
+   * for TypeScript/JavaScript files when present for the repository; Python and C++ are
+   * matched by name among files linked by imports. JavaScript without SymbolEdge rows falls back
+   * to the basic Tree-sitter `calls`/`resolvedImports` CTE. Non-code files (README.md, JSON, YAML, etc.) never trigger fallback matching.
    */
   public async calculateBlastRadius(
     repositoryId: string,
@@ -337,8 +310,20 @@ export class BlastRadiusService {
       return tsMorphResults;
     }
 
-    const targetKeys = [...buildTargetKeys(plan.fallbackFiles)];
-    const allowAllLangs = !plan.restrictFallbackToBasicLangs;
+    const native = plan.nonTsJsFiles.length > 0
+      ? await this.traceNative(repositoryId, plan.nonTsJsFiles, (file) =>
+          symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols,
+        )
+      : [];
+    const jsFiles = plan.fallbackFiles.filter(isTsOrJsFile);
+    if (jsFiles.length === 0 && modifiedFiles.length > 0) {
+      return [...tsMorphResults, ...native];
+    }
+
+    const targetKeys = [...buildTargetKeys(jsFiles)];
+    // With no files given, the caller is asking about a bare name in any language.
+    const allowAllLangs = modifiedFiles.length === 0;
+    const names = symbolsByFile && !allowAllLangs ? [...new Set(jsFiles.flatMap((f) => symbolsByFile.get(f) ?? []))] : modifiedSymbols;
 
     const rows = await prisma.$queryRaw<RecursiveBlastRow[]>`
       WITH RECURSIVE blast_graph AS (
@@ -350,8 +335,8 @@ export class BlastRadiusService {
           "startLine",
           1 AS hop_depth,
           CASE
-            WHEN cardinality(${modifiedSymbols}::text[]) > 0
-              AND "calls" && ${modifiedSymbols}::text[]
+            WHEN cardinality(${names}::text[]) > 0
+              AND "calls" && ${names}::text[]
               THEN 'direct_call'
             ELSE 'direct_import'
           END AS match_reason,
@@ -359,10 +344,10 @@ export class BlastRadiusService {
           ARRAY[id] AS path
         FROM "CodeChunk"
         WHERE "repositoryId" = ${repositoryId}
-          AND (${allowAllLangs} OR "filePath" ~* ${BASIC_LANG_FILE_REGEX})
+          AND (${allowAllLangs} OR "filePath" !~* ${NATIVE_FILE_REGEX})
           AND (
             (cardinality(${targetKeys}::text[]) > 0 AND "resolvedImports" && ${targetKeys}::text[])
-            OR (cardinality(${modifiedSymbols}::text[]) > 0 AND "calls" && ${modifiedSymbols}::text[])
+            OR (cardinality(${names}::text[]) > 0 AND "calls" && ${names}::text[])
           )
 
         UNION ALL
@@ -381,7 +366,7 @@ export class BlastRadiusService {
         INNER JOIN blast_graph bg
           ON c."calls" @> ARRAY[bg."symbolName"]
         WHERE c."repositoryId" = ${repositoryId}
-          AND (${allowAllLangs} OR c."filePath" ~* ${BASIC_LANG_FILE_REGEX})
+          AND (${allowAllLangs} OR c."filePath" !~* ${NATIVE_FILE_REGEX})
           AND bg.hop_depth < 3
           AND NOT (c.id = ANY(bg.path))
       )
@@ -417,19 +402,34 @@ export class BlastRadiusService {
       })),
     );
 
-    if (tsMorphResults.length === 0) {
-      return basicResults;
-    }
+    // The query above only runs for JavaScript when there are no verified edges to return.
+    return [...tsMorphResults, ...native, ...basicResults];
+  }
 
-    const seen = new Set(tsMorphResults.map((r) => `${r.filePath}::${r.symbolName}`));
-    const merged = [...tsMorphResults];
-    for (const item of basicResults) {
-      const key = `${item.filePath}::${item.symbolName}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      merged.push(item);
-    }
-    return merged;
+  private async traceNative(
+    repositoryId: string,
+    changedFiles: string[],
+    symbolsOf: (file: string) => string[],
+  ): Promise<ImpactedChunk[]> {
+    const chunks = await prisma.codeChunk.findMany({
+      where: { repositoryId, OR: NATIVE_SUFFIXES.map((ext) => ({ filePath: { endsWith: ext, mode: 'insensitive' as const } })) },
+      select: {
+        id: true, filePath: true, symbolName: true, nodeType: true, startLine: true,
+        imports: true, resolvedImports: true, calls: true,
+      },
+      orderBy: { id: 'asc' },
+    });
+    return traceNativeImpact(chunks, changedFiles, symbolsOf).map(({ chunk, hop, kind, via }) => ({
+      id: chunk.id,
+      filePath: chunk.filePath,
+      symbolName: kind === 'import' ? FILE_IMPORT : chunk.symbolName === MODULE_SYMBOL ? '(top-level code)' : chunk.symbolName,
+      nodeType: chunk.nodeType,
+      hopDepth: hop,
+      reason: kind === 'import' ? 'direct_import' : hop === 1 ? 'direct_call' : 'transitive',
+      viaSymbol: via,
+      referenceLine: kind === 'import' ? null : chunk.startLine,
+      resolution: 'basic',
+    }));
   }
 }
 

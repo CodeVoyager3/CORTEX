@@ -11,15 +11,10 @@ import {
   INDEX_SKIP_DIRS,
 } from '../../../package/ast/diff';
 import { findAdded } from '../../../package/repos/selection';
-import { indexService, type ChangedFile, type RepoFile } from '../services/index.service';
+import { isSourceFile } from '../../../package/ast/languages';
+import { indexService, type RepoFile } from '../services/index.service';
 
-const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
 const SKIP_DIRS = INDEX_SKIP_DIRS;
-
-function getExtension(filePath: string): string {
-  const idx = filePath.lastIndexOf('.');
-  return idx === -1 ? '' : filePath.slice(idx).toLowerCase();
-}
 
 function shouldSkipPath(relativePath: string): boolean {
   const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
@@ -92,7 +87,7 @@ async function downloadRepositoryFiles(
       /(^|\/)(tsconfig[^/]*|jsconfig)\.json$/.test(relativePath) ||
       relativePath === 'package.json' ||
       relativePath.endsWith('/package.json');
-    if (!isTsConfig && !SUPPORTED_EXTENSIONS.has(getExtension(relativePath))) continue;
+    if (!isTsConfig && !isSourceFile(relativePath)) continue;
 
     if (entry.header.size > MAX_FILE_BYTES) {
       skippedOversize += 1;
@@ -263,54 +258,18 @@ async function handlePush(job: Extract<IndexJobData, { kind: 'push' }>): Promise
     console.warn(`[Index Worker] Compare API failed, falling back to webhook commit list: ${(err as Error).message}`);
   }
 
-  const hasTsOrConfigChange = rawChanged.some((f) => {
-    const p = f.path.replace(/\\/g, '/');
-    return (
-      /(^|\/)(tsconfig[^/]*|jsconfig)\.json$/.test(p) ||
-      /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(p)
-    );
-  });
-
-  if (hasTsOrConfigChange) {
-    console.log('[Index Worker] Push modifies TS/JS or tsconfig.json — running delta full index to refresh SymbolEdge graph');
-    const { files: repoFiles } = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
-    await indexService.indexFullRepository(owner, repoName, repoFiles, headSha);
-    console.log(`[Index Worker] Delta full index complete for ${owner}/${repoName}`);
-    return;
-  }
-
-  const files: ChangedFile[] = rawChanged
-    .filter((f) => !shouldSkipPath(f.path) && SUPPORTED_EXTENSIONS.has(getExtension(f.path)))
-    .map((f) => ({ path: f.path, status: f.status }));
-  if (files.length === 0) {
+  // One file can change what others link to, so the graph is always rebuilt from the whole
+  // repository. Functions that didn't change keep their rows.
+  const matters = rawChanged.some(
+    (f) => /(^|\/)(tsconfig[^/]*|jsconfig)\.json$/.test(f.path) || (isSourceFile(f.path) && !shouldSkipPath(f.path)),
+  );
+  if (!matters) {
     console.log('[Index Worker] No supported changed files detected in push. Skipping.');
     return;
   }
 
-  const filesToFetch = files.filter((f) => f.status === 'added' || f.status === 'modified');
-  const CONCURRENCY = 5;
-  for (let i = 0; i < filesToFetch.length; i += CONCURRENCY) {
-    const batch = filesToFetch.slice(i, i + CONCURRENCY);
-    await Promise.all(
-      batch.map(async (file) => {
-        try {
-          const response = await octokit.rest.repos.getContent({
-            owner,
-            repo: repoName,
-            path: file.path,
-            ref: headSha,
-          });
-          if ('content' in response.data && typeof response.data.content === 'string') {
-            file.content = Buffer.from(response.data.content, 'base64').toString('utf-8');
-          }
-        } catch (err) {
-          console.warn(`[Index Worker] Failed to fetch content for ${file.path}: ${(err as Error).message}`);
-        }
-      }),
-    );
-  }
-
-  await indexService.handleIncrementalPush(repo.id, files, headSha);
+  const { files } = await downloadRepositoryFiles(octokit, owner, repoName, headSha);
+  await indexService.indexFullRepository(owner, repoName, files, headSha);
   console.log(`[Index Worker] Successfully indexed push for ${owner}/${repoName}`);
 }
 
