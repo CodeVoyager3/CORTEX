@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { BLADE, BLADE_ANGLES, CHANGE_OFFSET } from '@/components/brand/cortex-logo';
+import { COLOR } from '@/components/brand/tokens';
 import { prefersReducedMotion } from './fx';
 import s from './signal.module.css';
 
@@ -36,7 +37,7 @@ export function Flyover() {
         ctx.scale(scale, scale);
         ctx.lineWidth = 7;
         ctx.lineJoin = 'round';
-        for (const [angle, colour] of [...BLADE_ANGLES.map((a) => [a, '#e9eade'] as const), [0, '#cdb4f5'] as const]) {
+        for (const [angle, colour] of [...BLADE_ANGLES.map((a) => [a, COLOR.bone] as const), [0, COLOR.lilac] as const]) {
           ctx.save();
           ctx.rotate((angle * Math.PI) / 180);
           if (angle === 0) ctx.translate(CHANGE_OFFSET, 0);

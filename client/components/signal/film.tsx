@@ -2,16 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
+import { COLOR, FONT } from '@/components/brand/tokens';
 import { BOOTED, isBooted, prefersReducedMotion } from './fx';
 import { RUN } from './run';
 import s from './signal.module.css';
-import { MONO } from './tiles';
 
 /** Brightness picks the character, from the dark spots to the pale belly. */
 const RAMP = '-=+0&8@';
 /** Film seconds a print stays on the ground before the last of it is gone. */
 const LIFE = RUN.stamp * 2.9;
-const BONE = '#f4f2e8', LILAC = '#cdb4f5';
+/** A touch brighter than the text colour, to hold up over the film. */
+const PRINT = '#f4f2e8';
 
 const hash = (x: number, y: number) => {
   const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -90,9 +91,9 @@ function createOverlay(canvas: HTMLCanvasElement, atlas: Atlas) {
     c.height = Math.ceil(RUN.rows * cell * dpr);
     const p = c.getContext('2d')!;
     p.scale(dpr, dpr);
-    p.fillStyle = BONE;
-    p.strokeStyle = BONE;
-    p.font = `700 ${cell * 1.16}px ${MONO}`;
+    p.fillStyle = PRINT;
+    p.strokeStyle = PRINT;
+    p.font = `700 ${cell * 1.16}px ${FONT.mono}`;
     p.textAlign = 'center';
     p.textBaseline = 'middle';
     p.shadowColor = 'rgba(244, 242, 232, .55)';
@@ -195,7 +196,7 @@ function createOverlay(canvas: HTMLCanvasElement, atlas: Atlas) {
       ctx.stroke();
     }
     const my = wave(time);
-    ctx.strokeStyle = LILAC;
+    ctx.strokeStyle = COLOR.lilac;
     ctx.beginPath();
     ctx.moveTo(mx - cell * 1.6, my);
     ctx.lineTo(mx + cell * 1.6, my);
@@ -247,7 +248,7 @@ export function Film() {
       }
     };
 
-    Promise.all([loadAtlas(), document.fonts.load(`700 12px ${MONO}`)])
+    Promise.all([loadAtlas(), document.fonts.load(`700 12px ${FONT.mono}`)])
       .then(([atlas]) => {
         if (stopped) return;
         overlay = createOverlay(c, atlas);
@@ -298,9 +299,8 @@ export function Film() {
         </video>
         <canvas ref={canvas} aria-hidden />
       </div>
-      <button type="button" className={s.pause} onClick={toggle}>
-        {paused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
-        {paused ? 'Play film' : 'Pause film'}
+      <button type="button" className={s.pause} onClick={toggle} aria-label={paused ? 'Play film' : 'Pause film'} title={paused ? 'Play film' : 'Pause film'}>
+        {paused ? <Play size={17} aria-hidden /> : <Pause size={17} aria-hidden />}
       </button>
     </div>
   );

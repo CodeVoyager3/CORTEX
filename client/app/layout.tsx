@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { cssTokens } from "@/components/brand/tokens";
 import "@/components/arc/foundation.css";
 import "./globals.css";
 
@@ -61,6 +62,7 @@ export default function RootLayout({
       lang="en"
       data-theme="dark"
       data-accent="orange"
+      style={cssTokens}
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
     >

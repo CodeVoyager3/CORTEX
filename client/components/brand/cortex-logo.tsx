@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { COLOR } from './tokens';
 
 /** One blade on the +x axis, drawn at the origin of a -50..50 viewBox. */
 export const BLADE = 'M19 -7 L38 -15 L43 3 L20 7 Z';
@@ -21,7 +22,7 @@ export function CortexMark({ className }: { className?: string }) {
           <path key={a} d={BLADE} transform={`rotate(${a})`} />
         ))}
       </g>
-      <path d={BLADE} transform={`translate(${CHANGE_OFFSET} 0)`} fill="#cdb4f5" stroke="#cdb4f5" />
+      <path d={BLADE} transform={`translate(${CHANGE_OFFSET} 0)`} fill={COLOR.lilac} stroke={COLOR.lilac} />
     </svg>
   );
 }

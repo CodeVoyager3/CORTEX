@@ -1,7 +1,8 @@
+import { COLOR, FONT } from '@/components/brand/tokens';
 import type { Frame } from './fx';
 
-export const INK = '#141513', BONE = '#e9eade', SAGE = '#8f9786', LILAC = '#cdb4f5';
-export const MONO = '"JetBrains Mono Variable", ui-monospace, monospace';
+const { ink: INK, bone: BONE, sage: SAGE, lilac: LILAC } = COLOR;
+const MONO = FONT.mono;
 
 export type Kind = 'hatch' | 'dither' | 'halftone' | 'circuit' | 'field' | 'bars' | 'waves' | 'plus' | 'hex';
 
