@@ -227,7 +227,7 @@ export function formatCommentBody(
   const issueLines =
     sortedIssues.length > 0
       ? sortedIssues
-        .map((issue) => `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\` — ${issue.description}`)
+        .map((issue) => `- **[${issue.severity}]** \`${issue.filePath}:${issue.lineNumber}\`: ${issue.description}`)
         .join('\n')
       : '_No issues detected._';
 
