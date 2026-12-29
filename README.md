@@ -7,52 +7,71 @@
 **Know what a pull request can break before you merge it.**
 
 [![CI](https://github.com/CodeVoyager3/CORTEX/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeVoyager3/CORTEX/actions/workflows/ci.yml)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000)
-![Express](https://img.shields.io/badge/Express-5-444444)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-cdb4f5?labelColor=141513)
+![Next.js](https://img.shields.io/badge/Next.js-16-cdb4f5?labelColor=141513)
+![Express](https://img.shields.io/badge/Express-5-cdb4f5?labelColor=141513)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-cdb4f5?labelColor=141513)
 
-[Features](#features) · [Architecture](#architecture) · [Quick start](#quick-start) · [Configuration](#configuration) · [API](#api)
+[Live site](https://cortex-ten-umber.vercel.app) · [How it works](#how-a-review-works) · [Quick start](#quick-start) · [Deploy](#deploy) · [API](#api)
+
+<img src="docs/landing.jpg" alt="The Cortex landing page: a sprinting cheetah leaving a trail of characters behind it" width="100%" />
 
 </div>
-
----
 
 ## Overview
 
 A diff shows the lines that changed. It doesn't show who depends on them.
 
-CORTEX indexes a repository into a symbol-level dependency graph. When a pull request opens or changes, it finds the callers of the changed symbols, checks your architecture rules and posts one review comment with a risk score.
+CORTEX reads a repository into a graph of which function calls which. When a pull request opens or changes, it finds the code that depends on the change, checks your architecture rules and posts one comment with a risk score.
+
+There is no AI involved. Every result comes from the structure of your code and the rules you set.
 
 ## Features
 
 | | |
 |---|---|
-| **Symbol-level impact** | TypeScript and JavaScript call edges resolved with `ts-morph`, followed up to 3 hops |
-| **Python and C++** | Basic Tree-sitter analysis, matched by name and imports, so less precise |
-| **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch |
-| **No AI** | Every finding comes from the code's structure and your rules. Code isn't sent to an AI provider |
-| **One PR comment** | Updated in place on every new push, not duplicated |
-| **Dashboard** | Live pull requests with risk scores, what each could break, findings, a code explorer and ⌘K search |
+| **What a change can break** | Follows the callers of each changed function up to three steps away, with `file:line` for every one |
+| **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch, so a pull request can't switch them off |
+| **Untested changes** | Flags a change that affects three or more places without touching a test, and names the tests to run |
+| **One comment** | Updated in place on every push, never duplicated |
+| **Private by default** | People see only the repositories GitHub lets them see. Code isn't sent to an AI provider |
+
+TypeScript and JavaScript are resolved precisely with `ts-morph`. Python and C++ get a simpler analysis that matches names and imports.
+
+### Dashboard
+
+<img src="docs/dashboard.jpg" alt="The dashboard: open pull requests, the ones that need a look first, each with callers affected, findings and a risk score" width="100%" />
+
+- **Pull requests**, live from GitHub, with the risky ones first
+- **Findings** across every open pull request
+- **Code explorer**: pick any function to see what depends on it
+- **Search** pull requests, functions and repositories with <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd>
+
+<details>
+<summary>What one review looks like</summary>
+<br />
+<img src="docs/review.jpg" alt="One review: the risk score, tests to run, findings, and the affected code one, two and three steps away" width="100%" />
+</details>
+
+Screenshots show sample data.
 
 ## Architecture
 
-<div align="center">
-<img src="docs/architecture.svg" alt="CORTEX architecture diagram" width="100%" />
-</div>
+<img src="docs/architecture.svg" alt="Architecture: GitHub sends events to the Cortex server, which queues jobs. The review worker reads the change, walks the symbol graph in PostgreSQL and posts one comment back. The website uses the server's REST API." width="100%" />
 
-The server runs as **one process** by default: API, webhook receiver and workers together. They can also run separately (see [Scripts](#scripts)). Job queues live in PostgreSQL through `pg-boss`, so no Redis server is needed.
+The API, webhook receiver and both workers run as **one process** by default, and can also [run separately](#scripts). Job queues live in PostgreSQL, so no Redis server is needed.
 
-## How a review works
+### How a review works
 
-1. GitHub sends a `pull_request` event (`opened`, `synchronize` or `reopened`).
-2. The webhook receiver verifies the signature and queues a job.
-3. The review worker fetches the diff and the changed files at base and head.
-4. It finds changed symbols, then walks the dependency graph to their callers.
-5. It applies `.cortexrc.json` rules from the base branch.
-6. It scores the risk. The result is saved and posted as a single PR comment.
+The numbers match the diagram.
 
-A completed review of the same commit is reused.
+1. **A pull request opens or gets new commits.** GitHub sends an event to the webhook receiver.
+2. **The signature is checked** and the job is queued.
+3. **The review worker picks it up.**
+4. **It fetches the diff and the changed files**, finds the functions that changed, follows their callers through the graph, checks your rules and scores the risk.
+5. **It saves the review and posts one comment.** Later pushes update that same comment.
+
+Checking the same commit again reuses the saved review.
 
 ### Risk score
 
@@ -62,7 +81,14 @@ raw   = 12 × direct callers + 6 × 2-hop callers + 3 × 3-hop callers
 score = 100 × raw / (raw + 80)
 ```
 
-A high-severity finding scores at least 40 and a critical one at least 65. It is a heuristic for ordering attention, not a probability of failure.
+| Finding | Weight | Lowest possible score |
+|---|---|---|
+| Critical | 35 | 65 |
+| High | 25 | 40 |
+| Medium | 12 | |
+| Low | 5 | |
+
+Below 30 is low, 30 to 64 is moderate and 65 or more is high. The score says where to look first. It is not the chance of a failure.
 
 ## Architecture rules
 
@@ -92,7 +118,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 16, React 19, Tailwind CSS 4, Three.js |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4, GSAP and Lenis for scroll |
 | Backend | Node.js 22, Express 5, TypeScript |
 | Analysis | Tree-sitter, ts-morph |
 | Data | PostgreSQL 16, Prisma 7, pg-boss, Upstash Redis (optional) |
@@ -104,7 +130,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 
 - Node.js 22
 - Docker, or your own PostgreSQL 16
-- A [GitHub App](#github-app-setup), for sign-in and pull request checks
+- A [GitHub App](#github-app-setup), for sign-in and pull request checks. To look around without one, set `AUTH_DISABLED=true`
 
 ### 1. Clone
 
@@ -117,7 +143,7 @@ cd CORTEX
 
 ```bash
 cd server
-cp .env.example .env          # then fill in the values below
+cp .env.example .env          # set DATABASE_URL and GITHUB_WEBHOOK_SECRET
 docker compose up -d postgres
 npm ci
 npx prisma generate
@@ -125,10 +151,11 @@ npx prisma migrate deploy
 npm run dev                   # http://localhost:3001
 ```
 
-With the bundled Docker database:
+With the bundled Docker database, in `server/.env`:
 
 ```env
 DATABASE_URL=postgresql://postgres:password123@localhost:5432/cortex_db
+GITHUB_WEBHOOK_SECRET=any-value-for-local-use
 ```
 
 ### 3. Client
@@ -152,13 +179,16 @@ Server variables (`server/.env`):
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL connection |
-| `GITHUB_WEBHOOK_SECRET` | for webhooks | Verifies `x-hub-signature-256` |
+| `GITHUB_WEBHOOK_SECRET` | yes | Verifies that events come from GitHub. The server won't start without it; locally, any value works |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG` | recommended | GitHub App access |
 | `GITHUB_TOKEN` | no | Fallback token for local testing |
 | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | for sign-in | Sign in with GitHub. The secret also encrypts session cookies |
 | `AUTH_DISABLED` | no | `true` skips sign-in, for local use only |
 | `ALLOWED_ORIGINS` | in production | Comma-separated site addresses people can sign in from |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache, useful when you run more than one server |
+| `MAX_INDEX_FILES`, `MAX_INDEX_BYTES` | no | Largest repository to read. Defaults: 2,500 files and 25 MB |
+
+The client needs one: `NEXT_PUBLIC_API_URL`, the server's address. It is read at build time.
 
 > [!WARNING]
 > With `AUTH_DISABLED=true` every repository is visible to anyone who can reach the API. Use that only on your own machine.
@@ -177,6 +207,24 @@ Server variables (`server/.env`):
 10. If other people will install the App, make it public under **Advanced**.
 
 For local development, expose port 3001 with a tunnel such as `smee.io` or `ngrok`.
+
+## Deploy
+
+The website and the server deploy separately from this one repository.
+
+| | Website | Server |
+|---|---|---|
+| Runs on | Vercel, or any Next.js host | Railway, or any Node.js 22 host |
+| Root directory | `client` | `server` |
+| Build | `npm run build` | `npm run build` |
+| Start | `npm start` | `npm start` |
+| Set | `NEXT_PUBLIC_API_URL` | The [server variables](#configuration) |
+
+1. Run `npx prisma migrate deploy` against the production database before each release that adds a migration.
+2. Add the website's address to `ALLOWED_ORIGINS` on the server, or sign-in is refused.
+3. Point the GitHub App's webhook at the server, and its callback and setup URLs at the website.
+
+To check it, open `https://<your-site>/api/me`. It answers `{"user":null}` when you're signed out.
 
 ## API
 
@@ -197,15 +245,18 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 | GET | `/jobs/:queue/:id` 🔒 | Job progress |
 | GET | `/dependencies`, `/dependencies/symbols`, `/dependencies/hotspots` | Dependency graph |
 
-The webhook receiver is `POST /webhook`, outside `/api`.
+The webhook receiver is `POST /webhook`, outside `/api`. The browser reaches `/api` through the website's own address, which keeps the sign-in cookie first-party.
 
 ## Project structure
 
 ```text
 CORTEX/
 ├── client/                 Next.js app
-│   ├── app/                Landing page, login, dashboard
-│   ├── components/         Dashboard and landing components
+│   ├── app/                Landing page, sign-in, setup, dashboard
+│   ├── components/
+│   │   ├── brand/          Logo, and tokens.ts: every brand colour and font
+│   │   ├── dashboard/      Sidebar, search and review views
+│   │   └── signal/         Landing page and its cheetah film
 │   └── lib/api.ts          Typed API client
 ├── server/
 │   ├── index.ts            Single-process entry point
@@ -216,6 +267,7 @@ CORTEX/
 │   ├── package/            AST, auth, cache, database, GitHub, queue
 │   ├── prisma/             Schema and migrations
 │   └── test/
+├── docs/                   Diagram and screenshots
 ├── .cortexrc.json          Rules CORTEX enforces on itself
 └── .github/workflows/      CI
 ```
@@ -228,6 +280,7 @@ CORTEX/
 | `server` | `npm run dev:api` · `dev:webhook` · `dev:worker` | Run one service on its own |
 | `server` | `npm test` | Build and run unit tests |
 | `server` | `npm run check:rules` | Check this repository against its rules |
+| `server` | `npm run eval` | Score accuracy against [hand-labelled pull requests](server/eval/README.md) |
 | `server` | `npm run build && npm start` | Production server |
 | `client` | `npm run lint` · `npm run build` | Lint and production build |
 
@@ -237,7 +290,8 @@ CI runs the schema check, migrations, tests and rules for the server, then type 
 
 - Precise call edges cover TypeScript and JavaScript only.
 - Dynamic calls, reflection and runtime dependency injection may be missed.
-- The dependency graph reflects the last indexed default branch.
+- The graph reflects the default branch as last read.
+- Files over 500 KB or 15,000 lines are skipped, and so are generated folders such as `dist` and `vendor`.
 
 ## Credits
 
