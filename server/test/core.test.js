@@ -913,3 +913,101 @@ test('getIndexSkipReason and formatCommentBody surface skipped files and file co
   assert.match(body, /vendor\/lib\.js/);
   assert.match(body, /Indexing skips/);
 });
+
+const { resolveGithubAccess } = require('../dist/package/github/user-access');
+const { buildTeamRepoWhere, teamAllows } = require('../dist/app/api-service/middleware/auth');
+
+function accessClients({ installations, repos = {}, userError, personal, appError }) {
+  const list = 'listInstallations';
+  const listRepos = 'listRepos';
+  return {
+    appId: '42',
+    user: () => ({
+      rest: {
+        apps: {
+          listInstallationsForAuthenticatedUser: list,
+          listInstallationReposForAuthenticatedUser: listRepos,
+        },
+      },
+      paginate: async (route, params) => {
+        if (userError) throw Object.assign(new Error('denied'), { status: userError });
+        return route === list ? installations : (repos[params.installation_id] ?? []);
+      },
+    }),
+    app: () => ({
+      rest: {
+        apps: {
+          getUserInstallation: async () => {
+            if (appError) throw Object.assign(new Error('nope'), { status: appError });
+            return { data: personal };
+          },
+        },
+      },
+    }),
+  };
+}
+const me = { githubUserId: '7', username: 'me', userToken: 'token' };
+const orgInstall = { id: 1, app_id: 42, account: { id: 99, login: 'acme' }, created_at: '2026-01-01T00:00:00Z' };
+
+test('resolveGithubAccess finds a teammate\'s org installation and ignores other apps', async () => {
+  const access = await resolveGithubAccess(
+    me,
+    accessClients({
+      installations: [orgInstall, { ...orgInstall, id: 2, app_id: 1000 }],
+      repos: { 1: [{ owner: { login: 'acme' }, name: 'web', permissions: { push: true, admin: false } }] },
+    }),
+  );
+  assert.equal(access.status, 'installed');
+  assert.deepEqual(access.installations.map((i) => i.id), [1]);
+  assert.deepEqual(access.installations[0].repos, [
+    { owner: 'acme', name: 'web', canPush: true, canAdmin: false },
+  ]);
+});
+
+test('resolveGithubAccess only reports not_installed when GitHub says so', async () => {
+  const status = async (opts, identity = me) =>
+    (await resolveGithubAccess(identity, accessClients(opts))).status;
+  assert.equal(await status({ installations: [] }), 'not_installed');
+  assert.equal(await status({ userError: 403, appError: 404 }), 'not_installed');
+  assert.equal(await status({ userError: 403, appError: 500 }), 'unknown');
+  assert.equal(await status({}, { ...me, userToken: null, username: null }), 'unknown');
+  const personal = { id: 5, account: { id: 7 }, created_at: '2026-01-01T00:00:00Z' };
+  assert.equal(await status({ userError: 403, personal }), 'installed');
+  // A renamed username now owned by someone else must not match.
+  assert.equal(await status({ userError: 403, personal: { ...personal, account: { id: 8 } } }), 'unknown');
+});
+
+test('teammates only reach the repos and actions GitHub grants them', () => {
+  const access = {
+    status: 'installed',
+    installations: [
+      {
+        id: 1,
+        account: 'acme',
+        accountId: '99',
+        createdAt: '',
+        repos: [
+          { owner: 'acme', name: 'web', canPush: true, canAdmin: false },
+          { owner: 'acme', name: 'docs', canPush: false, canAdmin: false },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(buildTeamRepoWhere(access), [
+    { installation: { githubInstallationId: 1n }, owner: 'acme', name: { in: ['web', 'docs'] } },
+  ]);
+  assert.deepEqual(buildTeamRepoWhere(undefined), []);
+
+  const repo = (name, id = 1n) => ({
+    owner: 'acme',
+    name,
+    ownerId: 'someone',
+    installation: { githubUserId: '99', githubInstallationId: id },
+  });
+  assert.equal(teamAllows(access, repo('web'), 'run'), true);
+  assert.equal(teamAllows(access, repo('web'), 'delete'), false);
+  assert.equal(teamAllows(access, repo('docs'), 'run'), false);
+  assert.equal(teamAllows(access, repo('secret'), 'run'), false);
+  assert.equal(teamAllows(access, repo('web', 2n), 'run'), false);
+  assert.equal(teamAllows(access, { ...repo('web'), installation: null }, 'run'), false);
+});

@@ -59,7 +59,7 @@ export const HeroHeader = () => {
                                 aria-label="Cortex home"
                                 className="flex items-center"
                             >
-                                <CortexLogo variant="mono" />
+                                <CortexLogo />
                             </Link>
 
                             <button

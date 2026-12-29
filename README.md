@@ -181,7 +181,17 @@ Server variables (`server/.env`):
 3. Grant **Contents: Read**, **Pull requests: Read and write** and **Metadata: Read**.
 4. Subscribe to **Push** and **Pull request** events.
 5. Copy the App ID, private key and slug into `server/.env`.
-6. Install the App on the repositories you want reviewed.
+6. Set the **Setup URL** to `https://<your-site>/setup` and tick **Redirect on update**, so people return to Cortex after choosing repositories.
+7. Under **Account permissions**, grant **Email addresses: Read** (needed for sign-in).
+8. Under **Optional features**, opt out of user token expiration.
+9. If other people will install the App, make it public under **Advanced**.
+
+### Sign in with GitHub (Clerk)
+
+1. In Clerk, open **SSO connections**, enable **GitHub** and turn on **custom credentials**.
+2. Copy Clerk's callback URL into the GitHub App's **Callback URL**.
+3. Copy the App's **Client ID** and a new **client secret** into Clerk. Use the App's credentials, not a separate OAuth app: they let Cortex see installations made by a teammate.
+4. Turn off Clerk's other sign-in methods and any extra required sign-up fields. Cortex only shows the GitHub button.
 
 For local development, expose port 3001 with a tunnel such as `smee.io` or `ngrok`.
 
@@ -191,7 +201,7 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user when Clerk
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/health`, `/install-url`, `/stats` | Status, App install link, totals |
+| GET | `/health`, `/install-url`, `/stats` | Status, App install link and the caller's install status, totals |
 | GET | `/repos`, `/repos/:id` | Repositories |
 | POST | `/repos/index` 🔒 | Index a repository |
 | DELETE | `/repos/:id` 🔒 | Remove a repository |

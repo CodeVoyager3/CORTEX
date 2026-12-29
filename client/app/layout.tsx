@@ -66,7 +66,13 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[#F1EEE7] text-[#232323]">
-        <ClerkProvider afterSignOutUrl="/">
+        {/* Before first paint: skip the landing loader if it already played this visit. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(sessionStorage.getItem('cortex:booted'))document.documentElement.dataset.booted=''}catch(e){}`,
+          }}
+        />
+        <ClerkProvider signInUrl="/login" signUpUrl="/login" afterSignOutUrl="/">
           <ThemeProvider attribute="data-theme" defaultTheme="dark" forcedTheme="dark" enableSystem={false}>
             {children}
           </ThemeProvider>

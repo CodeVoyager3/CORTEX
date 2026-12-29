@@ -1,7 +1,12 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { reviewQueue } from '../queues';
-import { buildRepoAccessWhere, canMutateRepo, clerkEnabled } from '../middleware/auth';
+import {
+  REPO_INSTALLATION_SELECT,
+  buildRepoAccessWhere,
+  canMutateRepo,
+  clerkEnabled,
+} from '../middleware/auth';
 
 /** GET /api/reviews - all PR reviews, optionally filtered by ?repoId=. */
 export async function listReviews(req: Request, res: Response): Promise<void> {
@@ -92,15 +97,16 @@ export async function createReview(req: Request, res: Response): Promise<void> {
       where: { owner_name: { owner, name: repoName } },
       select: {
         id: true,
+        owner: true,
+        name: true,
         ownerId: true,
-        isPublicDemo: true,
         installationId: true,
-        installation: { select: { githubUserId: true } },
+        installation: REPO_INSTALLATION_SELECT,
       },
     });
 
     if (clerkEnabled) {
-      if (!repo || !canMutateRepo(req, repo)) {
+      if (!repo || !canMutateRepo(req, repo, 'run')) {
         res.status(403).json({ error: 'Not authorized to review this repository' });
         return;
       }

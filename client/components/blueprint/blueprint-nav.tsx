@@ -75,7 +75,7 @@ export function BlueprintNav() {
                     aria-label="CORTEX Home"
                     className="ca-focus flex items-center justify-center size-8 rounded-[3px] bg-white/[0.06] text-white hover:bg-white/[0.12] transition-colors"
                   >
-                    <CortexMark className="size-4 text-white" strokeWidth={3.6} />
+                    <CortexMark className="size-4 text-white" />
                   </Link>
                 </li>
 
@@ -133,7 +133,7 @@ export function BlueprintNav() {
                     aria-label="CORTEX Home"
                     className="flex items-center gap-2 text-white"
                   >
-                    <CortexMark className="size-4 text-white" strokeWidth={3.6} />
+                    <CortexMark className="size-4 text-white" />
                     <span className="text-[11px] font-medium tracking-[0.06em]">CORTEX</span>
                   </Link>
                   <button

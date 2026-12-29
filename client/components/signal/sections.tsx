@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, type Frame, prefersReducedMotion, Scramble, Slice, useInView } from './fx';
 import { ascii, backdrop, type Kind, LILAC, ring, SAGE, tile } from './tiles';
 import s from './signal.module.css';
+import { CortexMark } from '@/components/brand/cortex-logo';
 import { FAQ_ITEMS, GITHUB_REPO_URL } from '../blueprint/data';
 import type { InstallTarget } from '../blueprint/live-data';
 import { EXCERPTS, excerptUrl, RESULT } from './evidence';
@@ -24,7 +25,7 @@ export function Nav({ installTarget }: { installTarget: InstallTarget }) {
   }, []);
   return (
     <header className={s.nav} data-show={past}>
-      <a href="#top" className={s.brand}><i />Cortex</a>
+      <a href="#top" className={s.brand}><CortexMark />Cortex</a>
       <nav aria-label="Main">
         <a href="#reach">Reach</a>
         <a href="#trace">Trace</a>
@@ -33,7 +34,7 @@ export function Nav({ installTarget }: { installTarget: InstallTarget }) {
       </nav>
       <div className={s.navEnd}>
         <a href="/dashboard">Dashboard</a>
-        <a className={s.navButton} href={installTarget.href} {...external(installTarget)}>Install</a>
+        <a className={s.navButton} href={installTarget.href} {...external(installTarget)}>Get started</a>
       </div>
     </header>
   );
@@ -259,7 +260,7 @@ export function Closing({ installTarget }: { installTarget: InstallTarget }) {
       <Canvas draw={ascii} className={s.fieldCanvas} fps={20} />
       <h2 className={s.huge}><Scramble text="Merge with your eyes open." block /></h2>
       <div className={s.actions}>
-        <a className={s.button} href={installTarget.href} {...external(installTarget)}>Install on GitHub</a>
+        <a className={s.button} href={installTarget.href} {...external(installTarget)}>Continue with GitHub</a>
         <a className={s.textLink} href="/dashboard">Open the dashboard</a>
       </div>
       <footer>
