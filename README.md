@@ -43,6 +43,12 @@ There is no AI involved. Every result comes from the structure of your code and 
 | Python | Resolved by type with [Pyright](https://github.com/microsoft/pyright). What Python only decides while running, such as a call on an object of unknown type, is marked `basic` |
 | C, C++ | Resolved by type with [clangd](https://clangd.llvm.org), without building the project. Calls it can't work out, such as those in code for another system or using libraries it can't see, are matched by name and marked `basic` |
 
+How many of the files that really broke Cortex had listed, on projects not used for tuning ([method](server/eval/README.md#rename-test)):
+
+| TypeScript | Python | C | C++ |
+|---|---|---|---|
+| 93% (120 of 129) | 96% (227 of 237) | 100% (156 of 156, one project) | 86% (124 of 144) |
+
 Your code is only read, never run. If the server is short of memory, or a repository takes too long, Python and C++ are matched by name between files that import each other.
 
 ### Dashboard
@@ -301,7 +307,7 @@ CI runs the schema check, migrations, tests and rules for the server, then type 
 
 ## Limitations
 
-- Precise call edges cover TypeScript and JavaScript only.
+- C and C++ are read without building them. Generated headers, code for another system and heavy templates are traced less reliably.
 - Dynamic calls, reflection and runtime dependency injection may be missed.
 - Three or fewer repositories are added automatically. With more, you pick them in the dashboard.
 - The graph reflects the default branch as last read.

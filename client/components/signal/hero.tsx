@@ -16,8 +16,8 @@ export function Hero({ installTarget }: { installTarget: InstallTarget }) {
           </div>
         </div>
         <ul className={s.meta}>
-          <li>For TypeScript and JavaScript</li>
-          <li>Basic support for Python and C++</li>
+          <li>For TypeScript and JavaScript,</li>
+          <li>Python, C and C++</li>
         </ul>
       </div>
     </section>

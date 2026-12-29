@@ -150,12 +150,14 @@ export function Stage({ children }: { children: ReactNode }) {
       }
 
       // 5. Accuracy: every square is one file, filled as you scroll.
-      const grid = find('[data-files]')!;
-      const files = [...grid.children];
-      const listed = Number(grid.dataset.files);
-      onScroll(grid, 'top 85%', wide ? 'bottom 55%' : 'bottom 70%', (p) => {
-        const n = Math.round(p * listed);
-        files.forEach((file, i) => file.toggleAttribute('data-on', i < n));
+      gsap.utils.toArray<HTMLElement>('[data-files]').forEach((grid) => {
+        const files = [...grid.children];
+        const listed = Number(grid.dataset.files);
+        // Full by the time the row can be read, so it never looks like a worse result.
+        onScroll(grid, 'top 100%', 'top 82%', (p) => {
+          const n = Math.round(p * listed);
+          files.forEach((file, i) => file.toggleAttribute('data-on', i < n));
+        });
       });
 
       // 6. The repository frame widens to the edges of the page.
