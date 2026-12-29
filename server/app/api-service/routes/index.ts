@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { getStats } from '../controllers/stats.controller';
 import { listRepos, getRepo, indexRepo, deleteRepo } from '../controllers/repos.controller';
-import { listReviews, getReview, createReview } from '../controllers/reviews.controller';
+import { listPulls } from '../controllers/pulls.controller';
+import { listFindings, listReviews, getReview, createReview } from '../controllers/reviews.controller';
 import { getInstall } from '../controllers/install.controller';
 import { getHealth } from '../controllers/health.controller';
 import { getJob } from '../controllers/jobs.controller';
@@ -30,6 +31,8 @@ apiRouter.get('/install-url', getInstall);
 apiRouter.get('/stats', getStats);
 apiRouter.get('/repos', listRepos);
 apiRouter.get('/repos/:id', getRepo);
+apiRouter.get('/pulls', listPulls);
+apiRouter.get('/findings', listFindings);
 apiRouter.get('/reviews', listReviews);
 apiRouter.get('/reviews/:id', getReview);
 apiRouter.get('/dependencies/symbols', listSymbols);
