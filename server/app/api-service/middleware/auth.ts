@@ -46,6 +46,12 @@ function cachedGithubAccess(session: Session): Promise<GithubAccess> {
   return value;
 }
 
+/** Asks GitHub again instead of using what we remember, e.g. right after someone installs the App. */
+export function refreshGithubAccess(session: Session): Promise<GithubAccess> {
+  accessCache.delete(session.githubUserId);
+  return cachedGithubAccess(session);
+}
+
 export function forgetGithubAccess(githubUserId: string): void {
   accessCache.delete(githubUserId);
 }

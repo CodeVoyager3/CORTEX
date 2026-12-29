@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Empty, Loading, PageHead, Risk, Tabs, plural, timeAgo } from '@/components/dashboard/bits';
+import { NoRepositories } from '@/components/dashboard/connect';
 import styles from '@/components/dashboard/dashboard.module.css';
 import { affectedCount, isActive, needsLook, type PullRow, type PullState } from '@/components/dashboard/pulls';
 import { useWorkspace } from '@/components/dashboard/workspace';
@@ -88,7 +89,7 @@ function Group({ title, rows, showRepo }: { title: string; rows: PullRow[]; show
 
 export default function PullsPage() {
   const router = useRouter();
-  const { user, repos, rows, scope, loaded, error, unlisted, install, refresh, checkPull } = useWorkspace();
+  const { user, repos, rows, scope, loaded, error, unlisted, refresh, checkPull } = useWorkspace();
   const [tab, setTab] = useState<'open' | 'closed'>('open');
   const [filter, setFilter] = useState('');
 
@@ -137,12 +138,7 @@ export default function PullsPage() {
       {!loaded && <Loading label="Loading pull requests" />}
 
       {loaded && !error && repos.length === 0 && (
-        <Empty title="Choose the first repository">
-          <p>Cortex reads it once, then checks each new pull request and shows what it could break.</p>
-          {install?.installUrl
-            ? <a className={styles.primary} href={install.installUrl}>Choose repositories</a>
-            : <Link className={styles.primary} href="/dashboard/repositories">Add a repository</Link>}
-        </Empty>
+        <NoRepositories />
       )}
 
       {loaded && repos.length > 0 && (

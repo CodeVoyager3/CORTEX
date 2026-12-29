@@ -1,50 +1,10 @@
 import type { Request, Response } from 'express';
-import { getInstallUrl, listInstallationRepos } from '../../../package/github/client';
+import { getInstallUrl } from '../../../package/github/client';
 import { githubAppConfigured } from '../../../package/config/env';
-import { prisma, upsertInstallation } from '../../../package/db/prisma';
-import type { InstallStatus, UserInstallation } from '../../../package/github/user-access';
-import { indexQueue } from '../queues';
-import { authDisabled, getRequestGithub } from '../middleware/auth';
-
-/** How long GitHub's webhook gets to record a new installation before we do it ourselves. */
-const WEBHOOK_GRACE_MS = 2 * 60 * 1000;
-const recovering = new Set<number>();
-
-/**
- * Records installations whose webhook never reached us (server asleep or restarting), so
- * the user isn't left "installed" with no repositories.
- */
-async function recoverMissedInstallations(
-  installations: UserInstallation[],
-  githubUserId: string,
-): Promise<void> {
-  for (const inst of installations) {
-    if (Date.now() - new Date(inst.createdAt).getTime() < WEBHOOK_GRACE_MS) continue;
-    if (recovering.has(inst.id)) continue;
-    recovering.add(inst.id);
-    try {
-      const known = await prisma.installation.findUnique({
-        where: { githubInstallationId: BigInt(inst.id) },
-        select: { id: true },
-      });
-      if (known) continue;
-
-      const repos = await listInstallationRepos(inst.id);
-      const row = await upsertInstallation(inst.id, inst.account);
-      if (inst.accountId === githubUserId) {
-        await prisma.installation.update({ where: { id: row.id }, data: { githubUserId } });
-      }
-      for (const { owner, name } of repos) {
-        await indexQueue.add('index-repo', { kind: 'install', installationId: inst.id, owner, repo: name });
-      }
-      console.log(`[api] Recovered installation ${inst.id}; queued ${repos.length} repo(s)`);
-    } catch (err) {
-      console.warn(`[api] Could not recover installation ${inst.id}: ${(err as Error).message}`);
-    } finally {
-      recovering.delete(inst.id);
-    }
-  }
-}
+import { prisma } from '../../../package/db/prisma';
+import type { InstallStatus } from '../../../package/github/user-access';
+import { authDisabled, getRequestGithub, getSession, refreshGithubAccess } from '../middleware/auth';
+import { syncInstallations } from '../services/install-sync';
 
 /**
  * GET /api/install-url — the GitHub App install link and whether the CALLER has it installed.
@@ -67,12 +27,11 @@ export async function getInstall(req: Request, res: Response): Promise<void> {
       });
       const live = github?.access.installations ?? [];
       accounts = [...new Set([...rows.map((r) => r.owner), ...live.map((i) => i.account)])].filter(Boolean);
-      if (accounts.length > 0) status = 'installed';
-      else status = github?.access.status ?? 'not_installed';
-
-      if (github && live.length > 0) {
-        void recoverMissedInstallations(live, github.githubUserId);
-      }
+      // GitHub's answer wins. Our own record may be out of date, so it only fills in when GitHub couldn't say.
+      if (github && github.access.status !== 'unknown') status = github.access.status;
+      else if (accounts.length > 0) status = 'installed';
+      else status = github ? 'unknown' : 'not_installed';
+      if (status === 'not_installed') accounts = [];
     } catch (err) {
       console.error('[api] Error checking installation:', err);
     }
@@ -84,4 +43,23 @@ export async function getInstall(req: Request, res: Response): Promise<void> {
     status,
     accounts,
   });
+}
+
+/**
+ * POST /api/installations/sync - asks GitHub which repositories the caller gave Cortex, and
+ * starts reading any we don't have. Works even when GitHub's webhooks never reach us.
+ */
+export async function syncInstall(req: Request, res: Response): Promise<void> {
+  const session = getSession(req);
+  if (!session || !githubAppConfigured) {
+    res.json({ status: 'unknown', accounts: [], total: 0, jobs: [] });
+    return;
+  }
+  try {
+    const access = await refreshGithubAccess(session);
+    res.json(await syncInstallations(access, session.githubUserId));
+  } catch (err) {
+    console.error('[api] Could not sync installations:', err);
+    res.status(502).json({ error: 'GitHub didn’t answer. Please try again.' });
+  }
 }

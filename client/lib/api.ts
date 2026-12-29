@@ -223,6 +223,20 @@ export interface InstallInfo {
 export const getInstall = () => 
   request<InstallInfo>('/api/install-url', { signal: AbortSignal.timeout(20_000) });
 
+export interface SyncResult {
+  status: InstallInfo['status'];
+  accounts: string[];
+  /** Repositories GitHub says this user has given Cortex. */
+  total: number;
+  jobs: Array<{ repo: string; jobId: string }>;
+  /** Why GitHub couldn't answer: sign in again, or a server setting is wrong. */
+  problem?: 'signin' | 'app_mismatch' | 'app_key';
+}
+
+/** Asks GitHub which repositories the user gave Cortex and starts reading any new ones. */
+export const syncInstallations = () =>
+  request<SyncResult>('/api/installations/sync', { method: 'POST', signal: AbortSignal.timeout(60_000) });
+
 export const getHealth = () =>
   request<HealthInfo>('/api/health', { signal: AbortSignal.timeout(5000) });
 

@@ -828,13 +828,34 @@ test('resolveGithubAccess only reports not_installed when GitHub says so', async
   const status = async (opts, identity = me) =>
     (await resolveGithubAccess(identity, accessClients(opts))).status;
   assert.equal(await status({ installations: [] }), 'not_installed');
-  assert.equal(await status({ userError: 403, appError: 404 }), 'not_installed');
+  // The sign-in couldn't tell us, so "not on their own account" isn't proof: it may be on an organisation.
+  assert.equal(await status({ userError: 403, appError: 404 }), 'unknown');
   assert.equal(await status({ userError: 403, appError: 500 }), 'unknown');
   assert.equal(await status({}, { ...me, userToken: null, username: null }), 'unknown');
   const personal = { id: 5, account: { id: 7 }, created_at: '2026-01-01T00:00:00Z' };
   assert.equal(await status({ userError: 403, personal }), 'installed');
   // A renamed username now owned by someone else must not match.
   assert.equal(await status({ userError: 403, personal: { ...personal, account: { id: 8 } } }), 'unknown');
+});
+
+test('resolveGithubAccess says why GitHub could not answer', async () => {
+  const problem = async (opts) => (await resolveGithubAccess(me, accessClients(opts))).problem;
+  assert.equal(await problem({ installations: [orgInstall] }), undefined);
+  assert.equal(await problem({ installations: [{ ...orgInstall, app_id: 1000 }], appError: 404 }), 'app_mismatch');
+  assert.equal(await problem({ userError: 401, appError: 404 }), 'signin');
+  assert.equal(await problem({ userError: 500, appError: 401 }), 'app_key');
+});
+
+test('grantedRepos takes repos the caller can push to, and only asks as the App for their own account', async () => {
+  const { grantedRepos } = require('../dist/app/api-service/services/install-sync');
+  const inst = { id: 1, account: 'acme', accountId: '99', createdAt: '', repos: [] };
+  const all = async () => [{ owner: 'me', name: 'private' }];
+  assert.deepEqual(
+    await grantedRepos({ ...inst, repos: [{ owner: 'acme', name: 'web', canPush: true, canAdmin: false }, { owner: 'acme', name: 'ro', canPush: false, canAdmin: false }] }, '7', all),
+    [{ owner: 'acme', name: 'web' }],
+  );
+  assert.deepEqual(await grantedRepos(inst, '7', all), []);
+  assert.deepEqual(await grantedRepos({ ...inst, accountId: '7' }, '7', all), [{ owner: 'me', name: 'private' }]);
 });
 
 test('teammates only reach the repos and actions GitHub grants them', () => {

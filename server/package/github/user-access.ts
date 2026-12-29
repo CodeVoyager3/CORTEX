@@ -26,9 +26,18 @@ export interface UserInstallation {
   repos: AccessibleRepo[];
 }
 
+/**
+ * Why GitHub couldn't give a full answer:
+ * `signin`: the user's own sign-in was refused; signing in again fixes it.
+ * `app_mismatch`: the server's client ID and App ID belong to different GitHub Apps.
+ * `app_key`: GitHub refused the server's App ID and private key.
+ */
+export type AccessProblem = 'signin' | 'app_mismatch' | 'app_key';
+
 export interface GithubAccess {
   status: InstallStatus;
   installations: UserInstallation[];
+  problem?: AccessProblem;
 }
 
 export interface GithubIdentity {
@@ -53,12 +62,15 @@ const defaultClients: AccessClients = {
   appId: env.githubAppId,
 };
 
-function statusOf(err: unknown): number | undefined {
+export function statusOf(err: unknown): number | undefined {
   return (err as { status?: number } | null)?.status;
 }
 
-/** Every installation the user can reach, including ones a teammate set up. Null when the token can't tell us. */
-async function viaUserToken(token: string, clients: AccessClients): Promise<UserInstallation[] | null> {
+/** Every installation the user can reach, including ones a teammate set up. */
+async function viaUserToken(
+  token: string,
+  clients: AccessClients,
+): Promise<{ installations: UserInstallation[] } | { installations: null; problem?: AccessProblem }> {
   try {
     const octokit = clients.user(token);
     const request = { signal: AbortSignal.timeout(TIMEOUT_MS) };
@@ -67,7 +79,9 @@ async function viaUserToken(token: string, clients: AccessClients): Promise<User
       request,
     });
     const ours = all.filter((i) => String(i.app_id) === clients.appId);
-    return await Promise.all(
+    // A user token only ever lists the App that issued it, so other IDs mean the settings disagree.
+    if (all.length > 0 && ours.length === 0) return { installations: null, problem: 'app_mismatch' };
+    const installations = await Promise.all(
       ours.map(async (i) => {
         const repos = await octokit.paginate(
           octokit.rest.apps.listInstallationReposForAuthenticatedUser,
@@ -87,10 +101,14 @@ async function viaUserToken(token: string, clients: AccessClients): Promise<User
         };
       }),
     );
+    return { installations };
   } catch (err) {
-    // 401/403: expired, or issued by a plain OAuth app. Anything else is transient.
-    console.warn(`[github] User installation lookup unavailable (${statusOf(err) ?? 'network'})`);
-    return null;
+    const status = statusOf(err);
+    console.warn(`[github] User installation lookup unavailable (${status ?? 'network'})`);
+    // 401: expired or revoked. 403: the token came from an OAuth app, not from this GitHub App.
+    if (status === 401) return { installations: null, problem: 'signin' };
+    if (status === 403) return { installations: null, problem: 'app_mismatch' };
+    return { installations: null };
   }
 }
 
@@ -119,7 +137,12 @@ async function viaApp(identity: GithubIdentity, clients: AccessClients): Promise
       ],
     };
   } catch (err) {
-    return { status: statusOf(err) === 404 ? 'not_installed' : 'unknown', installations: [] };
+    const status = statusOf(err);
+    return {
+      status: status === 404 ? 'not_installed' : 'unknown',
+      installations: [],
+      ...(status === 401 ? { problem: 'app_key' as const } : {}),
+    };
   }
 }
 
@@ -131,10 +154,15 @@ export async function resolveGithubAccess(
     return { status: 'unknown', installations: [] };
   }
   if (identity.userToken) {
-    const installations = await viaUserToken(identity.userToken, clients);
+    const { installations, ...rest } = await viaUserToken(identity.userToken, clients);
     if (installations) {
       return { status: installations.length > 0 ? 'installed' : 'not_installed', installations };
     }
+    const access = await viaApp(identity, clients);
+    const problem = access.problem ?? ('problem' in rest ? rest.problem : undefined);
+    // Not on their own account, but they may have it through an organisation we couldn't ask about.
+    if (problem && access.status === 'not_installed') return { status: 'unknown', installations: [], problem };
+    return { ...access, ...(problem ? { problem } : {}) };
   }
   return viaApp(identity, clients);
 }
