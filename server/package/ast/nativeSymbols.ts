@@ -1,4 +1,5 @@
 import Parser from 'tree-sitter';
+import PythonGrammar from 'tree-sitter-python';
 import type { CodeChunk } from './parser';
 import { MODULE_SYMBOL } from './languages';
 
@@ -44,6 +45,8 @@ const BUILTIN_METHODS: Record<NativeLanguage, ReadonlySet<string>> = {
       'release swap count emplace push pop top load store',
   ),
 };
+
+export const isCommonPythonMethod = (name: string): boolean => BUILTIN_METHODS.py.has(name);
 
 const REFERENCE_QUERY: Record<NativeLanguage, string> = {
   py: `
@@ -200,6 +203,94 @@ function pythonImports(node: Parser.SyntaxNode): string[] {
   return [...(prefix === base ? [] : [base]), ...names.map((n) => (n === '*' ? `${base}.*` : prefix + n))];
 }
 
+type Holder = { node: Parser.SyntaxNode; name: string; isClass: boolean };
+
+/** Python functions and classes around a node, innermost first. Decorators belong to what they decorate. */
+function pythonHolders(node: Parser.SyntaxNode): Holder[] {
+  const holders: Holder[] = [];
+  for (let n = node.parent; n; n = n.parent) {
+    const target = n.type === 'decorated_definition' ? n.childForFieldName('definition') : n;
+    if (!target || holders[holders.length - 1]?.node.id === target.id) continue;
+    if (target.type !== 'function_definition' && target.type !== 'class_definition') continue;
+    const name = target.childForFieldName('name')?.text;
+    if (name) holders.push({ node: target, name, isClass: target.type === 'class_definition' });
+  }
+  return holders;
+}
+
+/**
+ * `Class.method`, `function` or `Class`. Anything inside a function counts as that function, since
+ * nothing outside can reach it separately.
+ */
+function pythonSymbol(holders: readonly Holder[], own?: string): string | null {
+  const names: string[] = [];
+  for (const holder of [...holders].reverse()) {
+    names.push(holder.name);
+    if (!holder.isClass) return names.join('.');
+  }
+  if (own) names.push(own);
+  return names.length > 0 ? names.join('.') : null;
+}
+
+export interface PythonUse {
+  name: string;
+  /** Zero-based position of the name. */
+  line: number;
+  character: number;
+  /** The function or class the use sits in, or `<module>`. */
+  from: string;
+  /** `parameter`: only its name is known, which is how pytest hands over fixtures. */
+  kind: 'use' | 'import' | 'base' | 'parameter';
+  /** `x.name` rather than `name`. */
+  attribute: boolean;
+}
+
+const USE_QUERY = '(identifier) @name';
+
+export function findPythonUses(tree: Parser.Tree, names: ReadonlySet<string>): PythonUse[] {
+  const uses: PythonUse[] = [];
+  for (const { node } of query('py:use', PythonGrammar, USE_QUERY).captures(tree.rootNode)) {
+    const name = node.text;
+    if (!names.has(name)) continue;
+    const parent = node.parent!;
+    const isField = (field: string) => parent.childForFieldName(field)?.id === node.id;
+    // Declarations: the function or class itself, a parameter, and the `x` of `f(x=1)`.
+    if (/^(function|class)_definition$|^keyword_argument$/.test(parent.type) && isField('name')) continue;
+    if (/^(lambda_parameters|global_statement|nonlocal_statement)$/.test(parent.type)) continue;
+    if (parent.type === 'assignment' && isField('left')) continue;
+    const isParameter =
+      /^(parameters|typed_parameter)$/.test(parent.type) || (/default_parameter$/.test(parent.type) && isField('name'));
+
+    const holders = pythonHolders(node);
+    const inImport =
+      parent.type === 'aliased_import' ||
+      (parent.type === 'dotted_name' && /^(import_statement|import_from_statement|aliased_import)$/.test(parent.parent?.type ?? ''));
+    if (inImport && (parent.type === 'aliased_import' || parent.lastNamedChild?.id !== node.id)) continue;
+
+    // `class Dog(Animal):` is recorded against Dog itself, to know what overrides what.
+    const list = parent.type === 'attribute' && isField('attribute') ? parent.parent : parent;
+    const isBase = list?.type === 'argument_list' && list.parent?.type === 'class_definition';
+    uses.push({
+      name,
+      line: node.startPosition.row,
+      character: node.startPosition.column,
+      from: pythonSymbol(holders) ?? MODULE_SYMBOL,
+      kind: isParameter ? 'parameter' : inImport ? 'import' : isBase ? 'base' : 'use',
+      attribute: parent.type === 'attribute' && isField('attribute'),
+    });
+  }
+  return uses;
+}
+
+/** `LIMIT = 3` at the top of a file, or `retries: int = 3` in a class: names other files can use. */
+function pythonVariable(node: Parser.SyntaxNode): string | null {
+  if (node.type !== 'assignment' || node.parent?.type !== 'expression_statement') return null;
+  const block = node.parent.parent;
+  if (block?.type !== 'module' && block?.parent?.type !== 'class_definition') return null;
+  const left = node.childForFieldName('left');
+  return left?.type === 'identifier' ? left.text : null;
+}
+
 export function extractNativeChunks(
   tree: Parser.Tree,
   content: string,
@@ -218,7 +309,23 @@ export function extractNativeChunks(
   const definitions = new Map<number, Definition>();
   // A plain stack: generated code can nest deeper than the call stack allows.
   const pending = [tree.rootNode];
+  const variables: CodeChunk[] = [];
   for (let node = pending.pop(); node; node = pending.pop()) {
+    const variable = language === 'py' ? pythonVariable(node) : null;
+    if (variable) {
+      const startLine = node.startPosition.row + 1;
+      variables.push({
+        type: 'variable',
+        name: variable,
+        symbol: pythonSymbol(pythonHolders(node), variable) ?? variable,
+        nameLine: startLine,
+        content: '',
+        startLine,
+        endLine: node.endPosition.row + 1,
+        imports,
+        calls: [],
+      });
+    }
     const found = describe(node, language);
     if (found) {
       const outer = language === 'py' && node.parent?.type === 'decorated_definition' ? node.parent : node;
@@ -233,6 +340,10 @@ export function extractNativeChunks(
           endLine: outer.endPosition.row + 1,
           imports,
           calls: [],
+          ...(language === 'py' && {
+            symbol: pythonSymbol(pythonHolders(node), found.name) ?? found.name,
+            nameLine: node.childForFieldName('name')!.startPosition.row + 1,
+          }),
         },
       });
     }
@@ -276,7 +387,8 @@ export function extractNativeChunks(
     } else moduleCalls.add(name);
   }
 
-  const chunks = [...definitions.values()].map(({ chunk, calls }) => ({ ...chunk, calls: [...calls] }));
+  const chunks: CodeChunk[] = [...definitions.values()].map(({ chunk, calls }) => ({ ...chunk, calls: [...calls] }));
+  chunks.push(...variables);
   // Keeps every file in the graph, even an empty `__init__.py` or a header of macros.
   chunks.push({
     type: 'module',

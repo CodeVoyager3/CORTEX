@@ -67,7 +67,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     }
 
     // Header prototypes only help with matching; the definition is what people look for.
-    const scope = { repositoryId: { in: allowedRepoIds }, nodeType: { not: 'declaration' } };
+    const scope = { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable'] } };
 
     let matches = await prisma.codeChunk.findMany({
       where: { ...scope, symbolName: symbol },
@@ -147,7 +147,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         ? await prisma.codeChunk.findMany({
             where: {
               repositoryId: { in: repoIds },
-              nodeType: { not: 'declaration' },
+              nodeType: { notIn: ['declaration', 'variable'] },
               symbolName: { in: rawCallees },
             },
             select: {
@@ -304,7 +304,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
       const rows = await prisma.codeChunk.findMany({
         where: {
           repositoryId: { in: allowedRepoIds },
-          nodeType: { not: 'declaration' },
+          nodeType: { notIn: ['declaration', 'variable'] },
           symbolName: { contains: query, mode: 'insensitive', notIn: ['anonymous', 'default', MODULE_SYMBOL] },
         },
         distinct: ['repositoryId', 'symbolName', 'filePath'],
@@ -324,7 +324,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
     }
 
     const chunks = await prisma.codeChunk.findMany({
-      where: { repositoryId: { in: allowedRepoIds }, nodeType: { not: 'declaration' } },
+      where: { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable'] } },
       select: {
         symbolName: true,
         nodeType: true,
@@ -419,7 +419,7 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
     }
 
     const chunks = await prisma.codeChunk.findMany({
-      where: { repositoryId: { in: allowedRepoIds }, nodeType: { not: 'declaration' } },
+      where: { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable'] } },
       select: {
         symbolName: true,
         nodeType: true,

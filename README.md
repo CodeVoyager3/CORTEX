@@ -37,7 +37,13 @@ There is no AI involved. Every result comes from the structure of your code and 
 | **One comment** | Updated in place on every push, never duplicated |
 | **Private by default** | People see only the repositories GitHub lets them see. Code isn't sent to an AI provider |
 
-TypeScript and JavaScript are resolved precisely with `ts-morph`. Python and C/C++ get a simpler analysis: functions are matched by name, but only between files that are linked through imports or includes.
+| Language | How callers are found |
+|---|---|
+| TypeScript, JavaScript | Resolved by type with `ts-morph` |
+| Python | Resolved by type with [Pyright](https://github.com/microsoft/pyright). What Python only decides while running, such as a call on an object of unknown type, is marked `basic` |
+| C, C++ | Matched by name, but only between files linked through includes |
+
+Your code is only read, never run. If the server is short of memory, Python is matched by name too.
 
 ### Dashboard
 
@@ -122,7 +128,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 |---|---|
 | Frontend | Next.js 16, React 19, Tailwind CSS 4, GSAP and Lenis for scroll |
 | Backend | Node.js 22, Express 5, TypeScript |
-| Analysis | Tree-sitter, ts-morph |
+| Analysis | Tree-sitter, ts-morph, Pyright |
 | Data | PostgreSQL 16, Prisma 7, pg-boss, Upstash Redis (optional) |
 | GitHub | GitHub App, Octokit, signed webhooks |
 
@@ -189,6 +195,8 @@ Server variables (`server/.env`):
 | `ALLOWED_ORIGINS` | in production | Comma-separated site addresses people can sign in from |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache, useful when you run more than one server |
 | `MAX_INDEX_FILES`, `MAX_INDEX_BYTES` | no | Largest repository to read. Defaults: 2,500 files and 25 MB |
+| `PYTHON_ANALYSIS` | no | `off` matches Python by name instead of starting Pyright, which needs at least 700 MB of free memory |
+| `PYTHON_ANALYSIS_SECONDS` | no | Longest Pyright may take on one repository. Default: 300 |
 
 The client needs one: `NEXT_PUBLIC_API_URL`, the server's address. It is read at build time.
 

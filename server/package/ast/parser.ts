@@ -4,7 +4,7 @@ import TypeScript from 'tree-sitter-typescript';
 import Python from 'tree-sitter-python';
 import Cpp from 'tree-sitter-cpp';
 import { isJsFamily, languageOf, type Language } from './languages';
-import { extractNativeChunks, hideCppMacros, type NativeLanguage } from './nativeSymbols';
+import { extractNativeChunks, findPythonUses, hideCppMacros, type NativeLanguage, type PythonUse } from './nativeSymbols';
 
 // 1. Define the shape of the data your worker expects
 export interface CodeChunk {
@@ -15,6 +15,13 @@ export interface CodeChunk {
   endLine: number;
   imports: string[];
   calls: string[];
+  /**
+   * The name to report a change under, when it isn't simply `name`: `Session.send` for a Python
+   * method, and the outer function for one defined inside it.
+   */
+  symbol?: string;
+  /** Line of the name itself, which is below `startLine` when there are decorators. */
+  nameLine?: number;
 }
 
 const BUILTIN_CALLEE_IGNORE = new Set([
@@ -308,6 +315,12 @@ export class ASTParser {
     }
 
     return chunks;
+  }
+
+  /** Every place a Python file uses one of `names`. */
+  public findPythonUses(content: string, names: ReadonlySet<string>): PythonUse[] {
+    this.parser.setLanguage(Python as any);
+    return findPythonUses(this.parser.parse(content), names);
   }
 
   /**

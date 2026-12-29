@@ -2,7 +2,7 @@ import { prisma } from '../../../package/db/prisma';
 import { astParser, type CodeChunk } from '../../../package/ast/parser';
 import { createImportResolver, type ImportResolver } from '../../../package/ast/importResolver';
 import { normalizePath, resolveImportsForFile } from '../../../package/ast/imports';
-import { MODULE_SYMBOL, getExtension, isSourceFile, isTestFile } from '../../../package/ast/languages';
+import { HELPER_NODE_TYPES, MODULE_SYMBOL, getExtension, isSourceFile, isTestFile } from '../../../package/ast/languages';
 import { findChangedNativeSymbols } from '../../../package/ast/nativeImpact';
 import { blastRadiusService, computeBlastRiskScore, ImpactedChunk, isBasicLangFile } from './blastRadius.service';
 import {
@@ -130,7 +130,7 @@ async function findModifiedSymbolsFromDiff(
         where: {
           repositoryId,
           filePath,
-          nodeType: { not: 'module' },
+          nodeType: { notIn: HELPER_NODE_TYPES },
           OR: hunks.map((h) => ({
             startLine: { lte: h.endLine },
             endLine: { gte: h.startLine },
@@ -252,7 +252,7 @@ export function formatCommentBody(
       ? blastRadius
         .map((impact) => {
           const loc = impact.referenceLine ? `${impact.filePath}:${impact.referenceLine}` : impact.filePath;
-          const mode = impact.resolution === 'ts-morph' ? 'ts-morph' : 'basic';
+          const mode = impact.resolution ?? 'basic';
           return `- \`${loc}\` :: \`${impact.symbolName}\` (hop ${impact.hopDepth}, ${impact.reason}, ${mode})`;
         })
         .join('\n')
@@ -293,6 +293,9 @@ export function formatCommentBody(
       : 'No blast-radius impact detected from the current index.',
     ...(mermaidBlock ? ['', mermaidBlock, ''] : []),
     blastLines,
+    ...(blastRadius.some((b) => (b.resolution ?? 'basic') === 'basic')
+      ? ['', '_Results marked `basic` are likely matches rather than certain ones, so some may be false alarms._']
+      : []),
     '',
     '### Recommended Tests to Run',
     testLines,

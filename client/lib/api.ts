@@ -269,7 +269,7 @@ export interface ReviewBlastItem {
   reason: string;
   viaSymbol?: string | null;
   referenceLine?: number | null;
-  resolution?: 'ts-morph' | 'basic';
+  resolution?: 'ts-morph' | 'pyright' | 'basic';
 }
 
 export interface ReviewListItem {

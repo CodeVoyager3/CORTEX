@@ -4,8 +4,10 @@ import { findAdded } from '../../../package/repos/selection';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
 import { createImportResolver, type ImportResolver } from '../../../package/ast/importResolver';
 import { normalizePath, resolveImportsForFile } from '../../../package/ast/imports';
-import { getExtension, isSourceFile } from '../../../package/ast/languages';
-import { extractTsSymbolEdgesAsync } from '../../../package/ast/tsEdges';
+import { SOURCE_EXTENSIONS, getExtension, isSourceFile } from '../../../package/ast/languages';
+import { EDGE_ENGINES, type EdgeEngine } from '../../../package/ast/edgeEngines';
+import type { ParsedFile } from '../../../package/ast/pyEdges';
+import type { ResolvedSymbolEdge } from '../../../package/ast/tsEdges';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,7 +34,7 @@ interface PreparedChunk {
 }
 
 /** Raise when the way code is read changes, so every repository is refreshed the next time it's read. */
-const READER_VERSION = 2;
+const READER_VERSION = 3;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -105,6 +107,44 @@ export class IndexService {
     await this.prisma.codeChunk.createMany({ data: items, skipDuplicates: true });
   }
 
+  /** Replaces one language's edges. Without fresh ones the old are dropped, and names are matched instead. */
+  private async refreshEdges(
+    repositoryId: string,
+    engine: EdgeEngine,
+    files: RepoFile[],
+    parsed: ParsedFile[],
+  ): Promise<void> {
+    let edges: ResolvedSymbolEdge[] = [];
+    if (parsed.some((f) => engine.covers(f.path))) {
+      const started = Date.now();
+      try {
+        const found = await engine.extract(files, parsed);
+        if (found) {
+          edges = found;
+          console.log(`[Index] ${engine.name}: ${edges.length} edges in ${Date.now() - started} ms`);
+        }
+      } catch (error) {
+        console.warn(`[Index] ${engine.name} did not finish, matching by name instead: ${(error as Error).message}`);
+      }
+    }
+
+    const suffixes = SOURCE_EXTENSIONS.filter((ext) => engine.covers(`x${ext}`));
+    try {
+      await this.prisma.$transaction(
+        [
+          this.prisma.symbolEdge.deleteMany({
+            where: { repositoryId, OR: suffixes.map((ext) => ({ fromFile: { endsWith: ext, mode: 'insensitive' as const } })) },
+          }),
+          ...splitIntoBatches(edges, 1000).map((batch) =>
+            this.prisma.symbolEdge.createMany({ data: batch.map((edge) => ({ repositoryId, ...edge })) }),
+          ),
+        ],
+      );
+    } catch (error) {
+      console.warn(`[Index] ${engine.name} edges were not stored: ${(error as Error).message}`);
+    }
+  }
+
   /**
    * Content-Addressable Delta Indexing workflow:
    *   1. Parse all supported files with cooperative event-loop yielding every 15 files.
@@ -175,30 +215,13 @@ export class IndexService {
     }
     await this.insertChunks(chunksToInsert);
 
-    // 3b. Extract and store verified ts-morph symbol edges for TS/JS (one project per tsconfig)
-    try {
-      const symbolEdges = await extractTsSymbolEdgesAsync(files);
-      await this.prisma.symbolEdge.deleteMany({ where: { repositoryId: repo.id } });
-      if (symbolEdges.length > 0) {
-        const edgeBatches = splitIntoBatches(symbolEdges, 1000);
-        for (const batch of edgeBatches) {
-          await this.prisma.symbolEdge.createMany({
-            data: batch.map((e) => ({
-              repositoryId: repo.id,
-              fromFile: e.fromFile,
-              fromSymbol: e.fromSymbol,
-              fromLine: e.fromLine,
-              toFile: e.toFile,
-              toSymbol: e.toSymbol,
-              toLine: e.toLine,
-              kind: e.kind,
-            })),
-          });
-        }
-      }
-      console.log(`[Index] Stored ${symbolEdges.length} verified ts-morph SymbolEdge rows.`);
-    } catch (edgeErr: any) {
-      console.warn(`[Index] SymbolEdge sync skipped: ${edgeErr?.message ?? edgeErr}`);
+    // 3b. Work out precisely who uses what, one language at a time
+    const parsedFiles = parsed.map((f) => ({
+      ...f,
+      resolvedImports: resolveImportsForFile(f.chunks[0]!.imports, f.path, resolver),
+    }));
+    for (const engine of EDGE_ENGINES) {
+      await this.refreshEdges(repo.id, engine, files, parsedFiles);
     }
 
     // 4. Everything is stored: mark this commit as indexed
