@@ -30,9 +30,11 @@ export interface UserInstallation {
  * Why GitHub couldn't give a full answer:
  * `signin`: the user's own sign-in was refused; signing in again fixes it.
  * `app_mismatch`: the server's client ID and App ID belong to different GitHub Apps.
- * `app_key`: GitHub refused the server's App ID and private key.
+ * `app_key_format`: the server's private key can't be read at all.
+ * `app_key`: the App ID is right, but the private key isn't one of this App's.
+ * `app_credentials`: GitHub refused the App ID and private key, and we can't tell which is wrong.
  */
-export type AccessProblem = 'signin' | 'app_mismatch' | 'app_key';
+export type AccessProblem = 'signin' | 'app_mismatch' | 'app_key_format' | 'app_key' | 'app_credentials';
 
 export interface GithubAccess {
   status: InstallStatus;
@@ -141,7 +143,7 @@ async function viaApp(identity: GithubIdentity, clients: AccessClients): Promise
     return {
       status: status === 404 ? 'not_installed' : 'unknown',
       installations: [],
-      ...(status === 401 ? { problem: 'app_key' as const } : {}),
+      ...(status === 401 ? { problem: 'app_credentials' as const } : {}),
     };
   }
 }
@@ -159,7 +161,8 @@ export async function resolveGithubAccess(
       return { status: installations.length > 0 ? 'installed' : 'not_installed', installations };
     }
     const access = await viaApp(identity, clients);
-    const problem = access.problem ?? ('problem' in rest ? rest.problem : undefined);
+    // What the user's own sign-in told us is more specific, so it goes first.
+    const problem = ('problem' in rest ? rest.problem : undefined) ?? access.problem;
     // Not on their own account, but they may have it through an organisation we couldn't ask about.
     if (problem && access.status === 'not_installed') return { status: 'unknown', installations: [], problem };
     return { ...access, ...(problem ? { problem } : {}) };

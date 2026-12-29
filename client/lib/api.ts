@@ -230,7 +230,7 @@ export interface SyncResult {
   total: number;
   jobs: Array<{ repo: string; jobId: string }>;
   /** Why GitHub couldn't answer: sign in again, or a server setting is wrong. */
-  problem?: 'signin' | 'app_mismatch' | 'app_key';
+  problem?: 'signin' | 'app_mismatch' | 'app_key_format' | 'app_key' | 'app_credentials';
 }
 
 /** Asks GitHub which repositories the user gave Cortex and starts reading any new ones. */

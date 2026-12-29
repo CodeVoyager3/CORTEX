@@ -843,7 +843,9 @@ test('resolveGithubAccess says why GitHub could not answer', async () => {
   assert.equal(await problem({ installations: [orgInstall] }), undefined);
   assert.equal(await problem({ installations: [{ ...orgInstall, app_id: 1000 }], appError: 404 }), 'app_mismatch');
   assert.equal(await problem({ userError: 401, appError: 404 }), 'signin');
-  assert.equal(await problem({ userError: 500, appError: 401 }), 'app_key');
+  assert.equal(await problem({ userError: 500, appError: 401 }), 'app_credentials');
+  // The sign-in's own answer is the more useful one.
+  assert.equal(await problem({ userError: 403, appError: 401 }), 'app_mismatch');
 });
 
 test('grantedRepos takes repos the caller can push to, and only asks as the App for their own account', async () => {
@@ -946,4 +948,25 @@ test('installReturnPath only handles returns from an installation, and keeps not
   assert.equal(installReturnPath({ code: 'c', state: 's', installation_id: '9' }), null);
   assert.equal(installReturnPath({ code: 'c' }), null);
   assert.equal(installReturnPath({ installation_id: '//evil.test', setup_action: 'x' }), null);
+});
+
+test('normalizePem repairs keys mangled by hosting dashboards and leaves the rest unreadable', () => {
+  const crypto = require('node:crypto');
+  const { normalizePem, isReadablePrivateKey } = require('../dist/package/config/pem');
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  for (const type of ['pkcs1', 'pkcs8']) {
+    const key = privateKey.export({ type, format: 'pem' }).trim();
+    const same = (raw, label) => assert.equal(normalizePem(raw), key, `${type} ${label}`);
+    same(key, 'as is');
+    same(key.replace(/\n/g, '\\n'), 'escaped');
+    same(`"${key.replace(/\n/g, '\\n')}"`, 'quoted');
+    same(key.replace(/\n/g, '\r\n'), 'crlf');
+    same(key.replace(/\n/g, ' '), 'spaces');
+    same(key.replace(/\n/g, ''), 'one line');
+    same(key.replace(/\n/g, '\n    '), 'indented');
+    same(Buffer.from(key).toString('base64'), 'base64');
+    assert.equal(isReadablePrivateKey(normalizePem(key)), true);
+    assert.equal(isReadablePrivateKey(normalizePem(key.slice(0, 300))), false);
+  }
+  for (const raw of ['SHA256:abc=', 'Iv1.abc', '']) assert.equal(isReadablePrivateKey(normalizePem(raw)), false);
 });

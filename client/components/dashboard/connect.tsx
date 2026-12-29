@@ -9,8 +9,12 @@ const PROBLEM: Record<NonNullable<SyncResult['problem']>, string> = {
   signin: 'GitHub didn’t accept your sign-in. Sign out, then sign in again.',
   app_mismatch:
     'The server’s GitHub settings don’t match. GITHUB_APP_ID, GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET must all come from the same GitHub App.',
+  app_key_format:
+    'The server can’t read GITHUB_APP_PRIVATE_KEY. Generate a private key in your GitHub App settings and paste the whole .pem file, including the BEGIN and END lines.',
   app_key:
-    'GitHub refused the server’s app key. Check GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY on the server, or generate a new private key.',
+    'GITHUB_APP_PRIVATE_KEY on the server isn’t a current key for this GitHub App. Generate a new one in the App’s settings and paste the whole .pem file. The App ID is right.',
+  app_credentials:
+    'GitHub refused GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY on the server. Check that both come from the same GitHub App, or generate a new private key.',
 };
 
 /** Opens GitHub in its own tab, so this page is still here to pick up the result. */
