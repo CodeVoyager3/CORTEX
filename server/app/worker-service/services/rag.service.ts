@@ -84,7 +84,7 @@ const EMBED_CONCURRENCY = 4;
 const SKELETON_MAX_LINES = 35;
 
 /** Supported file extensions — must match astParser's switch. */
-const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.cpp', '.cc', '.cxx']);
+const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
 
 // ---------------------------------------------------------------------------
 // Helpers

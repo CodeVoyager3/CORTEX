@@ -57,7 +57,7 @@ export function BlueprintProblemSection({
     >
       <div className="problem-stage relative w-full min-h-[100svh] lg:h-full max-w-[1440px] mx-auto px-6 sm:px-12 lg:px-20 py-16 lg:py-16 flex items-center">
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-          {/* Left: Headline + Monumental Scroll-Scrubbed Risk Score Odometer (00 → 52) */}
+          {/* Left: Headline + Monumental Scroll-Scrubbed Risk Score Odometer (00 → 46) */}
           <div className="lg:col-span-6 space-y-8">
             <div className="space-y-4">
               <h2 className="font-sans text-[clamp(2.25rem,3.6vw,3.15rem)] font-medium leading-[1.06] tracking-[-0.03em] text-[#232323] max-w-[15ch]">
@@ -76,7 +76,7 @@ export function BlueprintProblemSection({
                 className="text-[clamp(6rem,12.5vw,11rem)] text-[#232323]"
               />
               <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-[#5B5A56]">
-                <span>RISK SCORE OF 100 · {demoData.riskTier.toUpperCase()}</span>
+                <span>RISK SCORE OF 100 · {demoData.riskTier.toUpperCase()} · {demoData.affectedFiles} FILES</span>
                 <span className="px-2 py-0.5 rounded-[3px] bg-[#E2DFD7] text-[#232323] font-medium">
                   {demoData.sourceLabel.toUpperCase()}
                 </span>

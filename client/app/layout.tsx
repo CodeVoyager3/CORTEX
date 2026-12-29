@@ -30,7 +30,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Cortex — PR Impact Guard",
   description:
-    "Deterministic GitHub pull request blast-radius analysis powered by per-tsconfig ts-morph symbol edges, base/head diff matching, and .cortexrc.json guardrails.",
+    "Cortex shows what depends on your change, checks your architecture rules and comments on the pull request before you merge.",
   keywords: [
     "pull request review",
     "blast radius",
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Cortex — PR Impact Guard",
     description:
-      "Know which callers break before you merge. Exact TypeScript/JavaScript symbol edges, base-branch architecture rules, and risk scores on every PR.",
+      "Know what your pull request can affect before you merge.",
     type: "website",
   },
 };

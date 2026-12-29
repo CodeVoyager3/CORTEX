@@ -47,12 +47,16 @@ const SYMBOL_QUERY_STRINGS: Record<LangKey, string> = {
     (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
     (method_definition name: (property_identifier) @name) @method
     (class_declaration name: (type_identifier) @name) @class
+    (interface_declaration name: (type_identifier) @name) @interface
+    (type_alias_declaration name: (type_identifier) @name) @type
   `,
   tsx: `
     (function_declaration name: (identifier) @name) @function
     (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @function
     (method_definition name: (property_identifier) @name) @method
     (class_declaration name: (type_identifier) @name) @class
+    (interface_declaration name: (type_identifier) @name) @interface
+    (type_alias_declaration name: (type_identifier) @name) @type
   `,
   py: `
     (function_definition name: (identifier) @name) @function
@@ -136,8 +140,12 @@ export class ASTParser {
     switch (extension) {
       case '.js':
       case '.jsx':
+      case '.mjs':
+      case '.cjs':
         return { langKey: 'js', language: JavaScript };
       case '.ts':
+      case '.mts':
+      case '.cts':
         return { langKey: 'ts', language: TypeScript.typescript };
       case '.tsx':
         return { langKey: 'tsx', language: TypeScript.tsx };
@@ -285,9 +293,9 @@ export class ASTParser {
       let nodeType = '';
 
       for (const capture of match.captures) {
-        if (['function', 'method', 'class'].includes(capture.name)) {
+        if (['function', 'method', 'class', 'interface', 'type'].includes(capture.name)) {
           outerNode = capture.node;
-          nodeType = capture.name; // 'function' | 'method' | 'class'
+          nodeType = capture.name; // 'function' | 'method' | 'class' | 'interface' | 'type'
         } else if (capture.name === 'name') {
           nameNode = capture.node;
         }
@@ -299,8 +307,13 @@ export class ASTParser {
       const startLine = outerNode.startPosition.row + 1;
       const endLine = outerNode.endPosition.row + 1;
 
-      // Skip trivial 1-2 line getters/helpers unless they are top-level functions
-      if (endLine - startLine < 2 && nodeType !== 'function') {
+      // Skip trivial 1-2 line getters/helpers unless they are top-level functions or type declarations
+      if (
+        endLine - startLine < 2 &&
+        nodeType !== 'function' &&
+        nodeType !== 'interface' &&
+        nodeType !== 'type'
+      ) {
         continue;
       }
 
@@ -312,7 +325,7 @@ export class ASTParser {
 
       // Step 8: Collect callee symbols for functions/methods (class method calls live on @method chunks)
       const calls =
-        nodeType === 'class'
+        nodeType === 'class' || nodeType === 'interface' || nodeType === 'type'
           ? []
           : this.extractCalls(outerNode, language, nameNode.text);
 

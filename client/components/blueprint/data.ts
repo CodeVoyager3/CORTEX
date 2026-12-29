@@ -19,7 +19,11 @@ export interface RiskInputs {
 }
 
 export function computeRiskScore({ direct, hop2, hop3, files, findings }: RiskInputs): number {
-  return Math.min(100, 12 * direct + 6 * hop2 + 3 * hop3 + 4 * files + 10 * findings);
+  if (direct === 0 && hop2 === 0 && hop3 === 0 && files === 0 && findings === 0) return 0;
+  // The example rules are "high" severity, which the product scores at 25 (with a floor of 40).
+  const raw = 12 * direct + 6 * hop2 + 3 * hop3 + 4 * files + 25 * findings;
+  const curved = Math.round((100 * raw) / (raw + 80));
+  return Math.min(100, Math.max(findings > 0 ? 40 : 0, curved));
 }
 
 /* ─── Room 2: Staggered Diagonal Cascade (#features) ────────────────── */
@@ -34,9 +38,9 @@ export interface CascadeFeature {
 export const CASCADE_FEATURES: CascadeFeature[] = [
   {
     num: '001',
-    tag: 'FOLLOWS REAL FUNCTION CALLS',
-    body: 'See the actual functions in your repo that call what you changed—not noisy keyword matches or generic built-in helpers.',
-    trace: 'Only real callers in your repository show up on the pull request.',
+    tag: 'FOLLOWS REAL USAGE',
+    body: 'See the code in your repo that calls, renders, creates or passes along what you changed, not loose keyword matches.',
+    trace: 'Every entry points to code in your own repository.',
     indentClass: 'lg:ml-0',
   },
   {
@@ -56,7 +60,7 @@ export const CASCADE_FEATURES: CascadeFeature[] = [
   {
     num: '004',
     tag: 'RESULTS EVEN IF THE AI IS DOWN',
-    body: 'Callers, affected files, rule findings and the risk score never wait on an AI reply. If the AI step fails, the core report still posts.',
+    body: 'Callers, affected files, rule findings and the risk score do not depend on the AI. If the AI step fails, the core report still posts.',
     trace: 'You still get a clear review comment and can re-run the AI summary.',
     indentClass: 'lg:ml-0',
   },
@@ -89,7 +93,7 @@ export const IDE_REPO_FILES: IdeRepoFile[] = [
     lines: [
       '# Cortex Pull Request Report (Example)',
       '',
-      '**Risk score:** 52 of 100 · Moderate',
+      '**Risk score:** 46 of 100 · Moderate · 3 affected files',
       '> A guide to where to look, not a chance of failure.',
       '',
       '## Changed',
@@ -105,11 +109,11 @@ export const IDE_REPO_FILES: IdeRepoFile[] = [
       '- Rule finding: 1 (cart should not import billing)',
       '',
       '## Score breakdown',
-      '- Direct callers (2): +24',
-      '- Two steps away (1): +6',
-      '- Affected files (3): +12',
-      '- Rule finding (1): +10',
-      '- **Total: 52 of 100**',
+      '- Direct callers (2): +24 raw',
+      '- Two steps away (1): +6 raw',
+      '- Affected files (3): +12 raw',
+      '- Rule finding (1, high): +25 raw',
+      '- **Total: 46 of 100** (flattens from 67 raw so large PRs stay distinct)',
       '',
       'Updated in place on every push. Cortex comments and does not block merging.',
     ],
@@ -301,21 +305,21 @@ export const TICKET_PRESETS: TicketPreset[] = [
     tabLabel: 'PR #14',
     eyebrow: 'EXAMPLE PULL REQUEST · PR #14',
     value: computeRiskScore({ direct: 2, hop2: 1, hop3: 0, files: 3, findings: 1 }),
-    caption: '+24 direct · +6 two-step · +12 files · +10 rule',
+    caption: '+24 direct · +6 two-step · +12 files · +25 rule',
   },
   {
     id: 'pr19',
     tabLabel: 'PR #19',
     eyebrow: 'EXAMPLE PULL REQUEST · PR #19',
     value: computeRiskScore({ direct: 1, hop2: 1, hop3: 0, files: 2, findings: 1 }),
-    caption: '+12 direct · +6 two-step · +8 files · +10 rule',
+    caption: '+12 direct · +6 two-step · +8 files · +25 rule',
   },
   {
     id: 'pr23',
     tabLabel: 'PR #23',
     eyebrow: 'EXAMPLE PULL REQUEST · PR #23',
     value: computeRiskScore({ direct: 3, hop2: 1, hop3: 1, files: 3, findings: 1 }),
-    caption: '+36 direct · +6 two-step · +3 three-step · +12 files · +10 rule',
+    caption: '+36 direct · +6 two-step · +3 three-step · +12 files · +25 rule',
   },
   {
     id: 'pr27',
@@ -354,7 +358,7 @@ export const FAQ_ITEMS = [
   {
     code: 'Q.004',
     q: 'WHAT DOES THE RISK SCORE MEAN?',
-    a: 'It is a guide to where to look first, not a chance of failure. It adds up direct callers, indirect callers, affected files and rule findings.',
+    a: 'It is a guide to where to look first, not a chance of failure. It combines direct callers, indirect callers, affected files and rule findings on a flattening curve—so large changes stay distinguishable—and shows the affected file count beside the score.',
   },
   {
     code: 'Q.005',
@@ -363,6 +367,11 @@ export const FAQ_ITEMS = [
   },
   {
     code: 'Q.006',
+    q: 'HOW ACCURATE IS IT?',
+    a: 'We renamed code in four public TypeScript libraries not used for tuning and checked which files stopped compiling. Cortex had listed 119 of those 129 files (92%). Results vary by codebase, and changes to types alone are not traced well.',
+  },
+  {
+    code: 'Q.007',
     q: 'WHAT IF THE AI STEP IS UNAVAILABLE?',
     a: 'You still get the callers, affected files, rule findings and risk score in the pull request comment. Re-running the review can retry the AI summary.',
   },

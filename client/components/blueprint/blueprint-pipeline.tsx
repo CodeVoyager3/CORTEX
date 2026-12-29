@@ -82,7 +82,7 @@ export function BlueprintPipeline() {
           </h2>
 
           <p className="text-[16px] sm:text-[18px] leading-[1.45] text-[#DEDEDE]/80 max-w-[54ch]">
-            Diffs only show edited lines. Cortex shows the functions that depend on your
+            Diffs only show edited lines. Cortex shows the code that depends on your
             change, checks your rules from the target branch, and keeps one clear summary
             updated on your pull request.
           </p>

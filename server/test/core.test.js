@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveImportSpecifier, buildTargetKeys, resolveImportsForFile } = require('../dist/package/ast/imports');
-const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile } = require('../dist/package/ast/diff');
+const { parseDiffBaseAndHeadHunks, parseDiffHunks, pruneDiffText, isNonLogicFile, getIndexSkipReason } = require('../dist/package/ast/diff');
 const { buildChatPrompt } = require('../dist/package/ai/chat');
 const { buildReviewPrompt, capDiffForReview, selectReviewTier, parseReviewIssuesJson } = require('../dist/package/ai/review');
 const {
@@ -134,7 +134,8 @@ test('resolveImportsForFile & computeBlastRiskScore behave deterministically', (
     ],
     1,
   );
-  assert.equal(score, 36);
+  // raw = 12 + 6 + 8 + 10 = 36 -> round(100 * 36 / (36 + 80)) = 31
+  assert.equal(score, 31);
 });
 
 test('evaluateArchitectureRules flags disallowed cross-layer imports from .cortexrc.json', () => {
@@ -691,8 +692,8 @@ test('canPostPrComment requires both an installationId and configured GitHub App
 });
 
 test('computeBlastRiskScore weights findings by severity and enforces floors', () => {
-  assert.equal(computeBlastRiskScore([], [{ severity: 'low' }]), 5);
-  assert.equal(computeBlastRiskScore([], [{ severity: 'medium' }]), 12);
+  assert.equal(computeBlastRiskScore([], [{ severity: 'low' }]), 6);
+  assert.equal(computeBlastRiskScore([], [{ severity: 'medium' }]), 13);
   assert.equal(computeBlastRiskScore([], [{ severity: 'high' }]), 40);
   assert.equal(computeBlastRiskScore([], [{ severity: 'critical' }]), 65);
   assert.equal(
@@ -700,7 +701,7 @@ test('computeBlastRiskScore weights findings by severity and enforces floors', (
       [{ id: '1', filePath: 'a.ts', symbolName: 'fn', nodeType: 'function', hopDepth: 1, reason: 'direct_call' }],
       [{ severity: 'high' }],
     ),
-    41,
+    40,
   );
 });
 
@@ -813,4 +814,102 @@ test('extractTsSymbolEdges resolves HOF bindings, extended tsconfigs, and packag
     edges.some((e) => e.fromFile === 'test/lib.test.ts' && e.toFile === 'src/extra/index.ts' && e.toSymbol === 'runExtra'),
     'expected subpath package export edge test -> src/extra/index.ts::runExtra',
   );
+});
+
+test('symbol edges include new, JSX, values passed around and CommonJS, but not same-named members', () => {
+  const edges = extractTsSymbolEdges([
+    { path: 'src/lib.ts', content: 'export class View {}\nexport function mount() {}\nexport const isServer = true;\nexport const manager = { isServer: () => false };\n' },
+    { path: 'src/uses-new.ts', content: "import { View } from './lib';\nexport function a() { return new View(); }\n" },
+    { path: 'src/uses-value.ts', content: "import { mount } from './lib';\nexport function b(run: (f: () => void) => void) { run(mount); }\n" },
+    { path: 'src/uses-member.ts', content: "import { manager } from './lib';\nexport function c() { return manager.isServer(); }\n" },
+    { path: 'src/dep.js', content: 'function helper() {}\nmodule.exports = { helper };\n' },
+    { path: 'src/main.cjs', content: "const { helper } = require('./dep');\nfunction d() { helper(); }\n" },
+  ]);
+  const has = (from, to) => edges.some((e) => e.fromFile === from && e.toSymbol === to);
+  assert.ok(has('src/uses-new.ts', 'View'));
+  assert.ok(has('src/uses-value.ts', 'mount'));
+  assert.ok(has('src/main.cjs', 'helper'));
+  assert.ok(!has('src/uses-member.ts', 'isServer'));
+});
+
+test('only edited lines count as changed, not the diff context around them', () => {
+  const base = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
+  const head = base.replace('return 2', 'return 3');
+  const diff = [
+    'diff --git a/src/a.ts b/src/a.ts',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -2,5 +2,5 @@',
+    '   return 1;',
+    ' }',
+    ' export function second() {',
+    '-  return 2;',
+    '+  return 3;',
+    ' }',
+  ].join('\n');
+  const result = findModifiedSymbolsFromSnapshots(diff, {
+    baseFiles: new Map([['src/a.ts', base]]),
+    headFiles: new Map([['src/a.ts', head]]),
+  });
+  assert.deepEqual(result.modifiedSymbols, ['second']);
+});
+
+test('computeBlastRiskScore flattens instead of saturating at 100 for 7 files', () => {
+  const makeItems = (n) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(i),
+      filePath: `src/f${i}.ts`,
+      symbolName: `fn${i}`,
+      nodeType: 'function',
+      hopDepth: 1,
+      reason: 'direct_call',
+    }));
+  const s7 = computeBlastRiskScore(makeItems(7), []);
+  const s10 = computeBlastRiskScore(makeItems(10), []);
+  const s20 = computeBlastRiskScore(makeItems(20), []);
+  const s50 = computeBlastRiskScore(makeItems(50), []);
+  assert.ok(s7 < 70, `expected 7 files < 70, got ${s7}`);
+  assert.ok(s7 < s10 && s10 < s20 && s20 < s50 && s50 < 100, `expected strictly increasing below 100: ${s7},${s10},${s20},${s50}`);
+});
+
+test('type-only edits are extracted by ASTParser and traced by extractTsSymbolEdges', () => {
+  const parser = new ASTParser();
+  const typeFile = 'export interface User {\n  id: string;\n}\nexport type UserId = string;\n';
+  const chunks = parser.parseFile('src/types.ts', typeFile, '.ts');
+  const names = chunks.map((c) => c.name);
+  assert.ok(names.includes('User'), `expected interface User in ${JSON.stringify(names)}`);
+  assert.ok(names.includes('UserId'), `expected type UserId in ${JSON.stringify(names)}`);
+
+  const edges = extractTsSymbolEdges([
+    { path: 'src/types.ts', content: typeFile },
+    { path: 'src/service.ts', content: "import type { User, UserId } from './types';\nexport function getUser(id: UserId): User { return { id }; }\n" },
+    { path: 'src/admin.ts', content: "import type { User } from './types';\nexport interface Admin extends User { role: string; }\n" },
+  ]);
+  const has = (from, fromSym, toSym) =>
+    edges.some((e) => e.fromFile === from && e.fromSymbol === fromSym && e.toSymbol === toSym);
+  assert.ok(has('src/service.ts', 'getUser', 'User'), 'expected edge getUser -> User');
+  assert.ok(has('src/service.ts', 'getUser', 'UserId'), 'expected edge getUser -> UserId');
+  assert.ok(has('src/admin.ts', 'Admin', 'User'), 'expected edge Admin -> User');
+});
+
+test('getIndexSkipReason and formatCommentBody surface skipped files and file count', () => {
+  assert.match(getIndexSkipReason('vendor/lib.js'), /vendor/);
+  assert.match(getIndexSkipReason('public/app.js'), /public/);
+  assert.match(getIndexSkipReason('assets/chart.ts'), /assets/);
+  assert.match(getIndexSkipReason('src/huge.ts', 'x'.repeat(500_001)), /500 KB/);
+  assert.equal(getIndexSkipReason('src/ok.ts', 'export const a = 1;'), null);
+
+  const body = formatCommentBody(
+    [],
+    [{ id: '1', filePath: 'a.ts', symbolName: 'fn', nodeType: 'function', hopDepth: 1, reason: 'direct_call' }],
+    42,
+    ['User'],
+    ['src/types.ts', 'vendor/lib.js'],
+    58,
+    false,
+    [{ path: 'vendor/lib.js', reason: 'excluded folder `vendor/`' }],
+  );
+  assert.match(body, /Blast Risk Score: \*\*58\/100\*\* \(Moderate\) · \*\*1\*\* affected file\(s\)/);
+  assert.match(body, /vendor\/lib\.js/);
+  assert.match(body, /Indexing skips/);
 });

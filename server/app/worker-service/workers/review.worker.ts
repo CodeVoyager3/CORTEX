@@ -8,7 +8,7 @@ import { parseDiffBaseAndHeadHunks } from '../../../package/ast/diff';
 import { reviewService, type ReviewSourceSnapshot } from '../services/review.service';
 
 const MAX_SNAPSHOT_FILES = 40;
-const MAX_SNAPSHOT_BYTES = 200_000;
+const MAX_SNAPSHOT_BYTES = 500_000;
 const FETCH_CONCURRENCY = 5;
 
 async function fetchFileAtRef(

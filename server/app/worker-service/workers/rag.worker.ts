@@ -5,23 +5,15 @@ import { getOctokit, getPublicOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
 import { prisma, upsertRepository } from '../../../package/db/prisma';
+import {
+  INDEX_MAX_FILE_BYTES,
+  INDEX_MAX_FILE_LINES,
+  INDEX_SKIP_DIRS,
+} from '../../../package/ast/diff';
 import { ragService, type ChangedFile, type RepoFile } from '../services/rag.service';
 
-const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.cpp', '.cc', '.cxx']);
-const SKIP_DIRS = new Set([
-  'node_modules',
-  'dist',
-  'build',
-  '.git',
-  'vendor',
-  'coverage',
-  '.next',
-  'out',
-  '.turbo',
-  '.output',
-  'public',
-  'assets',
-]);
+const SUPPORTED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.cpp', '.cc', '.cxx']);
+const SKIP_DIRS = INDEX_SKIP_DIRS;
 
 function getExtension(filePath: string): string {
   const idx = filePath.lastIndexOf('.');
@@ -35,7 +27,7 @@ function shouldSkipPath(relativePath: string): boolean {
     return true;
   }
   if (
-    normalized.endsWith('.d.ts') ||
+    /\.d\.[mc]?ts$/.test(normalized) ||
     normalized.endsWith('.min.js') ||
     normalized.endsWith('.bundle.js') ||
     normalized.endsWith('.map')
@@ -45,8 +37,8 @@ function shouldSkipPath(relativePath: string): boolean {
   return false;
 }
 
-const MAX_FILE_BYTES = 200_000;
-const MAX_FILE_LINES = 4_000;
+const MAX_FILE_BYTES = INDEX_MAX_FILE_BYTES;
+const MAX_FILE_LINES = INDEX_MAX_FILE_LINES;
 
 function exceedsLineLimit(content: string, limit: number): boolean {
   let lines = 1;
@@ -58,7 +50,7 @@ function exceedsLineLimit(content: string, limit: number): boolean {
   return false;
 }
 
-/** Downloads the repo zipball at `ref`, extracts supported source files (<= 200KB / 4000 lines), and reads the commit SHA from the zipball root folder. */
+/** Downloads the repo zipball at `ref`, extracts supported source files (<= 500 KB / 15,000 lines, bounded by MAX_INDEX_FILES/MAX_INDEX_BYTES), and reads the commit SHA from the zipball root folder. */
 async function downloadRepositoryFiles(
   octokit: Octokit,
   owner: string,
@@ -73,6 +65,9 @@ async function downloadRepositoryFiles(
   const zip = new AdmZip(zipBuffer);
   const files: RepoFile[] = [];
   let headSha: string | null = null;
+  let totalBytes = 0;
+  let skippedOversize = 0;
+  let skippedByCap = 0;
 
   const entries = zip.getEntries();
   for (let i = 0; i < entries.length; i++) {
@@ -90,22 +85,31 @@ async function downloadRepositoryFiles(
     }
 
     if (entry.isDirectory) continue;
-    if (entry.header.size > MAX_FILE_BYTES) continue;
-
     const relativePath = entry.entryName.split('/').slice(1).join('/');
     if (!relativePath || shouldSkipPath(relativePath)) continue;
     const isTsConfig =
-      relativePath === 'tsconfig.json' ||
-      relativePath.endsWith('/tsconfig.json') ||
+      /(^|\/)(tsconfig[^/]*|jsconfig)\.json$/.test(relativePath) ||
       relativePath === 'package.json' ||
       relativePath.endsWith('/package.json');
     if (!isTsConfig && !SUPPORTED_EXTENSIONS.has(getExtension(relativePath))) continue;
 
+    if (entry.header.size > MAX_FILE_BYTES) {
+      skippedOversize += 1;
+      continue;
+    }
+
+    if (files.length >= env.maxIndexFiles || totalBytes >= env.maxIndexBytes) {
+      skippedByCap += 1;
+      continue;
+    }
+
     try {
       const content = entry.getData().toString('utf-8');
       if (content.length > MAX_FILE_BYTES || exceedsLineLimit(content, MAX_FILE_LINES)) {
+        skippedOversize += 1;
         continue;
       }
+      totalBytes += content.length;
       files.push({ path: relativePath, content });
     } catch (err) {
       console.warn(`[RAG Worker] Skipping ${relativePath}: ${(err as Error).message}`);
@@ -113,8 +117,13 @@ async function downloadRepositoryFiles(
   }
 
   console.log(
-    `[RAG Worker] Extracted ${files.length} supported source files from zipball (sha=${headSha?.slice(0, 7) ?? 'unknown'})`,
+    `[RAG Worker] Extracted ${files.length} supported source files (${Math.round(totalBytes / 1024)} KB) from zipball (sha=${headSha?.slice(0, 7) ?? 'unknown'}, skippedOversize=${skippedOversize}, skippedByCap=${skippedByCap})`,
   );
+  if (skippedByCap > 0) {
+    console.warn(
+      `[RAG Worker] Repo ${owner}/${repoName} exceeded index cap (${env.maxIndexFiles} files / ${Math.round(env.maxIndexBytes / 1_000_000)} MB); ${skippedByCap} file(s) were skipped to protect worker memory. Increase MAX_INDEX_FILES/MAX_INDEX_BYTES on a larger worker.`,
+    );
+  }
   return { files, headSha };
 }
 
@@ -247,9 +256,8 @@ async function handlePush(job: Extract<RagJobData, { kind: 'push' }>): Promise<v
   const hasTsOrConfigChange = rawChanged.some((f) => {
     const p = f.path.replace(/\\/g, '/');
     return (
-      p === 'tsconfig.json' ||
-      p.endsWith('/tsconfig.json') ||
-      /\.(ts|tsx|js|jsx)$/i.test(p)
+      /(^|\/)(tsconfig[^/]*|jsconfig)\.json$/.test(p) ||
+      /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(p)
     );
   });
 

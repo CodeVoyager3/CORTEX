@@ -35,7 +35,7 @@ export function BlueprintIde() {
   const [termHistory, setTermHistory] = useState<Array<{ cmd: string; out: string }>>([
     {
       cmd: 'cortex check --pr 14 # example shop app',
-      out: 'risk 52/100 (moderate) · 2 direct · 1 two-step · 3 files · 1 rule finding',
+      out: 'risk 46/100 (moderate) · 3 files · 2 direct · 1 two-step · 1 rule finding',
     },
   ]);
   const termEndRef = useRef<HTMLDivElement | null>(null);
@@ -157,7 +157,7 @@ export function BlueprintIde() {
       out = CORTEXRC_SNIPPET;
       setActiveFileId('rules');
     } else if (cmd === 'score') {
-      out = '+24 direct (2) + +6 two-step (1) + +12 files (3) + +10 rule (1) = 52 of 100';
+      out = '+24 direct (2) + +6 two-step (1) + +12 files (3) + +25 rule (1) = 67 raw -> 46/100';
     }
     setTermHistory((prev) => [...prev.slice(-4), { cmd, out }]);
     setTermInput('');
@@ -392,7 +392,7 @@ export function BlueprintIde() {
             <div className="shrink-0 h-8 bg-[#181818] border-t border-white/[0.08] px-4 flex items-center justify-between gap-4 font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#9E9C95]">
               <span className="truncate">EXAMPLE PULL REQUEST · SHOP APP</span>
               <span className="hidden sm:inline truncate">
-                RISK 52 OF 100 · 3 AFFECTED FILES · 1 RULE FINDING
+                RISK 46 OF 100 · 3 AFFECTED FILES · 1 RULE FINDING
               </span>
             </div>
           </div>

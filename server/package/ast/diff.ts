@@ -23,6 +23,9 @@ export interface FileBaseHeadHunks {
   status: 'added' | 'deleted' | 'modified';
   baseHunks: DiffHunk[];
   headHunks: DiffHunk[];
+  /** Only the lines with a `-` / `+`, without the surrounding context lines. */
+  baseChanged: DiffHunk[];
+  headChanged: DiffHunk[];
 }
 
 const FILE_HEADER_RE = /^diff --git a\/([^\s]+) b\/([^\s]+)$/;
@@ -43,6 +46,15 @@ function makeHunk(startRaw: string, countRaw: string | undefined): DiffHunk | nu
 export function parseDiffBaseAndHeadHunks(diffText: string): FileBaseHeadHunks[] {
   const entries: FileBaseHeadHunks[] = [];
   let current: FileBaseHeadHunks | null = null;
+  let oldLine = 0;
+  let newLine = 0;
+  let oldLeft = 0;
+  let newLeft = 0;
+  const mark = (ranges: DiffHunk[], line: number) => {
+    const last = ranges[ranges.length - 1];
+    if (last && line <= last.endLine + 1) last.endLine = Math.max(last.endLine, line);
+    else ranges.push({ startLine: line, endLine: line });
+  };
 
   for (const line of diffText.split('\n')) {
     const fileMatch = FILE_HEADER_RE.exec(line);
@@ -61,12 +73,38 @@ export function parseDiffBaseAndHeadHunks(diffText: string): FileBaseHeadHunks[]
         status: 'modified',
         baseHunks: [],
         headHunks: [],
+        baseChanged: [],
+        headChanged: [],
       };
+      oldLeft = 0;
+      newLeft = 0;
       entries.push(current);
       continue;
     }
 
     if (!current) continue;
+
+    if (oldLeft > 0 || newLeft > 0) {
+      const sign = line[0];
+      if (sign === '+') {
+        mark(current.headChanged, newLine++);
+        newLeft--;
+        continue;
+      }
+      if (sign === '-') {
+        mark(current.baseChanged, oldLine++);
+        oldLeft--;
+        continue;
+      }
+      if (sign === ' ' || line === '') {
+        oldLine++;
+        newLine++;
+        oldLeft--;
+        newLeft--;
+        continue;
+      }
+      if (sign === '\\') continue;
+    }
 
     if (line.startsWith('--- /dev/null')) {
       current.status = 'added';
@@ -83,6 +121,10 @@ export function parseDiffBaseAndHeadHunks(diffText: string): FileBaseHeadHunks[]
       const headHunk = makeHunk(hunkMatch[3]!, hunkMatch[4]);
       if (baseHunk) current.baseHunks.push(baseHunk);
       if (headHunk) current.headHunks.push(headHunk);
+      oldLine = Number(hunkMatch[1]);
+      newLine = Number(hunkMatch[3]);
+      oldLeft = hunkMatch[2] !== undefined ? Number(hunkMatch[2]) : 1;
+      newLeft = hunkMatch[4] !== undefined ? Number(hunkMatch[4]) : 1;
     }
   }
 
@@ -127,6 +169,53 @@ const IGNORED_DIFF_PATTERNS = [
   /\.(min\.js|min\.css|map|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|eot|pdf)$/i,
   /(^|\/)(dist|build|\.next|out|coverage|migrations)\//i,
 ];
+
+/** Shared repository indexing skip directories and per-file size caps. */
+export const INDEX_SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  '.git',
+  'vendor',
+  'coverage',
+  '.next',
+  'out',
+  '.turbo',
+  '.output',
+  'public',
+  'assets',
+]);
+export const INDEX_MAX_FILE_BYTES = 500_000;
+export const INDEX_MAX_FILE_LINES = 15_000;
+
+/**
+ * Returns the reason a file path is excluded from repository indexing, or null if indexable.
+ */
+export function getIndexSkipReason(
+  relativePath: string,
+  content?: string,
+): string | null {
+  const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const segments = normalized.split('/');
+  const skippedDir = segments.slice(0, -1).find((seg) => seg.startsWith('.') || INDEX_SKIP_DIRS.has(seg));
+  if (skippedDir) return `excluded folder \`${skippedDir}/\``;
+  if (/\.d\.[mc]?ts$/.test(normalized)) return 'declaration file (`.d.ts`)';
+  if (normalized.endsWith('.min.js') || normalized.endsWith('.bundle.js') || normalized.endsWith('.map')) {
+    return 'generated bundle/sourcemap';
+  }
+  if (content !== undefined) {
+    if (content.length > INDEX_MAX_FILE_BYTES) {
+      return `exceeds ${Math.round(INDEX_MAX_FILE_BYTES / 1000)} KB`;
+    }
+    let lines = 1;
+    for (let i = 0; i < content.length; i++) {
+      if (content.charCodeAt(i) === 10 && ++lines > INDEX_MAX_FILE_LINES) {
+        return `exceeds ${INDEX_MAX_FILE_LINES.toLocaleString('en-US')} lines`;
+      }
+    }
+  }
+  return null;
+}
 
 export function shouldSkipDiffFile(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, '/').replace(/^\/+/, '');

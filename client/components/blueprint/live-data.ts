@@ -52,8 +52,8 @@ export interface LandingReviewData {
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 function getRiskTier(score: number): 'low' | 'moderate' | 'high' {
-  if (score >= 70) return 'high';
-  if (score >= 40) return 'moderate';
+  if (score >= 65) return 'high';
+  if (score >= 30) return 'moderate';
   return 'low';
 }
 
@@ -80,11 +80,11 @@ export const EXAMPLE_SHOP_DATA: LandingReviewData = {
   twoStepCount: 1,
   affectedFiles: 3,
   ruleFindings: 1,
-  riskScore: 52,
+  riskScore: 46,
   riskTier: 'moderate',
   graphHeader: 'EXAMPLE PULL REQUEST · SHOP APP',
-  telemetrySummary: 'RISK 52 · 2 DIRECT · 1 TWO-STEP',
-  compactTelemetrySummary: 'RISK 52 · 2 DIRECT',
+  telemetrySummary: 'RISK 46 · 3 FILES · 2 DIRECT · 1 TWO-STEP',
+  compactTelemetrySummary: 'RISK 46 · 3 FILES',
   graphNodes: [
     {
       id: 'root',
@@ -148,8 +148,8 @@ export const EXAMPLE_SHOP_DATA: LandingReviewData = {
       tag: 'AFFECTED SCOPE',
       compactTag: 'SCOPE',
       title: '3 affected files',
-      subtitle: 'risk 52 · moderate',
-      compactSubtitle: 'risk 52',
+      subtitle: 'risk 46 · moderate',
+      compactSubtitle: 'risk 46',
       variant: 'hop2',
     },
   ],
@@ -185,8 +185,8 @@ export const EXAMPLE_SHOP_DATA: LandingReviewData = {
       code: '04 / COMMENT',
       title: 'One pull request comment, kept up to date',
       lines: [
-        'risk score: 52 of 100 · moderate',
-        'score parts: +24 direct, +6 two-step, +12 files, +10 rule',
+        'risk score: 46 of 100 · moderate · 3 affected files',
+        'raw signals: +24 direct, +6 two-step, +12 files, +25 rule (67 raw -> 46 curved)',
         'updated in place when new commits arrive',
       ],
     },
@@ -197,28 +197,28 @@ export const EXAMPLE_SHOP_DATA: LandingReviewData = {
       groupPts: '+24',
       label: '2 DIRECT (CHECKOUT, PREVIEWCART)',
       pts: '+24',
-      cumPts: 24,
+      cumPts: 23,
     },
     {
       group: 'TWO STEPS AWAY',
       groupPts: '+6',
       label: '1 CALLER (SUBMITORDER)',
       pts: '+6',
-      cumPts: 30,
+      cumPts: 27,
     },
     {
       group: 'AFFECTED FILES',
       groupPts: '+12',
       label: '3 FILES AFFECTED BY CHANGE',
       pts: '+12',
-      cumPts: 42,
+      cumPts: 34,
     },
     {
       group: 'RULE FINDING',
-      groupPts: '+10',
+      groupPts: '+25',
       label: '1 RULE FINDING FLAGGED',
-      pts: '+10',
-      cumPts: 52,
+      pts: '+25',
+      cumPts: 46,
     },
   ],
 };

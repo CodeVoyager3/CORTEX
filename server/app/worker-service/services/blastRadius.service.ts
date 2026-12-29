@@ -106,7 +106,10 @@ export function computeBlastRiskScore(
     impactedFiles.size * 4 +
     issueScore;
 
-  return Math.min(100, Math.max(severityFloor, Math.round(rawScore)));
+  // Asymptotic curve so large PRs stay distinguishable instead of saturating at 100 at 7 files.
+  const curvedScore = Math.round((100 * rawScore) / (rawScore + 80));
+
+  return Math.min(100, Math.max(severityFloor, curvedScore));
 }
 
 interface SymbolEdgeBlastRow {
@@ -234,6 +237,7 @@ export class BlastRadiusService {
     repositoryId: string,
     modifiedFiles: string[],
     modifiedSymbols: string[],
+    symbolsByFile?: Map<string, string[]>,
   ): Promise<ImpactedChunk[]> {
     if (modifiedFiles.length === 0 && modifiedSymbols.length === 0) {
       return [];
@@ -252,6 +256,16 @@ export class BlastRadiusService {
 
     const plan = buildBlastFallbackPlan(modifiedFiles, hasTsMorphEdges);
 
+    // Each changed file is filtered by its own changed symbols. A file where no symbol was
+    // identified counts all of its dependents, instead of being hidden by another file's names.
+    const symbolKeys: string[] = [];
+    const wholeFiles: string[] = [];
+    for (const file of plan.tsJsFiles) {
+      const names = symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols;
+      if (names.length === 0) wholeFiles.push(file);
+      else for (const name of names) symbolKeys.push(`${file}::${name}`);
+    }
+
     // Attempt verified ts-morph SymbolEdge traversal for TS/JS files (or symbol-only queries)
     if (plan.shouldRunTsMorph) {
       try {
@@ -268,7 +282,8 @@ export class BlastRadiusService {
             WHERE e."repositoryId" = ${repositoryId}
               AND (
                 (cardinality(${plan.tsJsFiles}::text[]) > 0 AND e."toFile" = ANY(${plan.tsJsFiles}::text[])
-                  AND (cardinality(${modifiedSymbols}::text[]) = 0 OR e."toSymbol" = ANY(${modifiedSymbols}::text[])))
+                  AND (e."toFile" = ANY(${wholeFiles}::text[])
+                    OR (e."toFile" || '::' || e."toSymbol") = ANY(${symbolKeys}::text[])))
                 OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
                   AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
               )
