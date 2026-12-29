@@ -8,7 +8,7 @@ import { AuthShell, Busy } from '@/components/auth/auth-shell';
 import { useSession } from '@/components/auth/use-session';
 import { setupSkipped, skipSetup } from '@/components/auth/setup-skip';
 import styles from '@/components/auth/auth.module.css';
-import { getInstall, listRepos, type ApiRepo } from '@/lib/api';
+import { getInstall, listRepos, syncInstallations, type ApiRepo } from '@/lib/api';
 
 type Step = 'checking' | 'finishing' | 'install' | 'requested' | 'repos';
 
@@ -60,7 +60,8 @@ export default function SetupPage() {
         setInstallUrl(info.installUrl);
         setStep('install');
       } else {
-        // Installed, skipped, or we couldn't check: never hold anyone here.
+        // Installed, skipped, or we couldn't check: never hold anyone here. The dashboard
+        // asks GitHub for the repositories itself.
         router.replace('/dashboard');
       }
     };
@@ -93,7 +94,8 @@ export default function SetupPage() {
       if (mine.length > 0) setRepos(mine);
       timer = setTimeout(poll, POLL_MS);
     };
-    void poll();
+    // Don't rely on GitHub's event reaching the server: ask for the repositories directly.
+    void syncInstallations().catch(() => {}).then(poll);
     return () => {
       stopped = true;
       clearTimeout(timer);
@@ -121,9 +123,9 @@ export default function SetupPage() {
       {step === 'install' && installUrl && (
         <>
           <h1>Choose your repositories</h1>
-          <p>Pick them on GitHub. Cortex then checks every new pull request in those repositories, and you only do this once.</p>
+          <p>GitHub opens in a new tab. Pick your repositories there, then come back here. You only do this once.</p>
           <div className={styles.actions}>
-            <a className={styles.button} href={installUrl}>
+            <a className={styles.button} href={installUrl} target="_blank" rel="noreferrer">
               <FaGithub size={22} aria-hidden />Choose repositories
             </a>
             <button type="button" className={styles.link} onClick={skip}>Not now</button>

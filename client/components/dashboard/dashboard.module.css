@@ -74,6 +74,7 @@
 /* shared pieces */
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 32px; margin-bottom: 36px; }
 .head h1, .reviewHead h1 { margin: 0; font-size: clamp(34px, 4vw, 52px); font-weight: 400; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.head .actions { margin-top: 0; }
 .head p { max-width: 60ch; margin: 12px 0 0; font-size: 18px; color: var(--cx-dim); }
 .app .primary, .app .secondary, .dialog .secondary, .dialog .danger { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 1px solid transparent; font-size: 16px; font-weight: 500; white-space: nowrap; transition: background .12s; }
 .app .primary { background: var(--cx-lilac); color: var(--cx-ink); }
@@ -103,6 +104,7 @@
 .empty p { max-width: 54ch; margin: 10px 0 0; color: var(--cx-dim); }
 .empty p a { color: var(--cx-bone); text-decoration: underline; text-underline-offset: 4px; }
 .empty .primary { margin-top: 22px; }
+.empty .actions .primary { margin-top: 0; }
 .loading { display: flex; align-items: center; gap: 14px; padding: 36px 0; color: var(--cx-dim); }
 .loading svg { width: 26px; height: 26px; color: var(--cx-bone); animation: turn 1.8s cubic-bezier(.6, 0, .3, 1) infinite; }
 .problem { margin: 6px 0 0; color: var(--cx-high); font-size: 15px; }

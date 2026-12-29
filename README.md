@@ -222,7 +222,7 @@ The website and the server deploy separately from this one repository.
 
 1. Run `npx prisma migrate deploy` against the production database before each release that adds a migration.
 2. Add the website's address to `ALLOWED_ORIGINS` on the server, or sign-in is refused.
-3. Point the GitHub App's webhook at the server, and its callback and setup URLs at the website.
+3. Point the GitHub App's webhook at the server, and its callback and setup URLs at the website. If you move the server to a new host, update the webhook URL too, or new pull requests stop being checked.
 
 To check it, open `https://<your-site>/api/me`. It answers `{"user":null}` when you're signed out.
 
@@ -236,6 +236,7 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 | POST | `/auth/logout` | Sign out |
 | GET | `/health`, `/install-url`, `/stats` | Status, App install link and the caller's install status, totals |
 | GET | `/repos`, `/repos/:id` | Repositories |
+| POST | `/installations/sync` 🔒 | Ask GitHub which repositories the caller chose, and read any new ones |
 | POST | `/repos/index` 🔒 | Index a repository |
 | DELETE | `/repos/:id` 🔒 | Remove a repository |
 | GET | `/pulls` | Recent pull requests, live from GitHub |

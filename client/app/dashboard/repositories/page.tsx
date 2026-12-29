@@ -3,7 +3,8 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
 import { useState } from 'react';
-import { CopyButton, Empty, Loading, PageHead, plural } from '@/components/dashboard/bits';
+import { CopyButton, Loading, PageHead, plural } from '@/components/dashboard/bits';
+import { ChooseRepositories, NoRepositories, SyncProblem } from '@/components/dashboard/connect';
 import styles from '@/components/dashboard/dashboard.module.css';
 import { errorText, repoJobKey, useWorkspace } from '@/components/dashboard/workspace';
 import { deleteRepo, type ApiRepo } from '@/lib/api';
@@ -47,7 +48,7 @@ function RemoveDialog({ repo, onClose }: { repo: ApiRepo | null; onClose: () => 
           <Dialog.Title>Remove {repo?.name}?</Dialog.Title>
           <Dialog.Description>
             This deletes everything Cortex stored about it{repo?.reviewCount ? `, including ${plural(repo.reviewCount, 'check')}` : ''}. Nothing changes on GitHub.
-            {repo?.installationId && ' Cortex adds it again on the next push unless you also remove it from the GitHub App.'}
+            {repo?.installationId && ' To keep it out for good, also remove it from the GitHub App. Otherwise it comes back the next time Cortex checks GitHub.'}
           </Dialog.Description>
           {state.error && <p className={styles.problem} role="alert">{state.error}</p>}
           <div className={styles.actions}>
@@ -88,14 +89,19 @@ function AddForm() {
 }
 
 export default function RepositoriesPage() {
-  const { repos, loaded, error, install, isBusy, failure, readRepo, setScope } = useWorkspace();
+  const { repos, loaded, error, install, isBusy, failure, readRepo, setScope, sync, syncing } = useWorkspace();
   const [removing, setRemoving] = useState<ApiRepo | null>(null);
 
   return (
     <>
       <PageHead
         title="Repositories"
-        action={install?.installUrl && <a className={styles.primary} href={install.installUrl}>Choose repositories</a>}
+        action={repos.length > 0 && (
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondary} disabled={syncing} onClick={() => void sync()}>{syncing ? 'Checking GitHub…' : 'Check GitHub for changes'}</button>
+            <ChooseRepositories />
+          </div>
+        )}
       >
         {install?.status === 'installed' && install.accounts.length > 0
           ? `Connected to GitHub for ${install.accounts.join(', ')}. New pull requests are checked automatically.`
@@ -104,7 +110,8 @@ export default function RepositoriesPage() {
 
       {error && <p className={styles.banner} role="alert">{error}</p>}
       {!loaded && <Loading label="Loading repositories" />}
-      {loaded && !error && repos.length === 0 && <Empty title="No repositories yet"><p>Choose them on GitHub, or add a public one below.</p></Empty>}
+      {loaded && !error && repos.length === 0 && <NoRepositories />}
+      {repos.length > 0 && <SyncProblem />}
 
       {repos.length > 0 && (
         <ul className={styles.repos}>

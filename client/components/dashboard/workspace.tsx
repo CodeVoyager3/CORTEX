@@ -1,8 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { setupSkipped } from '@/components/auth/setup-skip';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { claimSetupVisit, setupSkipped } from '@/components/auth/setup-skip';
 import {
   getInstall,
   getJob,
@@ -10,11 +10,13 @@ import {
   listPulls,
   listRepos,
   listReviews,
+  syncInstallations,
   triggerReview,
   type ApiRepo,
   type InstallInfo,
   type PullSummary,
   type ReviewListItem,
+  type SyncResult,
   type User,
 } from '@/lib/api';
 import { buildPullRows, pullKey, type PullRow } from './pulls';
@@ -23,6 +25,8 @@ const SCOPE_KEY = 'cortex:repo';
 const REFRESH_MS = 60_000;
 const BUSY_REFRESH_MS = 5_000;
 const JOB_POLL_MS = 2_500;
+/** Reading jobs followed one by one; beyond this the list's own refresh is enough. */
+const MAX_FOLLOWED = 10;
 
 interface Job {
   queue: 'rag' | 'review';
@@ -43,6 +47,14 @@ interface Workspace {
   unlisted: string[] | null;
   install: InstallInfo | null;
   refresh: () => Promise<void>;
+  /** Asking GitHub which repositories Cortex was given. */
+  syncing: boolean;
+  /** The last answer, or null before the first one. */
+  synced: SyncResult | null;
+  syncError: string | null;
+  sync: () => Promise<void>;
+  /** The user went to GitHub to pick repositories: look again when they come back. */
+  expectChanges: () => void;
   isBusy: (key: string) => boolean;
   failure: (key: string) => string | undefined;
   checkPull: (repo: ApiRepo, number: number) => Promise<void>;
@@ -88,6 +100,11 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
   const [jobs, setJobs] = useState<Record<string, Job>>({});
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [synced, setSynced] = useState<SyncResult | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncBusy = useRef(false);
+  const expecting = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -121,23 +138,6 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       clearTimeout(timer);
     };
   }, [refresh, waiting]);
-
-  const hasOwnRepos = repos.some((r) => !r.isPublicDemo);
-  useEffect(() => {
-    if (!loaded || error) return;
-    let stopped = false;
-    getInstall()
-      .then((info) => {
-        if (stopped) return;
-        setInstall(info);
-        // First-time users with nothing to look at go to setup; everyone else is left alone.
-        if (!hasOwnRepos && info.status === 'not_installed' && !setupSkipped(user.id)) router.replace('/setup');
-      })
-      .catch(() => {});
-    return () => {
-      stopped = true;
-    };
-  }, [loaded, error, hasOwnRepos, user.id, router]);
 
   const say = useCallback((message: string) => setNotice(message), []);
   useEffect(() => {
@@ -186,6 +186,61 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       clearTimeout(timer);
     };
   }, [jobs, refresh, say, fail]);
+
+  const sync = useCallback(async () => {
+    if (syncBusy.current) return;
+    syncBusy.current = true;
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const result = await syncInstallations();
+      await refresh();
+      setSynced(result);
+      for (const { repo, jobId } of result.jobs.slice(0, MAX_FOLLOWED)) {
+        start(repoKey(repo), { queue: 'rag', id: jobId, done: `${repo} is ready.` });
+      }
+    } catch (err) {
+      setSyncError(errorText(err, 'GitHub couldn’t be reached.'));
+    } finally {
+      syncBusy.current = false;
+      setSyncing(false);
+    }
+  }, [refresh, start]);
+
+  useEffect(() => {
+    getInstall().then(setInstall).catch(() => {});
+  }, []);
+
+  // Nothing to show yet: ask GitHub directly instead of waiting for it to tell us.
+  const empty = loaded && !error && !repos.some((r) => !r.isPublicDemo);
+  const askedOnce = useRef(false);
+  useEffect(() => {
+    if (!loaded || error || askedOnce.current) return;
+    askedOnce.current = true;
+    if (empty) queueMicrotask(() => void sync());
+  }, [loaded, error, empty, sync]);
+
+  // First-time users go to setup; everyone else is left alone.
+  useEffect(() => {
+    if (empty && synced?.status === 'not_installed' && !setupSkipped(user.id) && claimSetupVisit(user.id)) router.replace('/setup');
+  }, [empty, synced, user.id, router]);
+
+  const expectChanges = useCallback(() => {
+    expecting.current = true;
+  }, []);
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible' || !expecting.current) return;
+      expecting.current = false;
+      void sync();
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    };
+  }, [sync]);
 
   const checkPull = useCallback(
     async (repo: ApiRepo, number: number) => {
@@ -239,6 +294,11 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       unlisted: live ? live.failed : null,
       install,
       refresh,
+      syncing,
+      synced,
+      syncError,
+      sync,
+      expectChanges,
       isBusy: (key) => key in jobs,
       failure: (key) => failures[key],
       checkPull,
@@ -246,7 +306,7 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       notice,
       say,
     }),
-    [user, repos, reviews, live, scopeId, setScope, loaded, error, install, refresh, jobs, failures, checkPull, readRepo, notice, say],
+    [user, repos, reviews, live, scopeId, setScope, loaded, error, install, refresh, syncing, synced, syncError, sync, expectChanges, jobs, failures, checkPull, readRepo, notice, say],
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
