@@ -16,6 +16,7 @@
 .link:hover { color: var(--cx-lilac); }
 .root .error { margin-top: 20px; padding-left: 14px; border-left: 3px solid var(--cx-high); color: #ffb3a1; font-size: 15px; }
 .foot { margin: 0; font-size: 14px; color: var(--cx-dim); }
+.foot a { color: var(--cx-bone); text-decoration: underline; text-underline-offset: 3px; }
 .busy { width: 64px; height: 64px; margin-bottom: 28px; animation: turn 1.8s cubic-bezier(.6, 0, .3, 1) infinite; }
 .repos { list-style: none; margin: 28px 0 0; padding: 0; max-height: 40svh; overflow-y: auto; border-top: 1px solid var(--cx-line); }
 .repos li { display: flex; justify-content: space-between; gap: 16px; padding: 13px 2px; border-bottom: 1px solid var(--cx-line); font-size: 16px; }

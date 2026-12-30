@@ -6,6 +6,7 @@ import { FaGithub } from 'react-icons/fa';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { useSession } from '@/components/auth/use-session';
 import styles from '@/components/auth/auth.module.css';
+import { policiesReady } from '@/lib/business';
 
 const ERRORS: Record<string, string> = {
   denied: 'You cancelled on GitHub. Nothing was connected.',
@@ -45,7 +46,11 @@ export default function LoginPage() {
   const message = down ? 'Cortex isn’t responding right now. Reload this page in a minute.' : error;
 
   return (
-    <AuthShell foot="Cortex only sees the repositories you choose.">
+    <AuthShell
+      foot={policiesReady
+        ? <>Cortex only sees the repositories you choose. By signing in you agree to the <a href="/terms">terms</a>. See how we handle your data under <a href="/privacy">privacy</a>.</>
+        : 'Cortex only sees the repositories you choose.'}
+    >
       <h1>Sign in to Cortex</h1>
       <p>Use your GitHub account. New here? This creates your account too.</p>
       <div className={styles.actions}>

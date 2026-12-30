@@ -338,6 +338,12 @@ Start with Razorpay's test mode: its keys, plans and webhook are separate from t
 
 People enter payment details only in Razorpay's own checkout. Who is on Pro is always what Razorpay says: its notifications only tell Cortex to ask. A failed payment leaves Pro on for a week while Razorpay retries. Cancelling keeps it until the paid month ends, and nothing is deleted afterwards.
 
+### Policy pages
+
+Razorpay asks for terms, privacy, refunds, delivery and contact pages before it allows live payments. They're written, but stay hidden until you fill in who runs your copy in [`client/lib/business.ts`](client/lib/business.ts). Then they appear at `/terms`, `/privacy`, `/refunds`, `/delivery` and `/contact`, and are linked from the footer, pricing, sign-in and checkout.
+
+They describe how this version of Cortex handles data. If you change what it stores or which services it uses, change them too, and have a lawyer read them before you rely on them.
+
 ## Limitations
 
 - C and C++ are read without building them. Generated headers, code for another system and heavy templates are traced less reliably.

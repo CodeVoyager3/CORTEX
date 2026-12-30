@@ -1,0 +1,30 @@
+.page { min-height: 100dvh; background: var(--cx-ink); color: var(--cx-bone); font-family: var(--cx-display); font-size: 17px; line-height: 1.6; }
+.page :focus-visible { outline: 2px solid var(--cx-lilac); outline-offset: 3px; }
+.page header { display: flex; align-items: center; justify-content: space-between; height: 68px; padding: 0 clamp(20px, 5vw, 72px); border-bottom: 1px solid var(--cx-line); }
+.page header a { display: inline-flex; align-items: center; min-height: 44px; }
+.page main { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 40px clamp(40px, 8vw, 120px); max-width: 1080px; margin: 0 auto; padding: clamp(48px, 9vh, 96px) 20px 120px; }
+.page nav { position: sticky; top: 32px; align-self: start; display: grid; }
+.page nav a { display: flex; align-items: center; min-height: 44px; color: var(--cx-dim); }
+.page nav a:hover, .page nav a[aria-current] { color: var(--cx-bone); }
+.page nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--cx-lilac); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.page article { max-width: 66ch; overflow-wrap: break-word; }
+.page h1 { margin: 0; font-size: clamp(40px, 6vw, 68px); font-weight: 400; line-height: 1.02; letter-spacing: -.04em; text-wrap: balance; }
+.page h2 { margin: 52px 0 0; font-size: 24px; font-weight: 400; line-height: 1.25; letter-spacing: -.02em; }
+.page article p, .page article li, .page dd { color: var(--cx-dim); }
+.page article p { margin: 14px 0 0; }
+.page .lede { margin-top: 24px; font-size: 20px; line-height: 1.5; color: var(--cx-bone); }
+.page ul { margin: 14px 0 0; padding-left: 20px; list-style: disc; }
+.page li + li { margin-top: 8px; }
+.page li::marker { color: var(--cx-sage); }
+.page strong { font-weight: 500; color: var(--cx-bone); }
+.page article a { color: var(--cx-bone); text-decoration: underline; text-decoration-color: var(--cx-dim); text-underline-offset: 4px; }
+.page article a:hover { text-decoration-color: var(--cx-lilac); }
+.page dl { margin: 28px 0 0; border-top: 1px solid var(--cx-line); }
+.page dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid var(--cx-line); }
+.page dd { margin: 0; }
+.page .updated { margin-top: 64px; font-size: 15px; }
+@media (max-width: 760px) {
+  .page main { grid-template-columns: minmax(0, 1fr); }
+  .page nav { position: static; display: flex; flex-wrap: wrap; gap: 0 22px; }
+  .page dl > div { grid-template-columns: minmax(0, 1fr); }
+}

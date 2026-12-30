@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { FaGithub } from 'react-icons/fa';
 import { CortexLogo, CortexMark } from '@/components/brand/cortex-logo';
+import { POLICIES, policiesReady } from '@/lib/business';
 import { FAQ_ITEMS, GITHUB_REPO_URL } from '../blueprint/data';
 import type { InstallTarget } from '../blueprint/live-data';
 import { EXCERPTS, excerptUrl, RESULT } from './evidence';
@@ -238,6 +239,7 @@ export function Footer() {
           <a href="/pricing">Pricing</a>
           <a href="/dashboard">Dashboard</a>
           <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+          {policiesReady && POLICIES.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
         </nav>
         <p className={s.credits}>
           Cheetah footage by <a href="https://commons.wikimedia.org/wiki/File:Cheetahs_on_the_Edge_(Director%27s_Cut).ogv" target="_blank" rel="noreferrer">Gregory Wilson</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>, cropped, graded and drawn over. Code samples from ky, <a href="/third-party/ky-license.txt">MIT licence</a>.

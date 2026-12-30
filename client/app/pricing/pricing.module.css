@@ -23,6 +23,9 @@
 .page dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 48px; margin: 72px 0 0; }
 .page dt { font-size: 20px; letter-spacing: -.015em; }
 .page dd { max-width: 44ch; margin: 8px 0 0; color: var(--cx-dim); }
+.page footer { display: flex; flex-wrap: wrap; gap: 0 28px; max-width: 1040px; margin: 0 auto; padding: 20px 20px 48px; border-top: 1px solid var(--cx-line); font-size: 15px; color: var(--cx-dim); }
+.page footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.page footer a:hover { color: var(--cx-bone); }
 @media (max-width: 720px) {
   .plans, .page dl { grid-template-columns: minmax(0, 1fr); }
 }

@@ -3,6 +3,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { cancelPlan, confirmPayment, getPlans, startSubscription, type AccountUsage, type Currency, type PlansInfo } from '@/lib/api';
+import { policiesReady } from '@/lib/business';
 import { CURRENCY_LABEL, formatPrice, likelyCurrency, openCheckout } from '@/lib/checkout';
 import { Tabs } from './bits';
 import styles from './dashboard.module.css';
@@ -75,6 +76,9 @@ function Upgrade({ account }: { account: AccountUsage }) {
             )}
             <button type="button" className={styles.primary} disabled={busy} onClick={() => void pay()}>{busy ? 'Opening payment…' : 'Upgrade to Pro'}</button>
             <p className={styles.small}>Paid securely through Razorpay.{price.currency === 'INR' ? ' UPI and cards.' : ''}</p>
+            {policiesReady && (
+              <p className={styles.small}>Renews every month until you cancel. By paying you agree to the <a href="/terms" target="_blank">terms</a> and <a href="/refunds" target="_blank">refund rules</a>.</p>
+            )}
           </>
         ) : (
           <p className={styles.small}>Ask someone who manages {account.account} on GitHub to upgrade.</p>
