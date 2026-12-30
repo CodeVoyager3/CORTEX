@@ -235,6 +235,7 @@ export function Footer() {
         </div>
         <nav aria-label="Footer">
           {LINKS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+          <a href="/pricing">Pricing</a>
           <a href="/dashboard">Dashboard</a>
           <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
         </nav>

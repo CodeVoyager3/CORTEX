@@ -1,7 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
 import { env } from '../../../package/config/env';
-import { FREE_LIMITS, limitsFor } from '../../../package/usage/limits';
+import { FREE, isExempt, planOf } from '../../../package/usage/limits';
+import { billingOf } from './billing.controller';
 import { countChecked, groupByAccount, measureRepos, monthsAround, type RepoRow } from '../../../package/usage/usage';
 import { REPO_INSTALLATION_SELECT, buildRepoAccessWhere, canMutateRepo, getRequestGithub, getSession } from '../middleware/auth';
 
@@ -27,7 +28,7 @@ async function accountIds(req: Request, logins: string[]): Promise<Map<string, s
   return ids;
 }
 
-/** GET /api/usage - what each of the caller's GitHub accounts uses, next to the Free plan's limits. */
+/** GET /api/usage - what each of the caller's GitHub accounts uses, next to the limits of its plan. */
 export async function getUsage(req: Request, res: Response): Promise<void> {
   try {
     const now = new Date();
@@ -68,8 +69,18 @@ export async function getUsage(req: Request, res: Response): Promise<void> {
       }),
     );
     res.json({
-      accounts: groups.map((group) => ({ ...group, unlimited: env.freeLimits && !limitsFor(group.account) })),
-      limits: FREE_LIMITS,
+      accounts: await Promise.all(
+        groups.map(async (group) => {
+          const id = ids.get(group.account.toLowerCase());
+          const account = id ? { id, login: group.account } : null;
+          const plan = (account && env.freeLimits ? await planOf(account).catch(() => FREE) : null) ?? FREE;
+          const unlimited = env.freeLimits && isExempt(group.account);
+          return {
+            ...group, unlimited, plan: plan.name, limits: plan.limits,
+            billing: unlimited ? null : await billingOf(req, account).catch(() => null),
+          };
+        }),
+      ),
       enforced: env.freeLimits,
       resetsAt: monthsAround(now).next.toISOString(),
     });

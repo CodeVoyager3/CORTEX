@@ -38,8 +38,8 @@ function Row({ row, showRepo }: { row: PullRow; showRepo: boolean }) {
   const free = done !== null && done.createdAt.slice(0, 7) === new Date().toISOString().slice(0, 7);
   const blocked = isActive(row) && (!done || row.outdated) && (tooBig || (usedUp && !free));
   const reason = !blocked ? null : tooBig
-    ? 'Not checked. This repository is too big for the Free plan.'
-    : `${done ? 'The new commits aren’t' : 'Not'} checked. This month’s free checks are used. They start again on ${resetDay(usage!)}.`;
+    ? 'Not checked. There isn’t enough storage left for this repository.'
+    : `${done ? 'The new commits aren’t' : 'Not'} checked. This month’s checks are used. They start again on ${resetDay(usage!)}.`;
   const findings = done?._count?.issues ?? 0;
   const callers = done ? affectedCount(done) : 0;
 

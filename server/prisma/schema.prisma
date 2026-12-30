@@ -46,6 +46,25 @@ model GithubAccount {
   @@index([login])
 }
 
+/// What Razorpay says about a subscription. Razorpay stays the source of truth.
+model Subscription {
+  id          String    @id // Razorpay's, "sub_..."
+  accountId   String // the GitHub account it pays for
+  plan        String // "pro"
+  status      String // as in Razorpay: created, authenticated, active, pending, halted, cancelled, ...
+  currency    String
+  paidUntil   DateTime? // end of the last period that was paid
+  cancelling  Boolean   @default(false) // ends with the current period
+  confirmedAt DateTime? // someone finished the checkout; Razorpay may still be charging
+  payerId     String
+  payerLogin  String
+  payUrl      String? // where the payer can fix a failed payment
+  checkedAt   DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  @@index([accountId])
+}
+
 /// One row per pull request and month. Outlives the repository, so removing one resets nothing.
 model CheckedPullRequest {
   accountId  String

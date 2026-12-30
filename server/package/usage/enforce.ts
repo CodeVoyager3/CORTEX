@@ -3,7 +3,8 @@ import { env } from '../config/env';
 import { prisma } from '../db/prisma';
 import type { ResolvedSymbolEdge } from '../ast/tsEdges';
 import { accountOfRepository, repositoriesOf, type Account } from './accounts';
-import { DATABASE_RESERVE, STORAGE_GRACE, formatBytes, limitsFor, type Limits } from './limits';
+import { billingOpen } from '../billing/subscriptions';
+import { DATABASE_RESERVE, FREE, PRO, STORAGE_GRACE, formatBytes, isExempt, planOf, type Plan } from './limits';
 import { countChecked, forgetStorage, measureStorage, monthsAround } from './usage';
 
 /**
@@ -36,24 +37,30 @@ export interface Room {
 
 export async function roomForRepositories(account: Account, wanted: number): Promise<Room> {
   const free: Room = { left: Infinity, problem: null };
-  const limits = limitsFor(account.login);
-  if (!limits || wanted <= 0) return free;
+  if (isExempt(account.login) || wanted <= 0) return free;
   const room = await orGoAhead<Room>('Repository limit', async () => {
-    if (await databaseIsNearlyFull()) {
+    const plan = await planOf(account);
+    if (!plan) return free;
+    // Whoever pays is never turned away for lack of space: that is ours to solve.
+    if (plan === FREE && (await databaseIsNearlyFull())) {
       return { left: 0, problem: 'Cortex can’t take on new repositories right now. We’re making room, so try again in a few days.' };
     }
     const used = (await repositoriesOf(account)).length;
-    const left = Math.max(0, limits.repositories - used);
-    return { left, problem: wanted > left ? repositoryProblem(account.login, used, left, limits) : null };
+    const left = Math.max(0, plan.limits.repositories - used);
+    return { left, problem: wanted > left ? repositoryProblem(account.login, used, left, plan) : null };
   });
   return room ?? free;
 }
 
-export function repositoryProblem(login: string, used: number, left: number, limits: Limits): string {
-  return left === 0
-    ? `${login} already has ${used} ${used === 1 ? 'repository' : 'repositories'}, and the Free plan includes ${limits.repositories}. Remove one to add another.`
-    : `The Free plan includes ${limits.repositories} repositories, so ${login} can add ${left} more.`;
+export function repositoryProblem(login: string, used: number, left: number, plan: Plan): string {
+  const { repositories } = plan.limits;
+  return (left === 0
+    ? `${login} already has ${used} ${used === 1 ? 'repository' : 'repositories'}, and the ${plan.name} plan includes ${repositories}. Remove one to add another.`
+    : `The ${plan.name} plan includes ${repositories} repositories, so ${login} can add ${left} more.`) + upgradeHint(plan, `${PRO.limits.repositories}`);
 }
+
+/** A word about Pro, when someone on Free could buy it. */
+const upgradeHint = (plan: Plan, amount: string) => (billingOpen && plan === FREE ? ` Pro includes ${amount}.` : '');
 
 async function databaseIsNearlyFull(): Promise<boolean> {
   if (env.maxDatabaseMb <= 0) return false;
@@ -92,15 +99,15 @@ export async function claimCheck(
     };
     if (await prisma.checkedPullRequest.findUnique({ where: { accountId_month_repository_prNumber: key } })) return ALLOWED;
 
-    const limits = limitsFor(account.login);
-    if (limits) {
+    const plan = await planOf(account);
+    if (plan) {
       const before = await prisma.pRReview.findFirst({
         where: { repositoryId: repo.id, prNumber, status: 'completed', createdAt: { gte: current } },
         select: { id: true },
       });
       const used = await countChecked(account.id, (await repositoriesOf(account)).map((r) => r.id), now);
-      if (!before && used >= limits.pullRequests) {
-        return { ...ALLOWED, refused: checkProblem(account.login, limits, current, next) };
+      if (!before && used >= plan.limits.pullRequests) {
+        return { ...ALLOWED, refused: checkProblem(account.login, plan, current, next) };
       }
     }
     await prisma.checkedPullRequest.createMany({ data: [key], skipDuplicates: true });
@@ -114,8 +121,9 @@ export async function claimCheck(
   return claim ?? ALLOWED;
 }
 
-export function checkProblem(login: string, limits: Limits, current: Date, next: Date): string {
-  return `${login} has used its ${limits.pullRequests} free checks for ${monthName(current)}. They start again on ${dayName(next)}.`;
+export function checkProblem(login: string, plan: Plan, current: Date, next: Date): string {
+  const checks = `${plan.limits.pullRequests} ${plan === FREE ? 'free ' : ''}checks`;
+  return `${login} has used its ${checks} for ${monthName(current)}. They start again on ${dayName(next)}.${upgradeHint(plan, `${PRO.limits.pullRequests} a month`)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -159,12 +167,12 @@ export function estimateBytes(chunks: readonly StoredChunk[], edges: readonly Re
 export async function claimStorage(repositoryId: string, neededBytes: number, firstRead: boolean): Promise<boolean> {
   const fits = await orGoAhead('Storage limit', async () => {
     const account = await accountOfRepository(repositoryId);
-    const limits = account && limitsFor(account.login);
-    if (account && limits) {
+    const plan = account && (await planOf(account));
+    if (account && plan) {
       const sizes = await measureStorage((await repositoriesOf(account)).map((r) => r.id));
       const now = sizes.get(repositoryId) ?? 0;
       const others = [...sizes.values()].reduce((sum, bytes) => sum + bytes, 0) - now;
-      const cap = limits.storageBytes * (firstRead ? 1 : STORAGE_GRACE);
+      const cap = plan.limits.storageBytes * (firstRead ? 1 : STORAGE_GRACE);
       // Shrinking is always welcome, also above the limit.
       if (others + neededBytes > cap && (firstRead || neededBytes > now)) {
         console.log(`[usage] ${account.login} has no room: ${formatBytes(neededBytes)} needed, ${formatBytes(Math.max(0, cap - others))} left`);
@@ -191,6 +199,6 @@ export async function holdOf(repositoryId: string): Promise<{ neededBytes: numbe
   return orGoAhead('Storage hold', async () => {
     const hold = await prisma.repositoryHold.findUnique({ where: { repositoryId } });
     const account = hold && (await accountOfRepository(repositoryId));
-    return account && limitsFor(account.login) && { neededBytes: Number(hold.neededBytes) };
+    return account && !isExempt(account.login) ? { neededBytes: Number(hold.neededBytes) } : null;
   });
 }

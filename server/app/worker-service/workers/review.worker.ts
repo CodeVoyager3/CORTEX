@@ -228,7 +228,7 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
 
   const hold = await holdOf(repo.id);
   if (hold && !repo.lastIndexedSha) {
-    await reportUnchecked(octokit, repo.id, data, `This repository needs about ${formatBytes(hold.neededBytes)} of storage, more than the Free plan has left, so Cortex couldn’t read it.`);
+    await reportUnchecked(octokit, repo.id, data, `This repository needs about ${formatBytes(hold.neededBytes)} of storage, more than its account has left, so Cortex couldn’t read it.`);
     return;
   }
   const claim = await claimCheck(repo, prNumber, octokit);
@@ -306,7 +306,7 @@ async function checkPullRequest(
 
   // Stored code that has stopped being updated can miss callers: say so where the result is read.
   const note = outOfDate
-    ? `\n\n> **Note:** storage is full on the Free plan, so this check compares with the code as of ${repo.lastIndexedSha?.slice(0, 7)}. Newer callers may be missing.`
+    ? `\n\n> **Note:** storage is full, so this check compares with the code as of ${repo.lastIndexedSha?.slice(0, 7)}. Newer callers may be missing.`
     : '';
   await postPrComment(octokit, owner, repoName, prNumber, result.commentBody + note);
   return true;

@@ -204,6 +204,8 @@ Server variables (`server/.env`):
 | `MAX_INDEX_FILES`, `MAX_INDEX_BYTES` | no | Largest repository to read. Defaults: 2,500 files and 25 MB |
 | `FREE_LIMITS` | no | `on` applies the [Free plan's limits](#limits). Off by default |
 | `UNLIMITED_ACCOUNTS` | no | Comma-separated GitHub names the limits never apply to, such as your own |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | to sell Pro | See [payments](#payments) |
+| `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_PRO_USD` | to sell Pro | The plans people pay for, `plan_…`. One is enough |
 | `MAX_DATABASE_MB` | no | Size your database plan allows. With limits on, new repositories are refused once 80% is used |
 | `PYTHON_ANALYSIS` | no | `off` matches Python by name instead of starting Pyright, which needs at least 700 MB of free memory |
 | `PYTHON_ANALYSIS_SECONDS` | no | Longest Pyright may take on one repository. Default: 300 |
@@ -314,15 +316,27 @@ CI runs the schema check, migrations, tests and rules for the server, then type 
 
 Off by default. With `FREE_LIMITS=on`, every GitHub account (a person or an organization, however many people are in it) gets:
 
-| | Free | When it's reached |
-|---|---|---|
-| Repositories | 3 | No more can be added until one is removed. Those already added stay |
-| Storage | 50 MB, about 230,000 lines of code | A new repository that doesn't fit isn't stored. One already added may grow 10% past the limit, then reviews keep using its earlier code and say so |
-| Pull requests | 50 a month | New ones aren't checked, and one comment on each says so. One that was already checked this month can be checked again freely |
+| | Free | Pro | When it's reached |
+|---|---|---|---|
+| Repositories | 3 | 15 | No more can be added until one is removed. Those already added stay |
+| Storage | 50 MB, about 230,000 lines of code | 500 MB | A new repository that doesn't fit isn't stored. One already added may grow 10% past the limit, then reviews keep using its earlier code and say so |
+| Pull requests | 50 a month | 500 a month | New ones aren't checked, and one comment on each says so. One that was already checked this month can be checked again freely |
 
 The numbers are in [`server/package/usage/limits.ts`](server/package/usage/limits.ts). If something about a limit can't be worked out, Cortex goes ahead.
 
 Jobs take turns between accounts, whether limits are on or not, and a newer push replaces older ones still waiting.
+
+## Payments
+
+Pro is sold through [Razorpay Subscriptions](https://razorpay.com/docs/payments/subscriptions/), in rupees, US dollars or both. It's on sale once the limits are on and these are set:
+
+1. In the Razorpay dashboard, create one **monthly** plan per currency. Their prices are the ones Cortex shows. Put their IDs in `RAZORPAY_PLAN_PRO_INR` and `RAZORPAY_PLAN_PRO_USD`.
+2. Generate an API key and set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. Add a webhook to `https://<your-server>/webhook/razorpay` for all `subscription.*` events. Choose a long random secret and set the same one as `RAZORPAY_WEBHOOK_SECRET`.
+
+Start with Razorpay's test mode: its keys, plans and webhook are separate from the live ones. Dollar prices also need international payments switched on in your Razorpay account.
+
+People enter payment details only in Razorpay's own checkout. Who is on Pro is always what Razorpay says: its notifications only tell Cortex to ask. A failed payment leaves Pro on for a week while Razorpay retries. Cancelling keeps it until the paid month ends, and nothing is deleted afterwards.
 
 ## Limitations
 

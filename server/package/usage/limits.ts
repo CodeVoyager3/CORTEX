@@ -1,22 +1,29 @@
 import { env } from '../config/env';
-
-/** What the Free plan includes. The only place these numbers are set. */
-export const FREE_LIMITS = {
-  repositories: 3,
-  storageBytes: 50_000_000,
-  pullRequests: 50,
-} as const;
+import { hasPro } from '../billing/subscriptions';
+import type { Account } from './accounts';
 
 export type Limits = { repositories: number; storageBytes: number; pullRequests: number };
+export interface Plan {
+  id: 'free' | 'pro';
+  name: string;
+  limits: Limits;
+}
+
+/** What each plan includes. The only place these numbers are set. */
+export const FREE: Plan = { id: 'free', name: 'Free', limits: { repositories: 3, storageBytes: 50_000_000, pullRequests: 50 } };
+export const PRO: Plan = { id: 'pro', name: 'Pro', limits: { repositories: 15, storageBytes: 500_000_000, pullRequests: 500 } };
 
 /** A repository already being watched may grow this far past the limit before updates stop. */
 export const STORAGE_GRACE = 1.1;
-/** New repositories are refused once the whole database is this full. */
+/** On the Free plan, new repositories are refused once the whole database is this full. */
 export const DATABASE_RESERVE = 0.8;
 
-/** The limits for an account, or null when it has none. */
-export function limitsFor(login: string): Limits | null {
-  return env.freeLimits && !env.unlimitedAccounts.has(login.toLowerCase()) ? FREE_LIMITS : null;
+export const isExempt = (login: string): boolean => !env.freeLimits || env.unlimitedAccounts.has(login.toLowerCase());
+
+/** The plan an account is on, or null when no limits apply to it. */
+export async function planOf(account: Account): Promise<Plan | null> {
+  if (isExempt(account.login)) return null;
+  return (await hasPro(account.id)) ? PRO : FREE;
 }
 
 /** 1,234,567 bytes as "1.2 MB". A MB is a million bytes, as in most storage plans. */

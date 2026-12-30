@@ -299,3 +299,16 @@
 @media (prefers-reduced-motion: reduce) {
   .app *, .overlay, .drawer, .search, .dialog { animation: none !important; transition: none !important; }
 }
+
+/* plan */
+.plan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; margin-bottom: 28px; padding: 28px; background: var(--cx-panel); border: 1px solid var(--cx-line); }
+.plan[data-failing] { border-left: 3px solid var(--cx-high); }
+.plan > div:first-child { flex: 1 1 340px; }
+.plan h2 { margin: 0; font-size: 24px; font-weight: 400; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.plan p { max-width: 56ch; margin: 10px 0 0; color: var(--cx-dim); }
+.plan .problem { color: var(--cx-high); }
+.plan .actions { margin-top: 0; }
+.planBuy { display: grid; justify-items: start; gap: 14px; }
+.planBuy p { margin: 0; }
+.price b { margin-right: 4px; font-size: 40px; font-weight: 400; line-height: 1; letter-spacing: -.04em; color: var(--cx-bone); }
+.planBuy .small { max-width: 34ch; font-size: 14px; }

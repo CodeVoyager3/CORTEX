@@ -5,6 +5,7 @@ import { listPulls } from '../controllers/pulls.controller';
 import { listFindings, listReviews, getReview, createReview } from '../controllers/reviews.controller';
 import { getInstall, syncInstall } from '../controllers/install.controller';
 import { getUsage } from '../controllers/usage.controller';
+import { cancel, confirm, getPlans, subscribe } from '../controllers/billing.controller';
 import { getHealth } from '../controllers/health.controller';
 import { getJob } from '../controllers/jobs.controller';
 import { getDependencies, getHotspots, listSymbols } from '../controllers/dependencies.controller';
@@ -21,6 +22,7 @@ apiRouter.get('/auth/login', startLogin);
 apiRouter.get('/auth/callback', finishLogin);
 apiRouter.post('/auth/logout', logout);
 apiRouter.get('/me', getMe);
+apiRouter.get('/plans', getPlans);
 
 apiRouter.use(attachGithubAccess);
 
@@ -42,6 +44,9 @@ apiRouter.get('/dependencies', getDependencies);
 
 // Mutating / private endpoints (require a signed-in user)
 apiRouter.get('/usage', requireApiAuth, getUsage);
+apiRouter.post('/billing/subscribe', requireApiAuth, subscribe);
+apiRouter.post('/billing/confirm', requireApiAuth, confirm);
+apiRouter.post('/billing/cancel', requireApiAuth, cancel);
 apiRouter.post('/installations/sync', requireApiAuth, syncInstall);
 apiRouter.post('/repos/index', requireApiAuth, indexRepo);
 apiRouter.delete('/repos/:id', requireApiAuth, deleteRepo);

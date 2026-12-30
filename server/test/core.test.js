@@ -915,22 +915,53 @@ test('usage adds up per GitHub account and never names repositories the viewer c
 
 test('limit messages say what is used, what helps and when it starts again', () => {
   const { checkProblem, repositoryProblem, estimateBytes } = require('../dist/package/usage/enforce');
-  const { FREE_LIMITS, formatBytes, limitsFor } = require('../dist/package/usage/limits');
+  const { FREE, PRO, formatBytes, isExempt } = require('../dist/package/usage/limits');
   const { formatUncheckedComment } = require('../dist/app/worker-service/workers/review.worker');
   const { current, next } = monthsAround(new Date('2026-12-30T10:00:00Z'));
-  const reason = checkProblem('acme', FREE_LIMITS, current, next);
+  const reason = checkProblem('acme', FREE, current, next);
   assert.equal(reason, 'acme has used its 50 free checks for December. They start again on 1 January.');
   const comment = formatUncheckedComment(7, reason);
   assert.equal(comment.startsWith('<!-- cortex-limit:pr-7 -->'), true);
   // A review's own comment must never be mistaken for this note.
   assert.equal(comment.includes('cortex-review'), false);
-  assert.equal(repositoryProblem('acme', 3, 0, FREE_LIMITS), 'acme already has 3 repositories, and the Free plan includes 3. Remove one to add another.');
-  assert.match(repositoryProblem('acme', 1, 2, FREE_LIMITS), /can add 2 more/);
+  assert.equal(repositoryProblem('acme', 3, 0, FREE), 'acme already has 3 repositories, and the Free plan includes 3. Remove one to add another.');
+  assert.match(repositoryProblem('acme', 1, 2, FREE), /can add 2 more/);
   assert.equal(formatBytes(1_240_000), '1.2 MB');
   assert.equal(formatBytes(2_500_000_000), '2.5 GB');
   assert.equal(estimateBytes([], []), 0);
   // Off unless FREE_LIMITS=on, so nobody running their own server is limited by surprise.
-  assert.equal(limitsFor('acme'), null);
+  assert.equal(isExempt('acme'), true);
+  assert.match(checkProblem('acme', PRO, current, next), /^acme has used its 500 checks for December/);
+});
+
+test('only genuine payments and paid time count as Pro', () => {
+  const { createHmac } = require('node:crypto');
+  const { isGenuinePayment, isGenuineWebhook } = require('../dist/package/billing/razorpay');
+  const { isEntitled, isConfirming } = require('../dist/package/billing/subscriptions');
+  // Without a secret set, nothing may pass, not even something signed with an empty one.
+  const empty = createHmac('sha256', '').update('pay_1|sub_1').digest('hex');
+  assert.equal(isGenuinePayment('pay_1', 'sub_1', empty), false);
+  assert.equal(isGenuineWebhook(Buffer.from('{}'), createHmac('sha256', '').update('{}').digest('hex')), false);
+
+  const now = Date.parse('2027-02-10T00:00:00Z');
+  const sub = (status, paidUntil, confirmedAt = null, cancelling = false) => ({
+    status, cancelling, paidUntil: paidUntil && new Date(paidUntil), confirmedAt: confirmedAt && new Date(confirmedAt),
+  });
+  assert.equal(isEntitled(sub('active', '2027-03-01'), now), true);
+  assert.equal(isEntitled(sub('active', null), now), false);
+  // A failed payment gets a week, whatever Razorpay calls it meanwhile.
+  assert.equal(isEntitled(sub('pending', '2027-02-08'), now), true);
+  assert.equal(isEntitled(sub('halted', '2027-02-04'), now), true);
+  assert.equal(isEntitled(sub('halted', '2027-02-02'), now), false);
+  for (const status of ['created', 'authenticated', 'cancelled', 'completed', 'expired', 'paused']) {
+    assert.equal(isEntitled(sub(status, '2027-03-01'), now), false, status);
+  }
+  // Cancelled by the payer: Pro until the paid period ends, and not a day longer.
+  assert.equal(isEntitled(sub('cancelled', '2027-03-01', null, true), now), true);
+  assert.equal(isEntitled(sub('cancelled', '2027-02-09', null, true), now), false);
+  assert.equal(isConfirming(sub('created', null, '2027-02-09T12:00:00Z'), now), true);
+  assert.equal(isConfirming(sub('created', null, '2027-02-08T12:00:00Z'), now), false);
+  assert.equal(isConfirming(sub('created', null), now), false);
 });
 
 const { seal, unseal, safeNextPath, readCookie } = require('../dist/package/auth/session');

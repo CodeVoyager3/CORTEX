@@ -138,6 +138,22 @@ export interface DependenciesResponse {
   blastRadius?: BlastRadiusInfo;
 }
 
+export interface Limits {
+  repositories: number;
+  storageBytes: number;
+  pullRequests: number;
+}
+
+export type Currency = 'INR' | 'USD';
+
+export interface PlansInfo {
+  /** False while nothing is limited, so there is nothing to choose between. */
+  limited: boolean;
+  free: Limits;
+  /** `amount` is per month, in paise or cents. */
+  pro: { limits: Limits; prices: Array<{ currency: Currency; amount: number }> };
+}
+
 interface UsedAmounts {
   storageBytes: number;
   pullRequests: number;
@@ -152,6 +168,24 @@ export interface AccountUsage extends UsedAmounts {
   removedPullRequests: number;
   /** The limits don't apply to this account. */
   unlimited: boolean;
+  plan: string;
+  limits: Limits;
+  /** Null when Pro can't be bought, or isn't needed. */
+  billing: {
+    /** This person may pay for the account. */
+    canPay: boolean;
+    subscription: {
+      /** The checkout is done, the payment isn't confirmed yet. */
+      confirming: boolean;
+      paidUntil: string | null;
+      cancelling: boolean;
+      /** The last payment failed. Pro goes on while it's retried. */
+      failing: boolean;
+      paidBy: string;
+      canEnd: boolean;
+      payUrl: string | null;
+    } | null;
+  } | null;
   repos: Array<UsedAmounts & { id: string; owner: string; name: string }>;
   /** Repositories that count but that this person can't open. */
   hidden: (UsedAmounts & { repositories: number }) | null;
@@ -159,7 +193,6 @@ export interface AccountUsage extends UsedAmounts {
 
 export interface UsageInfo {
   accounts: AccountUsage[];
-  limits: UsedAmounts & { repositories: number };
   /** False while the limits are only shown. */
   enforced: boolean;
   resetsAt: string;
@@ -388,3 +421,20 @@ export const getHotspots = (repoId?: string) =>
   );
 
 export const getUsage = () => request<UsageInfo>('/api/usage');
+
+export const getPlans = () => request<PlansInfo>('/api/plans');
+
+export const startSubscription = (account: string, currency: Currency) =>
+  request<{ subscriptionId: string; keyId: string }>('/api/billing/subscribe', { method: 'POST', body: JSON.stringify({ account, currency }) });
+
+export interface CheckoutReceipt {
+  razorpay_payment_id: string;
+  razorpay_subscription_id: string;
+  razorpay_signature: string;
+}
+
+export const confirmPayment = (receipt: CheckoutReceipt) =>
+  request<{ active: boolean }>('/api/billing/confirm', { method: 'POST', body: JSON.stringify(receipt) });
+
+export const cancelPlan = (account: string) =>
+  request<{ ok: boolean }>('/api/billing/cancel', { method: 'POST', body: JSON.stringify({ account }) });

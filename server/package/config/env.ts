@@ -68,6 +68,12 @@ export const env = {
   unlimitedAccounts: new Set(
     (str('UNLIMITED_ACCOUNTS') ?? '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean),
   ),
+  // Payments through Razorpay. The prices are those of the two plans created there.
+  razorpayKeyId: str('RAZORPAY_KEY_ID'),
+  razorpayKeySecret: str('RAZORPAY_KEY_SECRET'),
+  razorpayWebhookSecret: str('RAZORPAY_WEBHOOK_SECRET'),
+  razorpayPlans: { INR: str('RAZORPAY_PLAN_PRO_INR'), USD: str('RAZORPAY_PLAN_PRO_USD') },
+
   /** Size your database plan allows. New repositories are refused from 80% of it. 0: no check. */
   maxDatabaseMb: num('MAX_DATABASE_MB', 0),
 

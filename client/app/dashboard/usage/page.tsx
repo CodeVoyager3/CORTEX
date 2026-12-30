@@ -6,6 +6,7 @@ import { Empty, Loading, PageHead, Pager, Tabs, plural, usePages } from '@/compo
 import styles from '@/components/dashboard/dashboard.module.css';
 import { useWorkspace } from '@/components/dashboard/workspace';
 import { resetDay, size } from '@/components/dashboard/limits';
+import { PlanPanel } from '@/components/dashboard/plan';
 import type { AccountUsage, UsageInfo } from '@/lib/api';
 
 const REPOS_PER_PAGE = 20;
@@ -36,15 +37,16 @@ function Meter({ title, used, limit, format = (n) => n.toLocaleString(), note, c
 
 function Account({ data, usage }: { data: AccountUsage; usage: UsageInfo }) {
   const { enforced } = usage;
-  const limits = data.unlimited ? null : usage.limits;
+  const limits = data.unlimited ? null : data.limits;
   /** Switched on, a limit matters once it's reached; until then, only going past it is worth a word. */
   const note = (used: number, limit: number, text: string) =>
     enforced ? (used >= limit ? text : undefined) : used > limit ? 'Above the planned limit.' : undefined;
-  const planned = usage.limits;
+  const planned = data.limits;
   const { shown, pager } = usePages(data.repos, REPOS_PER_PAGE, data.account);
   const reset = resetDay(usage);
   return (
     <>
+      <PlanPanel account={data} />
       <div className={styles.meters}>
         <Meter title="Repositories" used={data.repositories} limit={limits?.repositories ?? null} note={note(data.repositories, planned.repositories, 'Remove one to add another.')}>
           {enforced && !data.unlimited && data.repositories >= planned.repositories ? null : 'Added to Cortex.'}

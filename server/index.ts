@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { env } from './package/config/env';
 import { apiRouter } from './app/api-service/routes';
+import { razorpayRouter } from './app/webhook-service/routes/razorpay';
 import { webhookRouter } from './app/webhook-service/routes/webhook';
 
 // Boot background pg-boss workers in the same process
@@ -61,6 +62,9 @@ app.use('/api', apiRouter);
 
 // GitHub Webhook route: /webhook
 app.use(webhookRouter);
+
+// Razorpay webhook route: /webhook/razorpay
+app.use(razorpayRouter);
 
 // Render injects PORT; fallback to API_PORT or 3001
 const port = Number(process.env.PORT) || env.apiPort || 3001;

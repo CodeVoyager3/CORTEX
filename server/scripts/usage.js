@@ -6,7 +6,7 @@
  * Only reads the database in DATABASE_URL.
  */
 const { prisma } = require('../dist/package/db/prisma');
-const { FREE_LIMITS } = require('../dist/package/usage/limits');
+const { FREE } = require('../dist/package/usage/limits');
 const { groupByAccount, measureRepos } = require('../dist/package/usage/usage');
 
 async function main() {
@@ -21,9 +21,9 @@ async function main() {
   const accounts = groupByAccount(rows, usage, new Set(), null).sort((a, b) => b.storageBytes - a.storageBytes);
   const over = (a) =>
     [
-      a.repositories > FREE_LIMITS.repositories && 'repositories',
-      a.storageBytes > FREE_LIMITS.storageBytes && 'storage',
-      a.pullRequests > FREE_LIMITS.pullRequests && 'pull requests',
+      a.repositories > FREE.limits.repositories && 'repositories',
+      a.storageBytes > FREE.limits.storageBytes && 'storage',
+      a.pullRequests > FREE.limits.pullRequests && 'pull requests',
     ].filter(Boolean).join(', ');
   console.table(
     accounts.map((a) => ({
@@ -32,7 +32,7 @@ async function main() {
       'storage MB': Number((a.storageBytes / 1e6).toFixed(1)),
       'pull requests this month': a.pullRequests,
       'last month': a.pullRequestsLastMonth,
-      'above planned Free': over(a),
+      'above Free': over(a),
     })),
   );
   const total = accounts.reduce((sum, a) => sum + a.storageBytes, 0);
