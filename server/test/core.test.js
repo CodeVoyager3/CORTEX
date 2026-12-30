@@ -881,6 +881,37 @@ test('teammates only reach the repos and actions GitHub grants them', () => {
   assert.equal(teamAllows(access, { ...repo('web'), installation: null }, 'run'), false);
 });
 
+const { groupByAccount, monthsAround } = require('../dist/package/usage/usage');
+
+test('usage is counted per calendar month, also around New Year', () => {
+  const iso = (now) => Object.values(monthsAround(new Date(now))).map((d) => d.toISOString().slice(0, 10));
+  assert.deepEqual(iso('2026-12-30T23:59:00Z'), ['2026-11-01', '2026-12-01', '2027-01-01']);
+  assert.deepEqual(iso('2027-01-01T00:00:00Z'), ['2026-12-01', '2027-01-01', '2027-02-01']);
+});
+
+test('usage adds up per GitHub account and never names repositories the viewer cannot open', () => {
+  const repo = (id, owner, installedBy) => ({ id, owner, name: `repo-${id}`, installedBy });
+  const used = (storageBytes, pullRequests) => ({ storageBytes, pullRequests, pullRequestsLastMonth: 1 });
+  const accounts = groupByAccount(
+    [repo('1', 'Acme', 'Acme'), repo('2', 'acme', 'acme'), repo('3', 'acme', 'acme'), repo('4', 'asha', 'asha'), repo('5', 'facebook', null)],
+    new Map([['1', used(10, 2)], ['2', used(30, 1)], ['3', used(5, 4)], ['4', used(7, 0)]]),
+    new Set(['1', '2', '4', '5']),
+    'Asha',
+    ['acme', 'empty-org'],
+  );
+  // The viewer comes first, and what they added by address counts for them, not for its owner.
+  assert.deepEqual(accounts.map((a) => [a.account, a.repositories, a.storageBytes, a.pullRequests]), [
+    ['asha', 2, 7, 0],
+    ['acme', 3, 45, 7],
+    ['empty-org', 0, 0, 0],
+  ]);
+  const acme = accounts[1];
+  assert.deepEqual(acme.repos.map((r) => r.id), ['2', '1']);
+  assert.deepEqual(acme.hidden, { repositories: 1, storageBytes: 5, pullRequests: 4 });
+  assert.equal(JSON.stringify(accounts).includes('repo-3'), false);
+  assert.equal(acme.pullRequestsLastMonth, 3);
+});
+
 const { seal, unseal, safeNextPath, readCookie } = require('../dist/package/auth/session');
 const { hasRetiredOwner } = require('../dist/app/api-service/middleware/auth');
 
@@ -1167,35 +1198,4 @@ test('Pyright never writes outside its folder and still contains the check that 
   await assert.rejects(pythonEdges({ '../../evil.py': 'def f(): ...\n' }), /Unsafe path/);
   const internal = require('node:fs').readFileSync(require.resolve('pyright/dist/pyright-internal.js'), 'utf8');
   assert.equal(internal.split(STUB_SEARCH).length, 2);
-});
-
-const { groupByAccount, monthsAround } = require('../dist/package/usage/usage');
-
-test('usage is counted per calendar month, also around New Year', () => {
-  const iso = (now) => Object.values(monthsAround(new Date(now))).map((d) => d.toISOString().slice(0, 10));
-  assert.deepEqual(iso('2026-12-30T23:59:00Z'), ['2026-11-01', '2026-12-01', '2027-01-01']);
-  assert.deepEqual(iso('2027-01-01T00:00:00Z'), ['2026-12-01', '2027-01-01', '2027-02-01']);
-});
-
-test('usage adds up per GitHub account and never names repositories the viewer cannot open', () => {
-  const repo = (id, owner, installedBy) => ({ id, owner, name: `repo-${id}`, installedBy });
-  const used = (storageBytes, pullRequests) => ({ storageBytes, pullRequests, pullRequestsLastMonth: 1 });
-  const accounts = groupByAccount(
-    [repo('1', 'Acme', 'Acme'), repo('2', 'acme', 'acme'), repo('3', 'acme', 'acme'), repo('4', 'asha', 'asha'), repo('5', 'facebook', null)],
-    new Map([['1', used(10, 2)], ['2', used(30, 1)], ['3', used(5, 4)], ['4', used(7, 0)]]),
-    new Set(['1', '2', '4', '5']),
-    'Asha',
-    ['acme', 'empty-org'],
-  );
-  // The viewer comes first, and what they added by address counts for them, not for its owner.
-  assert.deepEqual(accounts.map((a) => [a.account, a.repositories, a.storageBytes, a.pullRequests]), [
-    ['asha', 2, 7, 0],
-    ['acme', 3, 45, 7],
-    ['empty-org', 0, 0, 0],
-  ]);
-  const acme = accounts[1];
-  assert.deepEqual(acme.repos.map((r) => r.id), ['2', '1']);
-  assert.deepEqual(acme.hidden, { repositories: 1, storageBytes: 5, pullRequests: 4 });
-  assert.equal(JSON.stringify(accounts).includes('repo-3'), false);
-  assert.equal(acme.pullRequestsLastMonth, 3);
 });
