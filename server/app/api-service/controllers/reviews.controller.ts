@@ -156,6 +156,7 @@ export async function createReview(req: Request, res: Response): Promise<void> {
       owner,
       repo: repoName,
       prNumber,
+      requested: true,
       ...(installationId !== undefined ? { installationId } : {}),
     });
     res.status(202).json({ jobId: String(job.id) });

@@ -1,0 +1,28 @@
+.page { min-height: 100dvh; background: var(--cx-ink); color: var(--cx-bone); font-family: var(--cx-display); font-size: 17px; line-height: 1.5; }
+.page :focus-visible { outline: 2px solid var(--cx-lilac); outline-offset: 3px; }
+.page header { display: flex; align-items: center; justify-content: space-between; height: 68px; padding: 0 clamp(20px, 5vw, 72px); border-bottom: 1px solid var(--cx-line); }
+.page header a { display: inline-flex; align-items: center; min-height: 44px; }
+.page main { max-width: 1040px; margin: 0 auto; padding: clamp(56px, 10vh, 112px) 20px 120px; }
+.page h1 { max-width: 14ch; margin: 0; font-size: clamp(42px, 7vw, 84px); font-weight: 400; line-height: 1; letter-spacing: -.045em; text-wrap: balance; }
+.page main > p { max-width: 56ch; margin: 26px 0 0; font-size: 19px; color: var(--cx-dim); }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 56px; background: var(--cx-line); border: 1px solid var(--cx-line); }
+.plans section { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(26px, 4vw, 44px); background: var(--cx-panel); }
+.plans [data-pro] { background: var(--cx-raise); }
+.plans h2 { margin: 0; font-size: 24px; font-weight: 400; letter-spacing: -.02em; }
+.price { margin: 22px 0 0; color: var(--cx-dim); }
+.price b { margin-right: 4px; font-size: clamp(48px, 6vw, 72px); font-weight: 400; line-height: 1; letter-spacing: -.05em; color: var(--cx-bone); }
+.plans ul { flex: 1; list-style: none; margin: 30px 0 36px; padding: 0; }
+.plans li { padding: 10px 0; }
+.plans a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border: 1px solid rgba(233, 234, 222, .34); font-weight: 500; }
+.plans a:hover { background: var(--cx-bone); color: var(--cx-ink); }
+.plans [data-pro] a { border-color: transparent; background: var(--cx-lilac); color: var(--cx-ink); }
+.plans [data-pro] a:hover { background: var(--cx-bone); }
+.page main > .currency { margin-top: 18px; font-size: 15px; }
+.currency button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-underline-offset: 4px; }
+.currency button[aria-pressed="true"] { color: var(--cx-bone); text-decoration: underline; }
+.page dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 48px; margin: 72px 0 0; }
+.page dt { font-size: 20px; letter-spacing: -.015em; }
+.page dd { max-width: 44ch; margin: 8px 0 0; color: var(--cx-dim); }
+@media (max-width: 720px) {
+  .plans, .page dl { grid-template-columns: minmax(0, 1fr); }
+}

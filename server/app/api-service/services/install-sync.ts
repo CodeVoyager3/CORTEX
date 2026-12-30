@@ -3,6 +3,8 @@ import { githubAppKeyReadable } from '../../../package/config/env';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { listInstallationRepos } from '../../../package/github/client';
 import { statusOf, type AccessProblem, type GithubAccess, type InstallStatus, type UserInstallation } from '../../../package/github/user-access';
+import { rememberAccount } from '../../../package/usage/accounts';
+import { roomForRepositories } from '../../../package/usage/enforce';
 import { AUTO_ADD_MAX, addRepository } from '../../../package/repos/selection';
 import { indexQueue } from '../queues';
 
@@ -20,6 +22,8 @@ export interface SyncResult {
   /** Reading jobs started by this call. */
   jobs: Array<{ repo: string; jobId: string }>;
   problem?: AccessProblem;
+  /** Why some or all of `add` wasn't added: the account's limit. */
+  limit?: string;
 }
 
 
@@ -83,6 +87,7 @@ export async function syncInstallations(
     result.repos.push(...granted);
 
     const row = await upsertInstallation(installation.id, installation.account);
+    await rememberAccount(installation.accountId, installation.account);
     if (installation.accountId === githubUserId && row.githubUserId !== githubUserId) {
       await prisma.installation.update({ where: { id: row.id }, data: { githubUserId } });
     }
@@ -95,7 +100,14 @@ export async function syncInstallations(
     const chosen = granted.filter((repo) => add.some((a) => sameRepo(a, repo)));
     const obvious = added.length === 0 && granted.length <= AUTO_ADD_MAX ? granted : [];
 
-    for (const repo of new Set([...added, ...chosen, ...obvious])) {
+    // What is already watched stays, also above the limit. Someone's own choice is taken whole or
+    // not at all, so they decide which ones to leave out.
+    const fresh = chosen.length > 0 ? chosen.filter((repo) => !added.includes(repo)) : obvious;
+    const { left, problem } = await roomForRepositories({ id: installation.accountId, login: installation.account }, fresh.length);
+    if (problem && chosen.length > 0) result.limit = problem;
+    const accepted = problem && chosen.length > 0 ? [] : fresh.slice(0, left);
+
+    for (const repo of new Set([...added, ...accepted])) {
       await read(await addRepository(repo.owner, repo.name, row.id), installation.id, result.jobs);
     }
   }

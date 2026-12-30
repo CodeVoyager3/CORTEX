@@ -1,4 +1,5 @@
 import Parser from 'tree-sitter';
+import CppGrammar from 'tree-sitter-cpp';
 import PythonGrammar from 'tree-sitter-python';
 import type { CodeChunk } from './parser';
 import { MODULE_SYMBOL } from './languages';
@@ -46,6 +47,7 @@ const BUILTIN_METHODS: Record<NativeLanguage, ReadonlySet<string>> = {
   ),
 };
 
+export const isCommonCppName = (name: string): boolean => BUILTIN_METHODS.cpp.has(name) || BUILTIN_FUNCTIONS.cpp.has(name);
 export const isCommonPythonMethod = (name: string): boolean => BUILTIN_METHODS.py.has(name);
 
 const REFERENCE_QUERY: Record<NativeLanguage, string> = {
@@ -133,8 +135,18 @@ function lastSegment(qualified: string): string | null {
   return /~?[A-Za-z_]\w*$/.exec(plain)?.[0] ?? null;
 }
 
+interface CppName {
+  name: string;
+  member: boolean;
+  /** `DBImpl` in `Status DBImpl::Get()`. */
+  scope: string[];
+  node: Parser.SyntaxNode;
+}
+
+const withoutTemplate = (text: string) => text.replace(/<.*$/s, '').replace(/\s+/g, '');
+
 /** `Status DBImpl::Get(...)`, `char* Name()`, `~Foo()`, `operator==`: finds the declared name. */
-function cppFunctionName(node: Parser.SyntaxNode): { name: string; member: boolean } | null {
+function cppFunctionName(node: Parser.SyntaxNode): CppName | null {
   let current = node.childForFieldName('declarator');
   let params: Parser.SyntaxNode | null = null;
   while (current && !/^(identifier|field_identifier|qualified_identifier|destructor_name|operator_name|operator_cast|template_function)$/.test(current.type)) {
@@ -144,8 +156,11 @@ function cppFunctionName(node: Parser.SyntaxNode): { name: string; member: boole
   if (!current || !params) return null;
 
   let member = current.type === 'field_identifier' || node.parent?.type === 'field_declaration_list';
+  const scope: string[] = [];
   while (current.type === 'qualified_identifier') {
     member = true;
+    const outer = current.childForFieldName('scope');
+    if (outer) scope.push(withoutTemplate(outer.text));
     const inner: Parser.SyntaxNode | null = current.childForFieldName('name');
     if (!inner) return null;
     current = inner;
@@ -154,9 +169,150 @@ function cppFunctionName(node: Parser.SyntaxNode): { name: string; member: boole
   const name = current.text.replace(/\s+/g, ' ').trim();
   // TEST(Suite, Case) { ... } parses as a function called TEST: name it after the case.
   if (/^(TYPED_)?TEST(_[FP])?$/.test(name)) {
-    return { name: params.text.replace(/^\(|\)$/g, '').split(',').map((s) => s.trim()).join('.'), member: false };
+    return { name: params.text.replace(/^\(|\)$/g, '').split(',').map((s) => s.trim()).join('.'), member: false, scope: [], node: current };
   }
-  return name ? { name, member } : null;
+  return name ? { name, member, scope, node: current } : null;
+}
+
+const CPP_TYPE = /^(class|struct|union|enum)_specifier$/;
+
+/** Where a node sits: the classes around it, or the outermost function when it is inside one. */
+function cppHolder(node: Parser.SyntaxNode): { scope: string[]; inFunction: boolean } {
+  const scope: string[] = [];
+  let outer: { scope: string[]; node: Parser.SyntaxNode } | null = null;
+  for (let n = node.parent; n; n = n.parent) {
+    if (n.type === 'function_definition') {
+      const found = cppFunctionName(n);
+      if (found) outer = { scope: [...found.scope, found.name], node: n };
+    } else if (CPP_TYPE.test(n.type)) {
+      const name = n.childForFieldName('name');
+      if (name) scope.unshift(withoutTemplate(name.text));
+    }
+  }
+  return outer ? { scope: [...cppHolder(outer.node).scope, ...outer.scope], inFunction: true } : { scope, inFunction: false };
+}
+
+/** `Class::method` or `function`, without namespaces. Anything inside a function counts as that function. */
+function cppSymbol(node: Parser.SyntaxNode, own: readonly string[]): string {
+  const { scope, inFunction } = cppHolder(node);
+  return (inFunction ? scope : [...scope, ...own]).join('::');
+}
+
+/** Other names a C or C++ file offers: macros, constants, type aliases, enum values and fields. */
+function cppVariables(node: Parser.SyntaxNode): Array<{ node: Parser.SyntaxNode; type: 'variable' | 'field' }> {
+  const nameOf = (declarator: Parser.SyntaxNode | null): Parser.SyntaxNode | null => {
+    let n = declarator;
+    while (n && !/^(identifier|field_identifier|type_identifier)$/.test(n.type)) {
+      if (n.type === 'function_declarator' && n.childForFieldName('declarator')?.type !== 'parenthesized_declarator') return null;
+      n = n.childForFieldName('declarator') ?? n.namedChildren.find((c) => /declarator$|identifier$/.test(c.type)) ?? null;
+    }
+    return n;
+  };
+  const declared = () => node.childrenForFieldName('declarator').map(nameOf);
+  const parent = node.parent?.type ?? '';
+  let found: Array<Parser.SyntaxNode | null> = [];
+  let type: 'variable' | 'field' = 'variable';
+  if (node.type === 'preproc_def' || node.type === 'preproc_function_def' || node.type === 'alias_declaration') {
+    found = [node.childForFieldName('name')];
+  } else if (node.type === 'type_definition') found = declared();
+  else if (node.type === 'enumerator') found = [node.childForFieldName('name')];
+  else if (node.type === 'field_declaration') {
+    found = declared();
+    type = 'field';
+  } else if (node.type === 'declaration' && !/^(compound_statement|for_statement|if_statement|condition_clause)$/.test(parent)) {
+    found = declared();
+  }
+  return found.flatMap((n) => (n ? [{ node: n, type }] : []));
+}
+
+/** An include guard says nothing about the code. */
+const isIncludeGuard = (node: Parser.SyntaxNode) =>
+  node.type === 'preproc_def' && !node.childForFieldName('value') && node.parent?.type === 'preproc_ifdef';
+
+export interface CppUse {
+  name: string;
+  line: number;
+  character: number;
+  from: string;
+  kind: 'use' | 'base';
+  /** `name(...)` or `x.name(...)`. */
+  call: boolean;
+  /** When `name` is a class: whether this creates an object of it. `maybe`: `make_unique<Name>()`. */
+  creates: 'yes' | 'maybe' | 'no';
+}
+
+/** `new Foo`, `Foo(1)`, `Foo foo;`, a member or base class: yes. `Foo* foo` or `const Foo&`: no. */
+function createsObject(type: Parser.SyntaxNode): CppUse['creates'] {
+  const parent = type.parent;
+  if (!parent) return 'no';
+  if (/^(new_expression|compound_literal_expression|base_class_clause|field_initializer)$/.test(parent.type)) return 'yes';
+  if (parent.type === 'call_expression') return parent.childForFieldName('function')?.id === type.id ? 'yes' : 'no';
+  if (parent.type === 'type_descriptor' && !parent.childForFieldName('declarator')) {
+    return /^template_(function|method)$/.test(parent.parent?.parent?.type ?? '') ? 'maybe' : 'no';
+  }
+  if (parent.type !== 'declaration' && parent.type !== 'field_declaration') return 'no';
+  const direct = parent.childrenForFieldName('declarator').some((declarator) => {
+    const inner = declarator.type === 'init_declarator' ? declarator.childForFieldName('declarator') : declarator;
+    if (!inner || /^(pointer|reference)_declarator$/.test(inner.type)) return false;
+    // Inside a function `Foo foo(x);` creates a foo; elsewhere it is a prototype returning one.
+    return inner.type !== 'function_declarator' || parent.parent?.type === 'compound_statement';
+  });
+  return direct ? 'yes' : 'no';
+}
+
+export function findCppUses(tree: Parser.Tree, names: ReadonlySet<string>): CppUse[] {
+  const uses: CppUse[] = [];
+  const holders = new Map<number, string>();
+  const fromOf = (node: Parser.SyntaxNode): string => {
+    let holder: Parser.SyntaxNode | null = node.parent;
+    while (holder && holder.type !== 'function_definition' && !(CPP_TYPE.test(holder.type) && holder.childForFieldName('body'))) {
+      holder = holder.parent;
+    }
+    if (!holder) return MODULE_SYMBOL;
+    let from = holders.get(holder.id);
+    if (from === undefined) {
+      const { scope, inFunction } = cppHolder(node);
+      // The return type and parameters of a function belong to it as well.
+      from = scope.length > 0 || inFunction ? scope.join('::') : MODULE_SYMBOL;
+      holders.set(holder.id, from);
+    }
+    return from;
+  };
+
+  const wanted = '[(identifier) (field_identifier) (type_identifier) (namespace_identifier)] @name (preproc_arg) @macro';
+  for (const { name: capture, node } of query('cpp:use', CppGrammar, wanted).captures(tree.rootNode)) {
+    if (capture === 'macro') {
+      // The parser leaves the body of a macro as plain text.
+      const body = node.text;
+      for (const match of body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) {
+        if (!names.has(match[1]!) || body.slice(0, match.index).includes('\n')) continue;
+        uses.push({
+          name: match[1]!, line: node.startPosition.row, character: node.startPosition.column + match.index,
+          from: MODULE_SYMBOL, kind: 'use', call: true, creates: 'no',
+        });
+      }
+      continue;
+    }
+    if (!names.has(node.text)) continue;
+
+    let top: Parser.SyntaxNode = node;
+    while (top.parent && /^(qualified_identifier|template_function|template_method|template_type|dependent_name)$/.test(top.parent.type) &&
+      top.parent.childForFieldName('scope')?.id !== top.id) {
+      top = top.parent;
+    }
+    const isBase = top.parent?.type === 'base_class_clause';
+    const callee = top.parent?.type === 'field_expression' && top.parent.childForFieldName('field')?.id === top.id ? top.parent : top;
+    uses.push({
+      name: node.text,
+      line: node.startPosition.row,
+      character: node.startPosition.column,
+      from: fromOf(node),
+      kind: isBase ? 'base' : 'use',
+      call: callee.parent?.type === 'call_expression' && callee.parent.childForFieldName('function')?.id === callee.id,
+      creates: createsObject(top),
+    });
+  }
+  return uses;
 }
 
 interface Definition {
@@ -164,9 +320,31 @@ interface Definition {
   calls: Set<string>;
   isClass: boolean;
   locals: Set<string>;
+  start: number;
+  end: number;
+  outer: Definition | null;
 }
 
-function describe(node: Parser.SyntaxNode, language: NativeLanguage): { type: string; name: string } | null {
+function describeCpp(
+  node: Parser.SyntaxNode,
+  type: string,
+  found: Pick<CppName, 'name' | 'scope' | 'node'>,
+): Described {
+  // The name itself is the end of `ns::Class::name`, before any template arguments.
+  let at = found.node;
+  while (/^(qualified_identifier|template_type|template_function)$/.test(at.type)) at = at.childForFieldName('name') ?? at.firstNamedChild!;
+  return {
+    type,
+    name: found.name,
+    symbol: cppSymbol(node, [...found.scope, found.name]),
+    nameLine: at.startPosition.row + 1,
+    nameColumn: at.startPosition.column,
+  };
+}
+
+type Described = Pick<CodeChunk, 'type' | 'name' | 'symbol' | 'nameLine' | 'nameColumn'>;
+
+function describe(node: Parser.SyntaxNode, language: NativeLanguage): Described | null {
   if (language === 'py') {
     if (node.type !== 'function_definition' && node.type !== 'class_definition') return null;
     const name = node.childForFieldName('name')?.text;
@@ -177,18 +355,20 @@ function describe(node: Parser.SyntaxNode, language: NativeLanguage): { type: st
   }
   if (node.type === 'function_definition') {
     const found = cppFunctionName(node);
-    return found && { type: found.member ? 'method' : 'function', name: found.name };
+    return found && describeCpp(node, found.member ? 'method' : 'function', found);
   }
-  if (/^(class|struct|union|enum)_specifier$/.test(node.type) && node.childForFieldName('body')) {
+  if (CPP_TYPE.test(node.type) && node.childForFieldName('body')) {
     const raw = node.childForFieldName('name');
     const name = raw && lastSegment(raw.text);
-    return name ? { type: node.type === 'enum_specifier' ? 'type' : 'class', name } : null;
+    if (!name) return null;
+    const scope = raw.type === 'qualified_identifier' ? withoutTemplate(raw.text).split('::').slice(0, -1) : [];
+    return describeCpp(node, node.type === 'enum_specifier' ? 'type' : 'class', { name, scope, node: raw });
   }
   // Prototypes and pure virtual methods: the names other files see in a header.
   if (node.type === 'declaration' || node.type === 'field_declaration') {
     if (node.parent?.type === 'compound_statement') return null;
     const found = cppFunctionName(node);
-    return found && { type: 'declaration', name: found.name };
+    return found && describeCpp(node, 'declaration', found);
   }
   return null;
 }
@@ -291,6 +471,32 @@ function pythonVariable(node: Parser.SyntaxNode): string | null {
   return left?.type === 'identifier' ? left.text : null;
 }
 
+/**
+ * Finds the innermost definition around a position. Walking up the syntax tree does the same, but
+ * took a third of the time on large files.
+ */
+function enclosingFinder(definitions: Iterable<Definition>): (index: number) => Definition | null {
+  const sorted = [...definitions].sort((a, b) => a.start - b.start || b.end - a.end);
+  let open: Definition | null = null;
+  for (const definition of sorted) {
+    while (open && open.end <= definition.start) open = open.outer;
+    definition.outer = open;
+    open = definition;
+  }
+  return (index) => {
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (sorted[middle]!.start <= index) low = middle + 1;
+      else high = middle;
+    }
+    let found: Definition | null = low > 0 ? sorted[low - 1]! : null;
+    while (found && found.end <= index) found = found.outer;
+    return found;
+  };
+}
+
 export function extractNativeChunks(
   tree: Parser.Tree,
   content: string,
@@ -314,10 +520,11 @@ export function extractNativeChunks(
     const variable = language === 'py' ? pythonVariable(node) : null;
     if (variable) {
       const startLine = node.startPosition.row + 1;
+      const holders = pythonHolders(node);
       variables.push({
-        type: 'variable',
+        type: holders.length > 0 ? 'field' : 'variable',
         name: variable,
-        symbol: pythonSymbol(pythonHolders(node), variable) ?? variable,
+        symbol: pythonSymbol(holders, variable) ?? variable,
         nameLine: startLine,
         content: '',
         startLine,
@@ -326,6 +533,26 @@ export function extractNativeChunks(
         calls: [],
       });
     }
+    if (language === 'cpp' && !isIncludeGuard(node)) {
+      for (const { node: at, type } of cppVariables(node)) {
+        // `enum { A, B }` and members sit in their class; a macro sits nowhere.
+        const scope = node.type.startsWith('preproc') ? { scope: [], inFunction: false } : cppHolder(at);
+        if (scope.inFunction) continue;
+        variables.push({
+          type: type === 'variable' && scope.scope.length > 0 ? 'field' : type,
+          name: at.text,
+          symbol: [...scope.scope, at.text].join('::'),
+          nameLine: at.startPosition.row + 1,
+          nameColumn: at.startPosition.column,
+          content: '',
+          startLine: node.startPosition.row + 1,
+          // A macro's node includes the line break after it.
+          endLine: node.endPosition.row + (node.endPosition.column === 0 ? 0 : 1),
+          imports,
+          calls: [],
+        });
+      }
+    }
     const found = describe(node, language);
     if (found) {
       const outer = language === 'py' && node.parent?.type === 'decorated_definition' ? node.parent : node;
@@ -333,6 +560,10 @@ export function extractNativeChunks(
         isClass: found.type === 'class' || found.type === 'type',
         calls: new Set(),
         locals: new Set(),
+        // Decorators belong to what they decorate.
+        start: outer.startIndex,
+        end: outer.endIndex,
+        outer: null,
         chunk: {
           ...found,
           content: found.type === 'class' ? classSkeleton(node) : content.slice(outer.startIndex, outer.endIndex),
@@ -350,18 +581,11 @@ export function extractNativeChunks(
     pending.push(...node.namedChildren.reverse());
   }
 
-  // A decorator belongs to what it decorates, although it sits beside it in the tree.
-  const definitionAt = (node: Parser.SyntaxNode): Definition | undefined => {
-    const target = node.type === 'decorated_definition' ? node.childForFieldName('definition') : node;
-    return target ? definitions.get(target.id) : undefined;
-  };
+  const enclosing = enclosingFinder(definitions.values());
   for (const { node } of query(`${language}:local`, grammar, LOCAL_QUERY[language]).captures(tree.rootNode)) {
-    for (let n = node.parent; n; n = n.parent) {
-      const definition = definitionAt(n);
-      if (!definition || definition.isClass) continue;
-      definition.locals.add(node.text);
-      break;
-    }
+    let around = enclosing(node.startIndex);
+    while (around?.isClass) around = around.outer;
+    around?.locals.add(node.text);
   }
 
   const moduleCalls = new Set<string>();
@@ -372,9 +596,7 @@ export function extractNativeChunks(
 
     let owner: Definition | null = null;
     const functions: Definition[] = [];
-    for (let n = node.parent; n; n = n.parent) {
-      const definition = definitionAt(n);
-      if (!definition) continue;
+    for (let definition = enclosing(node.startIndex); definition; definition = definition.outer) {
       if (!definition.isClass) functions.push(definition);
       else if (functions.length === 0) owner ??= definition;
     }

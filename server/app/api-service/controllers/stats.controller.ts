@@ -29,7 +29,7 @@ export async function getStats(req: Request, res: Response): Promise<void> {
     }
 
     const [totalReviews, totalIssues, criticalIssues, chunks, installations] = await Promise.all([
-      prisma.pRReview.count({ where: { repositoryId: { in: repoIds } } }),
+      prisma.pRReview.count({ where: { repositoryId: { in: repoIds }, status: { not: 'limited' } } }),
       prisma.issue.count({ where: { review: { repositoryId: { in: repoIds } } } }),
       prisma.issue.count({ where: { severity: 'critical', review: { repositoryId: { in: repoIds } } } }),
       prisma.codeChunk.count({ where: { repositoryId: { in: repoIds } } }),

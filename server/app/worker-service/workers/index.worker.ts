@@ -1,6 +1,6 @@
 import type { Octokit } from '@octokit/rest';
 import AdmZip from 'adm-zip';
-import { QUEUE_NAMES, initQueues, type IndexJobData } from '../../../package/queue';
+import { QUEUE_NAMES, initQueues, isSuperseded, type IndexJobData } from '../../../package/queue';
 import { getOctokit, getPublicOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
@@ -8,18 +8,16 @@ import { prisma } from '../../../package/db/prisma';
 import {
   INDEX_MAX_FILE_BYTES,
   INDEX_MAX_FILE_LINES,
-  INDEX_SKIP_DIRS,
+  isSkippedDir,
 } from '../../../package/ast/diff';
 import { findAdded } from '../../../package/repos/selection';
 import { isSourceFile } from '../../../package/ast/languages';
 import { indexService, type RepoFile } from '../services/index.service';
 
-const SKIP_DIRS = INDEX_SKIP_DIRS;
-
 function shouldSkipPath(relativePath: string): boolean {
   const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
   const segments = normalized.split('/');
-  if (segments.some((seg) => seg.startsWith('.') || SKIP_DIRS.has(seg))) {
+  if (segments.slice(0, -1).some(isSkippedDir) || segments[segments.length - 1]!.startsWith('.')) {
     return true;
   }
   if (
@@ -297,6 +295,10 @@ export async function startIndexWorker(): Promise<void> {
     for (const job of jobs) {
       console.log(`[Index Worker] Picked up job #${job.id} (${job.data.kind})`);
       try {
+        if (job.data.kind === 'push' && (await isSuperseded(QUEUE_NAMES.index, job.id, job.data))) {
+          console.log(`[Index Worker] Skipping job #${job.id}: a newer push to ${job.data.owner}/${job.data.repo} covers it`);
+          continue;
+        }
         await processIndexJob(job.data);
         console.log(`[Index Worker] Job #${job.id} completed successfully`);
       } catch (err) {

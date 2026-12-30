@@ -286,7 +286,8 @@ test('extractTsSymbolEdges resolves per-tsconfig @/ aliases and disambiguates sa
 
   assert.equal(engineFor('client/app/page.tsx').name, 'ts-morph');
   assert.equal(engineFor('scripts/tool.py').name, 'pyright');
-  assert.equal(engineFor('native/calc.cpp'), undefined);
+  assert.equal(engineFor('native/calc.cpp').name, 'clangd');
+  assert.equal(engineFor('README.md'), undefined);
 });
 
 test('extractTsSymbolEdgesAsync matches sync extractTsSymbolEdges output', async () => {
@@ -881,6 +882,88 @@ test('teammates only reach the repos and actions GitHub grants them', () => {
   assert.equal(teamAllows(access, { ...repo('web'), installation: null }, 'run'), false);
 });
 
+const { groupByAccount, monthsAround } = require('../dist/package/usage/usage');
+
+test('usage is counted per calendar month, also around New Year', () => {
+  const iso = (now) => Object.values(monthsAround(new Date(now))).map((d) => d.toISOString().slice(0, 10));
+  assert.deepEqual(iso('2026-12-30T23:59:00Z'), ['2026-11-01', '2026-12-01', '2027-01-01']);
+  assert.deepEqual(iso('2027-01-01T00:00:00Z'), ['2026-12-01', '2027-01-01', '2027-02-01']);
+});
+
+test('usage adds up per GitHub account and never names repositories the viewer cannot open', () => {
+  const repo = (id, owner, installedBy) => ({ id, owner, name: `repo-${id}`, installedBy });
+  const used = (storageBytes, pullRequests) => ({ storageBytes, pullRequests, pullRequestsLastMonth: 1 });
+  const accounts = groupByAccount(
+    [repo('1', 'Acme', 'Acme'), repo('2', 'acme', 'acme'), repo('3', 'acme', 'acme'), repo('4', 'asha', 'asha'), repo('5', 'facebook', null)],
+    new Map([['1', used(10, 2)], ['2', used(30, 1)], ['3', used(5, 4)], ['4', used(7, 0)]]),
+    new Set(['1', '2', '4', '5']),
+    'Asha',
+    ['acme', 'empty-org'],
+  );
+  // The viewer comes first, and what they added by address counts for them, not for its owner.
+  assert.deepEqual(accounts.map((a) => [a.account, a.repositories, a.storageBytes, a.pullRequests]), [
+    ['asha', 2, 7, 0],
+    ['acme', 3, 45, 7],
+    ['empty-org', 0, 0, 0],
+  ]);
+  const acme = accounts[1];
+  assert.deepEqual(acme.repos.map((r) => r.id), ['2', '1']);
+  assert.deepEqual(acme.hidden, { repositories: 1, storageBytes: 5, pullRequests: 4 });
+  assert.equal(JSON.stringify(accounts).includes('repo-3'), false);
+  assert.equal(acme.pullRequestsLastMonth, 3);
+});
+
+test('limit messages say what is used, what helps and when it starts again', () => {
+  const { checkProblem, repositoryProblem, estimateBytes } = require('../dist/package/usage/enforce');
+  const { FREE, PRO, formatBytes, isExempt } = require('../dist/package/usage/limits');
+  const { formatUncheckedComment } = require('../dist/app/worker-service/workers/review.worker');
+  const { current, next } = monthsAround(new Date('2026-12-30T10:00:00Z'));
+  const reason = checkProblem('acme', FREE, current, next);
+  assert.equal(reason, 'acme has used its 50 free checks for December. They start again on 1 January.');
+  const comment = formatUncheckedComment(7, reason);
+  assert.equal(comment.startsWith('<!-- cortex-limit:pr-7 -->'), true);
+  // A review's own comment must never be mistaken for this note.
+  assert.equal(comment.includes('cortex-review'), false);
+  assert.equal(repositoryProblem('acme', 3, 0, FREE), 'acme already has 3 repositories, and the Free plan includes 3. Remove one to add another.');
+  assert.match(repositoryProblem('acme', 1, 2, FREE), /can add 2 more/);
+  assert.equal(formatBytes(1_240_000), '1.2 MB');
+  assert.equal(formatBytes(2_500_000_000), '2.5 GB');
+  assert.equal(estimateBytes([], []), 0);
+  // Off unless FREE_LIMITS=on, so nobody running their own server is limited by surprise.
+  assert.equal(isExempt('acme'), true);
+  assert.match(checkProblem('acme', PRO, current, next), /^acme has used its 500 checks for December/);
+});
+
+test('only genuine payments and paid time count as Pro', () => {
+  const { createHmac } = require('node:crypto');
+  const { isGenuinePayment, isGenuineWebhook } = require('../dist/package/billing/razorpay');
+  const { isEntitled, isConfirming } = require('../dist/package/billing/subscriptions');
+  // Without a secret set, nothing may pass, not even something signed with an empty one.
+  const empty = createHmac('sha256', '').update('pay_1|sub_1').digest('hex');
+  assert.equal(isGenuinePayment('pay_1', 'sub_1', empty), false);
+  assert.equal(isGenuineWebhook(Buffer.from('{}'), createHmac('sha256', '').update('{}').digest('hex')), false);
+
+  const now = Date.parse('2027-02-10T00:00:00Z');
+  const sub = (status, paidUntil, confirmedAt = null, cancelling = false) => ({
+    status, cancelling, paidUntil: paidUntil && new Date(paidUntil), confirmedAt: confirmedAt && new Date(confirmedAt),
+  });
+  assert.equal(isEntitled(sub('active', '2027-03-01'), now), true);
+  assert.equal(isEntitled(sub('active', null), now), false);
+  // A failed payment gets a week, whatever Razorpay calls it meanwhile.
+  assert.equal(isEntitled(sub('pending', '2027-02-08'), now), true);
+  assert.equal(isEntitled(sub('halted', '2027-02-04'), now), true);
+  assert.equal(isEntitled(sub('halted', '2027-02-02'), now), false);
+  for (const status of ['created', 'authenticated', 'cancelled', 'completed', 'expired', 'paused']) {
+    assert.equal(isEntitled(sub(status, '2027-03-01'), now), false, status);
+  }
+  // Cancelled by the payer: Pro until the paid period ends, and not a day longer.
+  assert.equal(isEntitled(sub('cancelled', '2027-03-01', null, true), now), true);
+  assert.equal(isEntitled(sub('cancelled', '2027-02-09', null, true), now), false);
+  assert.equal(isConfirming(sub('created', null, '2027-02-09T12:00:00Z'), now), true);
+  assert.equal(isConfirming(sub('created', null, '2027-02-08T12:00:00Z'), now), false);
+  assert.equal(isConfirming(sub('created', null), now), false);
+});
+
 const { seal, unseal, safeNextPath, readCookie } = require('../dist/package/auth/session');
 const { hasRetiredOwner } = require('../dist/app/api-service/middleware/auth');
 
@@ -1011,11 +1094,11 @@ test('the parser reads C++ methods, headers, prototypes and classes behind expor
     nativeParser.parseFile(file, code, file.slice(file.lastIndexOf('.'))).filter((c) => c.type !== 'module').map((c) => `${c.type} ${c.name}`).sort();
   assert.deepEqual(
     kinds('db.h', 'class KV_EXPORT DB : public Base {\n public:\n  DB();\n  virtual int Get(int k) = 0;\n  int size() const { return n_; }\n  int n_;\n};\nKV_API int Open(int a);\n'),
-    ['class DB', 'declaration DB', 'declaration Get', 'declaration Open', 'method size'],
+    ['class DB', 'declaration DB', 'declaration Get', 'declaration Open', 'field n_', 'method size'],
   );
   assert.deepEqual(
     kinds('db.cc', 'namespace kv {\nStatus DB::Get(int k) { return 1; }\nDB::~DB() {}\nconst char* Name() { return ""; }\ntemplate <class T> T Max(T a) { return a; }\nstruct P { int x; };\n}\nTEST(DBTest, Reads) { Open(1); }\n'),
-    ['class P', 'function DBTest.Reads', 'function Max', 'function Name', 'method Get', 'method ~DB'],
+    ['class P', 'field x', 'function DBTest.Reads', 'function Max', 'function Name', 'method Get', 'method ~DB'],
   );
 });
 
@@ -1067,9 +1150,12 @@ test('changed Python and C++ lines map to the right names', () => {
   assert.deepEqual(changedAt('pkg/__init__.py', 'from .a import A\n', 1), ['<module>']);
   const h = ['#include <x>', '/* note', ' about */', '#define MAX 4', 'int Open(int a);', 'class A {', '  int Get();', '};'].join('\n');
   assert.deepEqual(changedAt('a.h', h, 1, 2, 3), []);
-  assert.deepEqual(changedAt('a.h', h, 4), ['<module>']);
+  assert.deepEqual(changedAt('a.h', h, 4), ['MAX']);
   assert.deepEqual(changedAt('a.h', h, 5), ['Open']);
-  assert.deepEqual(changedAt('a.h', h, 7), ['Get']);
+  assert.deepEqual(changedAt('a.h', h, 7), ['A::Get']);
+  assert.deepEqual(changedAt('a.cc', 'int DB::Impl::Get() {\n  return 1;\n}\n', 2), ['DB::Impl::Get']);
+  assert.deepEqual(changedAt('b.h', '#ifndef B_H\n#define B_H\nenum Color {\n  kRed,\n};\n#endif\n', 2), ['<module>']);
+  assert.deepEqual(changedAt('b.h', 'enum Color {\n  kRed,\n};\n', 2), ['Color', 'Color::kRed']);
 });
 
 test('architecture rules apply to Python and C++ imports', () => {
@@ -1096,17 +1182,19 @@ const { engineFor } = require('../dist/package/ast/edgeEngines');
 const { extractPythonEdges } = require('../dist/package/ast/pyEdges');
 const { STUB_SEARCH } = require('../dist/package/ast/pyright');
 
-async function pythonEdges(files) {
+async function edgesOf(extract, files) {
   const sources = Object.entries(files).map(([path, content]) => ({ path, content }));
   const resolver = createImportResolver(Object.keys(files));
   const parsed = sources.map(({ path, content }) => {
-    const chunks = nativeParser.parseFile(path, content, '.py');
+    const chunks = nativeParser.parseFile(path, content, path.slice(path.lastIndexOf('.')));
     return { path, chunks, resolvedImports: resolver.resolve(chunks[0].imports, path) };
   });
-  const edges = await extractPythonEdges(sources, parsed);
+  const edges = await extract(sources, parsed);
   return (toFile, toSymbol) =>
     edges.filter((e) => e.toFile === toFile && e.toSymbol === toSymbol).map((e) => `${e.kind} ${e.fromFile}:${e.fromSymbol}`).sort();
 }
+
+const pythonEdges = (files) => edgesOf(extractPythonEdges, files);
 
 test('Pyright tells apart methods that share a name, and follows types, re-exports and constants', async () => {
   const users = await pythonEdges({
@@ -1144,7 +1232,10 @@ test('what Python decides while running is marked as possible: overrides and unk
     'zoo/dog.py': 'from zoo.animal import Animal\n\nclass Dog(Animal):\n    def speak(self): ...\n    def fetch_ball(self): ...\n',
     'zoo/show.py': 'from zoo.animal import Animal\nfrom zoo import dog\n\ndef perform(a: Animal):\n    a.speak()\n\ndef play(pet):\n    pet.fetch_ball()\n',
     'other/tool.py': 'def go(thing):\n    thing.fetch_ball()\n',
+    'zoo/shape.py': 'from abc import ABC, abstractmethod\n\nclass Shape(ABC):\n    @abstractmethod\n    def area(self): ...\n',
+    'zoo/square.py': 'from zoo.shape import Shape\n\nclass Square(Shape):\n    def area(self):\n        return 1\n',
   });
+  assert.deepEqual(users('zoo/shape.py', 'Shape.area'), ['implements zoo/square.py:Square.area']);
   assert.deepEqual(users('zoo/animal.py', 'Animal.speak'), ['call zoo/show.py:perform']);
   assert.deepEqual(users('zoo/dog.py', 'Dog.speak'), ['maybe zoo/show.py:perform']);
   assert.deepEqual(users('zoo/dog.py', 'Dog.fetch_ball'), ['maybe zoo/show.py:play']);
@@ -1167,4 +1258,68 @@ test('Pyright never writes outside its folder and still contains the check that 
   await assert.rejects(pythonEdges({ '../../evil.py': 'def f(): ...\n' }), /Unsafe path/);
   const internal = require('node:fs').readFileSync(require.resolve('pyright/dist/pyright-internal.js'), 'utf8');
   assert.equal(internal.split(STUB_SEARCH).length, 2);
+});
+
+const { extractCppEdges } = require('../dist/package/ast/cppEdges');
+const { ensureClangd } = require('../dist/package/ast/clangd');
+
+/** clangd is downloaded on first use. Offline that is no reason to fail, except in CI. */
+const cppTest = (name, run) =>
+  test(name, async (t) => {
+    try {
+      await ensureClangd();
+    } catch (error) {
+      if (process.env.CI) throw error;
+      return t.skip(`clangd isn't available: ${error.message}`);
+    }
+    await run((files) => edgesOf(extractCppEdges, files));
+  });
+
+cppTest('clangd follows types through the standard library, headers and test macros', async (cppEdges) => {
+  const users = await cppEdges({
+    'include/shop/item.h': [
+      '#pragma once', '#include <string>', '#define SHOP_LIMIT 3', 'namespace shop {', 'enum class Kind { kSmall, kLarge };',
+      'class Item {', ' public:', '  explicit Item(std::string name);', '  void Save();', '  Kind kind = Kind::kSmall;', '};', 'int Count();', '}',
+    ].join('\n'),
+    'src/item.cc': '#include "shop/item.h"\nnamespace shop {\nItem::Item(std::string name) {}\nvoid Item::Save() {}\nint Count() { return SHOP_LIMIT; }\n}\n',
+    'src/log.h': 'struct Log {\n  void Save() {}\n};\n',
+    'src/cart.cc': [
+      '#include <map>', '#include <memory>', '#include <vector>', '#include "shop/item.h"', '#include "log.h"',
+      'void SaveAll(std::vector<std::unique_ptr<shop::Item>>& items) {', '  for (auto& item : items) item->Save();', '}',
+      'void SaveOne(std::map<int, shop::Item>& m, Log log) {', '  auto it = m.find(1);', '  if (it != m.end()) it->second.Save();', '}',
+      'void Write(Log& log) {', '  log.Save();', '}',
+      'shop::Item Make() {', '  shop::Item item("a");', '  return item;', '}',
+      'const char* Peek(const shop::Item* item) {', '  return "";', '}',
+    ].join('\n'),
+    'src/cart_test.cc': '#include "gtest/gtest.h"\n#include "shop/item.h"\nTEST(CartTest, Counts) {\n  EXPECT_EQ(shop::Count(), SHOP_LIMIT) << "no";\n}\n',
+  });
+  // Edges point at the definition; reviews treat a header and its source file as one.
+  assert.deepEqual(users('src/item.cc', 'Item::Save'), ['call src/cart.cc:SaveAll', 'call src/cart.cc:SaveOne']);
+  assert.deepEqual(users('src/log.h', 'Log::Save'), ['call src/cart.cc:Write']);
+  assert.deepEqual(users('src/item.cc', 'Count'), ['call src/cart_test.cc:CartTest.Counts']);
+  assert.deepEqual(users('include/shop/item.h', 'SHOP_LIMIT'), ['call src/cart_test.cc:CartTest.Counts', 'call src/item.cc:Count']);
+  // Only what creates an Item depends on its constructor.
+  assert.deepEqual(users('src/item.cc', 'Item::Item'), ['call src/cart.cc:Make']);
+});
+
+cppTest('overriding methods and code clangd cannot see are marked as possible', async (cppEdges) => {
+  const users = await cppEdges({
+    'db.h': '#pragma once\nclass DB {\n public:\n  virtual int Get(int k) = 0;\n};\n',
+    'impl.h': '#pragma once\n#include "db.h"\nclass Impl : public DB {\n public:\n  int Get(int k) override;\n};\n',
+    'impl.cc': '#include "impl.h"\nint Impl::Get(int k) { return k; }\n',
+    'dump.cc': '#include "db.h"\nint Dump(DB* db) { return db->Get(1); }\n',
+    'win.cc': '#include "impl.h"\n#ifdef _WIN32\nint Win(Impl* impl) { return impl->Get(1); }\n#endif\nint Lost(Unknown* u) { return u->Get(1); }\n',
+    'other.cc': 'int Other(Unknown* u) { return u->Get(1); }\n',
+  });
+  assert.deepEqual(users('db.h', 'DB::Get'), ['call dump.cc:Dump', 'implements impl.h:Impl::Get', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
+  assert.deepEqual(users('impl.cc', 'Impl::Get'), ['maybe dump.cc:Dump', 'maybe win.cc:Lost', 'maybe win.cc:Win']);
+});
+
+cppTest('plain C is read as C', async (cppEdges) => {
+  const users = await cppEdges({
+    'list.h': 'typedef struct list { int class; } list;\nlist *list_new(void);\n',
+    'list.c': '#include <stdlib.h>\n#include "list.h"\nlist *list_new(void) {\n  list *new = malloc(sizeof(*new));\n  return new;\n}\n',
+    'main.c': '#include "list.h"\nint main(void) {\n  list *l = list_new();\n  return l->class;\n}\n',
+  });
+  assert.deepEqual(users('list.c', 'list_new'), ['call main.c:main']);
 });

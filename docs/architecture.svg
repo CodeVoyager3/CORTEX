@@ -40,7 +40,7 @@
 <text x="372" y="586" font-size="19" fill="#e9eade" font-weight="600" text-anchor="start">Index worker</text>
 <text x="372" y="611" font-size="16" fill="#b1b5a8" font-weight="400" text-anchor="start">Reads each repository, then every push</text>
 <text x="372" y="634" font-size="16" fill="#b1b5a8" font-weight="400" text-anchor="start">Builds the symbol graph with ts-morph,</text>
-<text x="372" y="657" font-size="16" fill="#b1b5a8" font-weight="400" text-anchor="start">Pyright and Tree-sitter</text>
+<text x="372" y="657" font-size="16" fill="#b1b5a8" font-weight="400" text-anchor="start">Pyright, clangd and Tree-sitter</text>
 <rect x="336.5" y="752.5" width="499" height="97" fill="#1b1d19" stroke="#4a4d46"/>
 <text x="352" y="782" font-size="19" fill="#e9eade" font-weight="600" text-anchor="start">PostgreSQL 16</text>
 <text x="352" y="807" font-size="16" fill="#b1b5a8" font-weight="400" text-anchor="start">Symbol graph, reviews and findings</text>

@@ -4,7 +4,7 @@ import TypeScript from 'tree-sitter-typescript';
 import Python from 'tree-sitter-python';
 import Cpp from 'tree-sitter-cpp';
 import { isJsFamily, languageOf, type Language } from './languages';
-import { extractNativeChunks, findPythonUses, hideCppMacros, type NativeLanguage, type PythonUse } from './nativeSymbols';
+import { extractNativeChunks, findPythonUses, findCppUses, hideCppMacros, type CppUse, type NativeLanguage, type PythonUse } from './nativeSymbols';
 
 // 1. Define the shape of the data your worker expects
 export interface CodeChunk {
@@ -22,6 +22,8 @@ export interface CodeChunk {
   symbol?: string;
   /** Line of the name itself, which is below `startLine` when there are decorators. */
   nameLine?: number;
+  /** Zero-based column of the name (C and C++). */
+  nameColumn?: number;
 }
 
 const BUILTIN_CALLEE_IGNORE = new Set([
@@ -321,6 +323,12 @@ export class ASTParser {
   public findPythonUses(content: string, names: ReadonlySet<string>): PythonUse[] {
     this.parser.setLanguage(Python as any);
     return findPythonUses(this.parser.parse(content), names);
+  }
+
+  /** Every place a C or C++ file mentions one of `names`, declarations included. */
+  public findCppUses(content: string, names: ReadonlySet<string>): CppUse[] {
+    this.parser.setLanguage(Cpp as any);
+    return findCppUses(this.parser.parse(hideCppMacros(content)), names);
   }
 
   /**

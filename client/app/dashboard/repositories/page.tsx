@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CopyButton, Loading, PageHead, Pager, plural, usePages } from '@/components/dashboard/bits';
 import { ChooseRepositories, NoRepositories, RepoPicker, SyncProblem } from '@/components/dashboard/connect';
 import styles from '@/components/dashboard/dashboard.module.css';
+import { RoomLeft, size } from '@/components/dashboard/limits';
 import { errorText, isReading, repoJobKey, useWorkspace } from '@/components/dashboard/workspace';
 import { deleteRepo, type ApiRepo } from '@/lib/api';
 
@@ -105,6 +106,7 @@ function AddForm() {
 type Ready = { label: string; state: 'true' | 'false' | 'failed' };
 function readiness(repo: ApiRepo, busy: boolean): Ready {
   if (busy || repo.readState === 'active') return { label: 'Reading…', state: 'false' };
+  if (repo.neededBytes) return repo.lastIndexedSha ? { label: 'Not up to date', state: 'false' } : { label: 'Too big', state: 'failed' };
   if (repo.lastIndexedSha) return { label: 'Ready', state: 'true' };
   if (repo.readState === 'waiting') return { label: 'Waiting', state: 'false' };
   if (repo.readState === 'failed') return { label: 'Couldn’t read', state: 'failed' };
@@ -176,6 +178,14 @@ function Added() {
                   </>
                 )}
               </span>
+              {repo.neededBytes && !busy ? (
+                <p className={styles.problem}>
+                  {repo.lastIndexedSha
+                    ? `Its newest code needs about ${size(repo.neededBytes)}, more than there is room for. Cortex keeps using the code it read before.`
+                    : `Needs about ${size(repo.neededBytes)}, more than there is room for, so nothing was stored.`}
+                  {' '}Remove another repository, then choose Read again.
+                </p>
+              ) : null}
               {problem && !busy && <p className={styles.problem} role="alert">{problem}</p>}
             </li>
           );
@@ -218,6 +228,7 @@ export default function RepositoriesPage() {
           <Added />
           <section className={styles.block}>
             <h2>Add from GitHub{available.length > 0 && <span>{available.length}</span>}</h2>
+            <RoomLeft />
             {available.length > 0 ? <RepoPicker /> : (
               <p className={styles.dim}>{syncing || !synced ? 'Checking GitHub…' : 'Everything you gave Cortex on GitHub is already added.'}</p>
             )}

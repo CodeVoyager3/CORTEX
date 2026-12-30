@@ -41,9 +41,15 @@ There is no AI involved. Every result comes from the structure of your code and 
 |---|---|
 | TypeScript, JavaScript | Resolved by type with `ts-morph` |
 | Python | Resolved by type with [Pyright](https://github.com/microsoft/pyright). What Python only decides while running, such as a call on an object of unknown type, is marked `basic` |
-| C, C++ | Matched by name, but only between files linked through includes |
+| C, C++ | Resolved by type with [clangd](https://clangd.llvm.org), without building the project. Calls it can't work out, such as those in code for another system or using libraries it can't see, are matched by name and marked `basic` |
 
-Your code is only read, never run. If the server is short of memory, Python is matched by name too.
+How many of the files that really broke Cortex had listed, on projects not used for tuning ([method](server/eval/README.md#rename-test)):
+
+| TypeScript | Python | C | C++ |
+|---|---|---|---|
+| 93% (120 of 129) | 96% (227 of 237) | 100% (156 of 156, one project) | 86% (124 of 144) |
+
+Your code is only read, never run. If the server is short of memory, or a repository takes too long, Python and C++ are matched by name between files that import each other.
 
 ### Dashboard
 
@@ -53,6 +59,7 @@ Your code is only read, never run. If the server is short of memory, Python is m
 - **Pull requests**, live from GitHub, with the risky ones first
 - **Findings** across every open pull request
 - **Code explorer**: pick any function to see what depends on it
+- **Usage**: repositories, storage and pull requests per GitHub account, next to the limits of the Free plan. Limits are off unless you [switch them on](#limits)
 - **Search** pull requests, functions and repositories with <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd>
 
 <details>
@@ -128,7 +135,7 @@ Add `.cortexrc.json` to the root of the repository being reviewed:
 |---|---|
 | Frontend | Next.js 16, React 19, Tailwind CSS 4, GSAP and Lenis for scroll |
 | Backend | Node.js 22, Express 5, TypeScript |
-| Analysis | Tree-sitter, ts-morph, Pyright |
+| Analysis | Tree-sitter, ts-morph, Pyright, clangd |
 | Data | PostgreSQL 16, Prisma 7, pg-boss, Upstash Redis (optional) |
 | GitHub | GitHub App, Octokit, signed webhooks |
 
@@ -195,8 +202,15 @@ Server variables (`server/.env`):
 | `ALLOWED_ORIGINS` | in production | Comma-separated site addresses people can sign in from |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache, useful when you run more than one server |
 | `MAX_INDEX_FILES`, `MAX_INDEX_BYTES` | no | Largest repository to read. Defaults: 2,500 files and 25 MB |
+| `FREE_LIMITS` | no | `on` applies the [Free plan's limits](#limits). Off by default |
+| `UNLIMITED_ACCOUNTS` | no | Comma-separated GitHub names the limits never apply to, such as your own |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | to sell Pro | See [payments](#payments) |
+| `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_PRO_USD` | to sell Pro | The plans people pay for, `plan_…`. One is enough |
+| `MAX_DATABASE_MB` | no | Size your database plan allows. With limits on, new repositories are refused once 80% is used |
 | `PYTHON_ANALYSIS` | no | `off` matches Python by name instead of starting Pyright, which needs at least 700 MB of free memory |
 | `PYTHON_ANALYSIS_SECONDS` | no | Longest Pyright may take on one repository. Default: 300 |
+| `CPP_ANALYSIS`, `CPP_ANALYSIS_SECONDS` | no | The same two settings for C and C++ |
+| `CLANGD_PATH` | no | Your own clangd. Without it, the server downloads one (25 MB, checked against a fixed hash) the first time it reads C or C++ |
 
 The client needs one: `NEXT_PUBLIC_API_URL`, the server's address. It is read at build time.
 
@@ -291,15 +305,42 @@ CORTEX/
 | `server` | `npm run dev:api` · `dev:webhook` · `dev:worker` | Run one service on its own |
 | `server` | `npm test` | Build and run unit tests |
 | `server` | `npm run check:rules` | Check this repository against its rules |
+| `server` | `npm run build && npm run usage` | List what every account uses, to help choose limits. Only reads the database |
 | `server` | `npm run eval` | Score accuracy against [hand-labelled pull requests](server/eval/README.md) |
 | `server` | `npm run build && npm start` | Production server |
 | `client` | `npm run lint` · `npm run build` | Lint and production build |
 
 CI runs the schema check, migrations, tests and rules for the server, then type check, lint and build for the client.
 
+## Limits
+
+Off by default. With `FREE_LIMITS=on`, every GitHub account (a person or an organization, however many people are in it) gets:
+
+| | Free | Pro | When it's reached |
+|---|---|---|---|
+| Repositories | 3 | 15 | No more can be added until one is removed. Those already added stay |
+| Storage | 50 MB, about 230,000 lines of code | 500 MB | A new repository that doesn't fit isn't stored. One already added may grow 10% past the limit, then reviews keep using its earlier code and say so |
+| Pull requests | 50 a month | 500 a month | New ones aren't checked, and one comment on each says so. One that was already checked this month can be checked again freely |
+
+The numbers are in [`server/package/usage/limits.ts`](server/package/usage/limits.ts). If something about a limit can't be worked out, Cortex goes ahead.
+
+Jobs take turns between accounts, whether limits are on or not, and a newer push replaces older ones still waiting.
+
+## Payments
+
+Pro is sold through [Razorpay Subscriptions](https://razorpay.com/docs/payments/subscriptions/), in rupees, US dollars or both. It's on sale once the limits are on and these are set:
+
+1. In the Razorpay dashboard, create one **monthly** plan per currency. Their prices are the ones Cortex shows. Put their IDs in `RAZORPAY_PLAN_PRO_INR` and `RAZORPAY_PLAN_PRO_USD`.
+2. Generate an API key and set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. Add a webhook to `https://<your-server>/webhook/razorpay` for all `subscription.*` events. Choose a long random secret and set the same one as `RAZORPAY_WEBHOOK_SECRET`.
+
+Start with Razorpay's test mode: its keys, plans and webhook are separate from the live ones. Dollar prices also need international payments switched on in your Razorpay account.
+
+People enter payment details only in Razorpay's own checkout. Who is on Pro is always what Razorpay says: its notifications only tell Cortex to ask. A failed payment leaves Pro on for a week while Razorpay retries. Cancelling keeps it until the paid month ends, and nothing is deleted afterwards.
+
 ## Limitations
 
-- Precise call edges cover TypeScript and JavaScript only.
+- C and C++ are read without building them. Generated headers, code for another system and heavy templates are traced less reliably.
 - Dynamic calls, reflection and runtime dependency injection may be missed.
 - Three or fewer repositories are added automatically. With more, you pick them in the dashboard.
 - The graph reflects the default branch as last read.

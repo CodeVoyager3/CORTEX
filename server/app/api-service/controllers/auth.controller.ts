@@ -1,3 +1,4 @@
+import { rememberAccount } from '../../../package/usage/accounts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../../package/config/env';
@@ -99,6 +100,7 @@ export async function finishLogin(req: Request, res: Response): Promise<void> {
   try {
     const { id, expiresInMs, ...user } = await completeLogin(req.query.code, callbackUrl(origin));
     const session: Session = { githubUserId: id, ...user };
+    await rememberAccount(id, user.login);
     // If GitHub expires the token, end the session with it; signing in again is one click.
     const ttl = Math.min(SESSION_TTL_MS, expiresInMs ?? SESSION_TTL_MS);
     forgetGithubAccess(id);

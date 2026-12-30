@@ -62,9 +62,28 @@ export const env = {
   maxIndexFiles: num('MAX_INDEX_FILES', 2_500),
   maxIndexBytes: num('MAX_INDEX_BYTES', 25_000_000),
 
+  // Limits of the Free plan. Off unless asked for, so self-hosted servers have none.
+  freeLimits: str('FREE_LIMITS') === 'on',
+  /** GitHub names the limits never apply to, such as your own. */
+  unlimitedAccounts: new Set(
+    (str('UNLIMITED_ACCOUNTS') ?? '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean),
+  ),
+  // Payments through Razorpay. The prices are those of the two plans created there.
+  razorpayKeyId: str('RAZORPAY_KEY_ID'),
+  razorpayKeySecret: str('RAZORPAY_KEY_SECRET'),
+  razorpayWebhookSecret: str('RAZORPAY_WEBHOOK_SECRET'),
+  razorpayPlans: { INR: str('RAZORPAY_PLAN_PRO_INR'), USD: str('RAZORPAY_PLAN_PRO_USD') },
+
+  /** Size your database plan allows. New repositories are refused from 80% of it. 0: no check. */
+  maxDatabaseMb: num('MAX_DATABASE_MB', 0),
+
   // Precise Python analysis. 'off' matches Python by name, which needs far less memory.
   pythonAnalysis: str('PYTHON_ANALYSIS') === 'off' ? 'off' : 'on',
   pythonAnalysisSeconds: num('PYTHON_ANALYSIS_SECONDS', 300),
+  // The same for C and C++, with clangd. It is downloaded on first use unless CLANGD_PATH is set.
+  cppAnalysis: str('CPP_ANALYSIS') === 'off' ? 'off' : 'on',
+  cppAnalysisSeconds: num('CPP_ANALYSIS_SECONDS', 300),
+  clangdPath: str('CLANGD_PATH'),
 } as const;
 
 /** Throws a clear error if a required value is absent. */

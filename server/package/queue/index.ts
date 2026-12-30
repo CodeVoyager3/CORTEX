@@ -1,5 +1,6 @@
 import { PgBoss, type JobWithMetadata } from 'pg-boss';
 import { assertPresent, env } from '../config/env';
+import { prisma } from '../db/prisma';
 
 /**
  * Shared queue contract backed by PostgreSQL (`pg-boss` / `SKIP LOCKED`).
@@ -79,6 +80,8 @@ export interface ReviewJobData {
   owner: string;
   repo: string;
   prNumber: number;
+  /** Someone pressed Check and is waiting for this very job. */
+  requested?: boolean;
 }
 
 export interface EnqueueOptions {
@@ -118,7 +121,47 @@ function mapPgBossState(state: JobWithMetadata['state']): NormalizedJobInfo['sta
   }
 }
 
-export function createQueueClient<T extends object>(queueName: QueueName) {
+/**
+ * Takes turns between GitHub accounts: the more jobs an account already has waiting, the further
+ * back its next one goes. Someone adding fifty repositories can't hold up everyone else.
+ */
+async function fairPriority(queueName: QueueName, owner: string): Promise<number> {
+  try {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+      SELECT COUNT(*)::int AS waiting FROM pgboss.job
+      WHERE name = ${queueName} AND state IN ('created', 'retry') AND lower(data->>'owner') = ${owner.toLowerCase()}
+    `;
+    return -(row?.waiting ?? 0);
+  } catch (error) {
+    console.warn('[queue] Could not take turns:', (error as Error).message);
+    return 0;
+  }
+}
+
+/**
+ * Whether a later job makes this one pointless: a newer push to the same repository, or to the
+ * same pull request. Also stops a retried old push from replacing newer code.
+ */
+export async function isSuperseded(queueName: QueueName, jobId: string, data: { owner: string; repo: string; prNumber?: number }): Promise<boolean> {
+  try {
+    const pullRequest = data.prNumber === undefined ? null : String(data.prNumber);
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT later.id::text AS id FROM pgboss.job later
+      JOIN pgboss.job this ON this.name = later.name AND this.id = ${jobId}::uuid
+      WHERE later.name = ${queueName} AND later.created_on > this.created_on
+        AND later.state NOT IN ('failed', 'cancelled')
+        AND later.data->>'owner' = ${data.owner} AND later.data->>'repo' = ${data.repo}
+        AND (${pullRequest}::text IS NULL OR later.data->>'prNumber' = ${pullRequest}::text)
+      LIMIT 1
+    `;
+    return rows.length > 0;
+  } catch (error) {
+    console.warn('[queue] Could not look for a newer job:', (error as Error).message);
+    return false;
+  }
+}
+
+export function createQueueClient<T extends { owner: string }>(queueName: QueueName) {
   return {
     name: queueName,
 
@@ -129,11 +172,10 @@ export function createQueueClient<T extends object>(queueName: QueueName) {
     ): Promise<{ id: string }> {
       const boss = await initQueues();
       const singletonKey = options?.singletonKey ?? options?.jobId;
-      const id = await boss.send(
-        queueName,
-        data,
-        singletonKey ? { singletonKey } : undefined,
-      );
+      const id = await boss.send(queueName, data, {
+        priority: await fairPriority(queueName, data.owner),
+        ...(singletonKey ? { singletonKey } : {}),
+      });
       if (!id) {
         if (singletonKey) {
           return { id: singletonKey };

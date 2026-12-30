@@ -42,6 +42,8 @@ export interface ApiRepo {
   lastIndexedSha: string | null;
   /** What the queue is doing with a repository that hasn't been read yet. */
   readState?: 'waiting' | 'active' | 'failed' | null;
+  /** Set when its newest code doesn't fit the account's storage. */
+  neededBytes?: number | null;
   installationId: string | null;
   isPublicDemo?: boolean;
   fileCount: number;
@@ -134,6 +136,66 @@ export interface DependenciesResponse {
   callers?: string[];
   ioBoundaries?: string[];
   blastRadius?: BlastRadiusInfo;
+}
+
+export interface Limits {
+  repositories: number;
+  storageBytes: number;
+  pullRequests: number;
+}
+
+export type Currency = 'INR' | 'USD';
+
+export interface PlansInfo {
+  /** False while nothing is limited, so there is nothing to choose between. */
+  limited: boolean;
+  free: Limits;
+  /** `amount` is per month, in paise or cents. */
+  pro: { limits: Limits; prices: Array<{ currency: Currency; amount: number }> };
+}
+
+interface UsedAmounts {
+  storageBytes: number;
+  pullRequests: number;
+}
+
+/** What one GitHub account, a person or an organization, uses. */
+export interface AccountUsage extends UsedAmounts {
+  account: string;
+  repositories: number;
+  pullRequestsLastMonth: number;
+  /** Checked this month in repositories that have been removed since. */
+  removedPullRequests: number;
+  /** The limits don't apply to this account. */
+  unlimited: boolean;
+  plan: string;
+  limits: Limits;
+  /** Null when Pro can't be bought, or isn't needed. */
+  billing: {
+    /** This person may pay for the account. */
+    canPay: boolean;
+    subscription: {
+      /** The checkout is done, the payment isn't confirmed yet. */
+      confirming: boolean;
+      paidUntil: string | null;
+      cancelling: boolean;
+      /** The last payment failed. Pro goes on while it's retried. */
+      failing: boolean;
+      paidBy: string;
+      canEnd: boolean;
+      payUrl: string | null;
+    } | null;
+  } | null;
+  repos: Array<UsedAmounts & { id: string; owner: string; name: string }>;
+  /** Repositories that count but that this person can't open. */
+  hidden: (UsedAmounts & { repositories: number }) | null;
+}
+
+export interface UsageInfo {
+  accounts: AccountUsage[];
+  /** False while the limits are only shown. */
+  enforced: boolean;
+  resetsAt: string;
 }
 
 export interface HotspotsResponse {
@@ -231,6 +293,8 @@ export interface SyncResult {
   /** Every repository this user has given Cortex on GitHub, added or not. */
   repos: Array<{ owner: string; name: string }>;
   jobs: Array<{ repo: string; jobId: string }>;
+  /** Nothing was added, because the account's plan has no room for it. */
+  limit?: string;
   /** Why GitHub couldn't answer: sign in again, or a server setting is wrong. */
   problem?: 'signin' | 'app_mismatch' | 'app_key_format' | 'app_key' | 'app_credentials';
 }
@@ -269,7 +333,7 @@ export interface ReviewBlastItem {
   reason: string;
   viaSymbol?: string | null;
   referenceLine?: number | null;
-  resolution?: 'ts-morph' | 'pyright' | 'basic';
+  resolution?: 'ts-morph' | 'pyright' | 'clangd' | 'basic';
 }
 
 export interface ReviewListItem {
@@ -355,3 +419,22 @@ export const getHotspots = (repoId?: string) =>
   request<HotspotsResponse>(
     `/api/dependencies/hotspots${repoId ? `?repoId=${encodeURIComponent(repoId)}` : ''}`,
   );
+
+export const getUsage = () => request<UsageInfo>('/api/usage');
+
+export const getPlans = () => request<PlansInfo>('/api/plans');
+
+export const startSubscription = (account: string, currency: Currency) =>
+  request<{ subscriptionId: string; keyId: string }>('/api/billing/subscribe', { method: 'POST', body: JSON.stringify({ account, currency }) });
+
+export interface CheckoutReceipt {
+  razorpay_payment_id: string;
+  razorpay_subscription_id: string;
+  razorpay_signature: string;
+}
+
+export const confirmPayment = (receipt: CheckoutReceipt) =>
+  request<{ active: boolean }>('/api/billing/confirm', { method: 'POST', body: JSON.stringify(receipt) });
+
+export const cancelPlan = (account: string) =>
+  request<{ ok: boolean }>('/api/billing/cancel', { method: 'POST', body: JSON.stringify({ account }) });

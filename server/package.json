@@ -10,6 +10,7 @@
     "test": "npm run build && node --test test/core.test.js",
     "check:rules": "node scripts/check-rules.js",
     "eval": "node eval/score.js",
+    "usage": "node scripts/usage.js",
     "seed:demo": "ts-node package/db/seed-demo.ts",
     "dev:api": "ts-node app/api-service/index.ts",
     "dev:webhook": "ts-node app/webhook-service/index.ts",

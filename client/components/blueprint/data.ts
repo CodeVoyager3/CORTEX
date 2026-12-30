@@ -343,7 +343,7 @@ export const FAQ_ITEMS = [
   {
     code: 'Q.001',
     q: 'WHICH LANGUAGES DOES CORTEX SUPPORT?',
-    a: 'TypeScript and JavaScript are analysed most precisely. Python and C++ support is basic.',
+    a: 'TypeScript, JavaScript, Python, C and C++. Callers are resolved by type in all of them. Where code leaves the target open, Cortex lists likely matches and marks them as such.',
   },
   {
     code: 'Q.002',
@@ -368,7 +368,7 @@ export const FAQ_ITEMS = [
   {
     code: 'Q.006',
     q: 'HOW ACCURATE IS IT?',
-    a: 'We renamed code in four public TypeScript libraries not used for tuning and checked which files stopped compiling. Cortex had listed 120 of those 129 files (93%). Results vary by codebase, and changes to types alone are not traced well.',
+    a: 'We renamed code in 11 public projects not used for tuning and checked which files broke. Cortex had listed 93% of them in TypeScript, 96% in Python, 100% in C (one project) and 86% in C++. Results vary by codebase, and changes to types alone are not traced well.',
   },
   {
     code: 'Q.007',
