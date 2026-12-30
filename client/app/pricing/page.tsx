@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CortexLogo } from '@/components/brand/cortex-logo';
 import { getPlans, type Currency, type Limits, type PlansInfo } from '@/lib/api';
+import { POLICIES, policiesReady } from '@/lib/business';
 import { formatPrice, likelyCurrency } from '@/lib/checkout';
 import styles from './pricing.module.css';
 
@@ -81,6 +82,11 @@ export default function PricingPage() {
           </>
         )}
       </main>
+      {policiesReady && (
+        <footer>
+          {POLICIES.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}
+        </footer>
+      )}
     </div>
   );
 }

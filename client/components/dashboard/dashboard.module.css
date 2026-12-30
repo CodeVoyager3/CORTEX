@@ -312,3 +312,4 @@
 .planBuy p { margin: 0; }
 .price b { margin-right: 4px; font-size: 40px; font-weight: 400; line-height: 1; letter-spacing: -.04em; color: var(--cx-bone); }
 .planBuy .small { max-width: 34ch; font-size: 14px; }
+.planBuy .small a { color: var(--cx-bone); text-decoration: underline; text-underline-offset: 3px; }
