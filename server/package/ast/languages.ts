@@ -28,7 +28,7 @@ export const isJsFamily = (language: Language | null): boolean =>
   language === 'js' || language === 'ts' || language === 'tsx';
 
 /** Rows that help matching but aren't something a person would look for. */
-export const HELPER_NODE_TYPES = ['module', 'declaration', 'variable'];
+export const HELPER_NODE_TYPES = ['module', 'declaration', 'variable', 'field'];
 
 /** Stands for a file's code outside any function or class. */
 export const MODULE_SYMBOL = '<module>';

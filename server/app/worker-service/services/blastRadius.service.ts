@@ -1,6 +1,6 @@
 import { prisma } from '../../../package/db/prisma';
-import { buildTargetKeys } from '../../../package/ast/imports';
-import { engineFor, type Resolution } from '../../../package/ast/edgeEngines';
+import { buildTargetKeys, normalizePath } from '../../../package/ast/imports';
+import { EDGE_ENGINES, engineFor, type Resolution } from '../../../package/ast/edgeEngines';
 import { isJsFamily, languageOf, MODULE_SYMBOL, SOURCE_EXTENSIONS } from '../../../package/ast/languages';
 import { traceNativeImpact } from '../../../package/ast/nativeImpact';
 
@@ -154,6 +154,15 @@ export function partitionModifiedFiles(modifiedFiles: string[]): {
   return { tsJsFiles, nonTsJsFiles, ignoredFiles };
 }
 
+const CPP_EXTENSIONS = SOURCE_EXTENSIONS.filter((ext) => languageOf(`x${ext}`) === 'cpp');
+
+/** The names a file and its header or source file can have. Edges point at only one of the two. */
+function sameUnit(file: string): string[] {
+  if (languageOf(file) !== 'cpp') return [file];
+  const stem = normalizePath(file);
+  return [...new Set([file, ...CPP_EXTENSIONS.map((ext) => stem + ext)])];
+}
+
 export interface BlastPlan {
   /** Followed through stored edges. */
   preciseFiles: string[];
@@ -177,7 +186,7 @@ export class BlastRadiusService {
   /**
    * Finds what depends on a change, up to three steps away.
    *
-   * Languages with stored edges (`SymbolEdge`, from ts-morph or Pyright) are followed exactly, by
+   * Languages with stored edges (`SymbolEdge`, from ts-morph, Pyright or clangd) are followed exactly, by
    * file and symbol. Otherwise Python and C/C++ are matched by name among files linked by imports,
    * and JavaScript by name through the `calls`/`resolvedImports` query. Files that aren't code
    * (README.md, JSON, YAML) never match anything.
@@ -193,23 +202,21 @@ export class BlastRadiusService {
     }
 
     // Edges come from one engine per language, so one language can have them while another doesn't.
-    const python = { endsWith: '.py', mode: 'insensitive' as const };
-    let hasPython = false;
-    let hasJs = false;
+    const engines = new Set<string>();
     try {
-      const [pythonEdge, jsEdge] = await Promise.all([
-        prisma.symbolEdge.findFirst({ where: { repositoryId, fromFile: python }, select: { id: true } }),
-        prisma.symbolEdge.findFirst({ where: { repositoryId, NOT: { fromFile: python } }, select: { id: true } }),
-      ]);
-      hasPython = pythonEdge !== null;
-      hasJs = jsEdge !== null;
+      await Promise.all(
+        EDGE_ENGINES.map(async (engine) => {
+          const files = SOURCE_EXTENSIONS.filter((ext) => engine.covers(`x${ext}`)).map((ext) => ({
+            fromFile: { endsWith: ext, mode: 'insensitive' as const },
+          }));
+          const edge = await prisma.symbolEdge.findFirst({ where: { repositoryId, OR: files }, select: { id: true } });
+          if (edge) engines.add(engine.name);
+        }),
+      );
     } catch {
       // SymbolEdge table may not exist yet on unmigrated databases: match by name.
     }
-    const plan = planBlastRadius(modifiedFiles, (file) => {
-      const engine = engineFor(file)?.name;
-      return engine === 'pyright' ? hasPython : engine === 'ts-morph' && hasJs;
-    });
+    const plan = planBlastRadius(modifiedFiles, (file) => engines.has(engineFor(file)?.name ?? ''));
     const byNameOnly = modifiedFiles.length === 0;
     let preciseResults: ImpactedChunk[] = [];
 
@@ -217,14 +224,17 @@ export class BlastRadiusService {
     // identified counts all of its dependents, instead of being hidden by another file's names.
     const symbolKeys: string[] = [];
     const wholeFiles: string[] = [];
+    const targetFiles = plan.preciseFiles.flatMap(sameUnit);
     const looseNames = symbolsByFile ? [] : modifiedSymbols;
     for (const file of plan.preciseFiles) {
       const names = symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols;
-      if (names.length === 0) wholeFiles.push(file);
-      else for (const name of names) symbolKeys.push(`${file}::${name}`);
+      for (const place of sameUnit(file)) {
+        if (names.length === 0) wholeFiles.push(place);
+        else for (const name of names) symbolKeys.push(`${place}::${name}`);
+      }
     }
 
-    if (plan.preciseFiles.length > 0 || (byNameOnly && (hasPython || hasJs))) {
+    if (plan.preciseFiles.length > 0 || (byNameOnly && engines.size > 0)) {
       try {
         const edgeRows = await prisma.$queryRaw<SymbolEdgeBlastRow[]>`
           WITH RECURSIVE edge_graph AS (
@@ -235,16 +245,17 @@ export class BlastRadiusService {
               1 AS hop_depth,
               e."toSymbol" AS via_symbol,
               e."kind" = 'import' AS import_only,
-              e."kind" = 'maybe' AS uncertain,
+              e."kind" IN ('maybe', 'implements') AS uncertain,
+              e."kind" = 'implements' AS last,
               ARRAY[e."fromFile" || '::' || e."fromSymbol"] AS path
             FROM "SymbolEdge" e
             WHERE e."repositoryId" = ${repositoryId}
               AND (
-                (cardinality(${plan.preciseFiles}::text[]) > 0 AND e."toFile" = ANY(${plan.preciseFiles}::text[])
+                (cardinality(${targetFiles}::text[]) > 0 AND e."toFile" = ANY(${targetFiles}::text[])
                   AND (e."toFile" = ANY(${wholeFiles}::text[])
                     OR (e."toFile" || '::' || e."toSymbol") = ANY(${symbolKeys}::text[])
-                    -- Someone looking up a plain name also means "Class.name".
-                    OR regexp_replace(e."toSymbol", '^.*[.]', '') = ANY(${looseNames}::text[])))
+                    -- Someone looking up a plain name also means "Class.name" or "Class::name".
+                    OR regexp_replace(e."toSymbol", '^.*([.]|::)', '') = ANY(${looseNames}::text[])))
                 OR (cardinality(${modifiedFiles}::text[]) = 0 AND cardinality(${modifiedSymbols}::text[]) > 0
                   AND e."toSymbol" = ANY(${modifiedSymbols}::text[]))
               )
@@ -259,6 +270,7 @@ export class BlastRadiusService {
               eg.from_symbol AS via_symbol,
               e."kind" = 'import' AS import_only,
               eg.uncertain OR e."kind" = 'maybe' AS uncertain,
+              false AS last,
               eg.path || (e."fromFile" || '::' || e."fromSymbol")
             FROM "SymbolEdge" e
             INNER JOIN edge_graph eg
@@ -268,7 +280,9 @@ export class BlastRadiusService {
               AND eg.hop_depth < 3
               -- Nothing calls a file's top-level code, and importing it is not using it.
               AND eg.from_symbol <> ${MODULE_SYMBOL}
-              AND e."kind" <> 'import'
+              AND e."kind" NOT IN ('import', 'implements')
+              -- Filling in a changed method doesn't affect those who call the replacement.
+              AND NOT eg.last
               AND NOT ((e."fromFile" || '::' || e."fromSymbol") = ANY(eg.path))
           )
           SELECT DISTINCT ON (from_file, from_symbol)
@@ -311,12 +325,12 @@ export class BlastRadiusService {
       ? await this.traceNative(repositoryId, plan.nativeFiles, (file) =>
           // Names are matched without their class here.
           (symbolsByFile ? symbolsByFile.get(file) ?? [] : modifiedSymbols).map((name) =>
-            languageOf(file) === 'py' ? name.slice(name.lastIndexOf('.') + 1) : name,
+            languageOf(file) === 'py' ? name.slice(name.lastIndexOf('.') + 1) : name.slice(name.lastIndexOf(':') + 1),
           ),
         )
       : [];
     const { jsFiles } = plan;
-    if (byNameOnly ? hasPython || hasJs : jsFiles.length === 0) {
+    if (byNameOnly ? engines.size > 0 : jsFiles.length === 0) {
       return [...preciseResults, ...native];
     }
 

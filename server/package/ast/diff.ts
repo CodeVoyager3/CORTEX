@@ -187,8 +187,16 @@ export const INDEX_SKIP_DIRS = new Set([
   'venv',
   'site-packages',
   'third_party',
+  'third-party',
+  'thirdparty',
   '_deps',
 ]);
+/** Copies of GoogleTest and GoogleMock that projects carry along, such as "gtest-1.11.0". */
+const BUNDLED_TEST_LIBRARY = /^(gtest|gmock|googletest|googlemock)(-[\w.]+)?$/i;
+
+export const isSkippedDir = (name: string): boolean =>
+  name.startsWith('.') || INDEX_SKIP_DIRS.has(name) || BUNDLED_TEST_LIBRARY.test(name);
+
 export const INDEX_MAX_FILE_BYTES = 500_000;
 export const INDEX_MAX_FILE_LINES = 15_000;
 
@@ -201,7 +209,7 @@ export function getIndexSkipReason(
 ): string | null {
   const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
   const segments = normalized.split('/');
-  const skippedDir = segments.slice(0, -1).find((seg) => seg.startsWith('.') || INDEX_SKIP_DIRS.has(seg));
+  const skippedDir = segments.slice(0, -1).find(isSkippedDir);
   if (skippedDir) return `excluded folder \`${skippedDir}/\``;
   if (/\.d\.[mc]?ts$/.test(normalized)) return 'declaration file (`.d.ts`)';
   if (normalized.endsWith('.min.js') || normalized.endsWith('.bundle.js') || normalized.endsWith('.map')) {

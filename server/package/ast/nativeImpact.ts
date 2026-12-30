@@ -71,8 +71,9 @@ export function findChangedNativeSymbols(
     for (let line = range.startLine; line <= Math.min(range.endLine, lineCount); line++) {
       const around = definitions.filter((c) => c.startLine <= line && c.endLine >= line);
       const isType = (c: CodeChunk) => c.type === 'class' || c.type === 'type';
-      const variables = around.filter((c) => c.type === 'variable');
-      const functions = around.filter((c) => !isType(c) && c.type !== 'variable');
+      const isVariable = (c: CodeChunk) => c.type === 'variable' || c.type === 'field';
+      const variables = around.filter(isVariable);
+      const functions = around.filter((c) => !isType(c) && !isVariable(c));
       const types = around.filter(isType);
       [...functions, ...variables].forEach((c) => names.add(c.symbol ?? c.name));
       if (types.length > 0 && (functions.length === 0 || functions.some((c) => /^__\w+__$/.test(c.name)))) {
@@ -176,8 +177,13 @@ export function traceNativeImpact(
   for (const file of changedFiles) {
     const key = normalizePath(file);
     const names = symbolsOf(file);
+    const kinds = new Map<string, boolean>();
+    for (const c of chunksOfKey.get(key) ?? []) {
+      kinds.set(c.symbolName, (kinds.get(c.symbolName) ?? true) && c.nodeType === 'field');
+    }
     for (const name of names) {
-      if (name === MODULE_SYMBOL) continue;
+      // A field is never called, and its class is among the names already.
+      if (name === MODULE_SYMBOL || kinds.get(name)) continue;
       visited.add(`${file}::${name}`);
       frontier.push({ file, name });
     }

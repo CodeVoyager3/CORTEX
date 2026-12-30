@@ -117,23 +117,33 @@ export function Score() {
   );
 }
 
-/* ── measured accuracy: 129 files broke, 120 had been listed ──────── */
-const BROKE = 129, LISTED = 120;
+/* ── measured accuracy: method and projects in server/eval/README.md ── */
+const PROOF = [
+  { language: 'TypeScript', broke: 129, listed: 120 },
+  { language: 'Python', broke: 237, listed: 227 },
+  { language: 'C', broke: 156, listed: 156 },
+  { language: 'C++', broke: 144, listed: 124 },
+];
 
 export function Proof() {
   return (
     <section className={s.proof} id="accuracy">
       <div>
         <h2 className={s.display} data-rise>We broke the code to check.</h2>
-        <p className={s.lede} data-fade>We renamed code in four public TypeScript libraries, not used for tuning, and compiled to see which files broke. Cortex had listed {LISTED} of those {BROKE} files.</p>
-        <p className={s.fine} data-fade>Results vary by codebase. Changes to types alone are traced less reliably.</p>
+        <p className={s.lede} data-fade>We renamed functions and classes in 11 public projects, none of them used for tuning, and checked which files broke. Each square is one of those files. The filled ones, Cortex had listed.</p>
+        <p className={s.fine} data-fade>Results vary by codebase. C was measured on a single project. C++ built mostly from templates, and changes to types alone, are traced less reliably.</p>
       </div>
-      <div>
-        <p className={s.big}>93<small>%</small></p>
-        <div className={s.files} data-files={LISTED} role="img" aria-label={`${LISTED} of ${BROKE} squares filled`}>
-          {Array.from({ length: BROKE }, (_, i) => <i key={i} data-on={i < LISTED ? '' : undefined} />)}
-        </div>
-      </div>
+      <ul className={s.languages}>
+        {PROOF.map(({ language, broke, listed }) => (
+          <li key={language}>
+            <h3>{language}</h3>
+            <p><b>{Math.round((100 * listed) / broke)}%</b> {listed} of {broke} files</p>
+            <div className={s.files} data-files={listed} aria-hidden>
+              {Array.from({ length: broke }, (_, i) => <i key={i} data-on={i < listed ? '' : undefined} />)}
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

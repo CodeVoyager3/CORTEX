@@ -1,9 +1,11 @@
 import { languageOf } from './languages';
-import { extractPythonEdges, type ParsedFile } from './pyEdges';
+import { extractCppEdges } from './cppEdges';
+import type { ParsedFile } from './edgeCollector';
+import { extractPythonEdges } from './pyEdges';
 import { extractTsSymbolEdgesAsync, type RepoSourceFile, type ResolvedSymbolEdge } from './tsEdges';
 
 /** How sure a result is: worked out by a real type checker, or matched by name. */
-export type Resolution = 'ts-morph' | 'pyright' | 'basic';
+export type Resolution = 'ts-morph' | 'pyright' | 'clangd' | 'basic';
 
 /**
  * Works out precisely who uses what in one language. All engines fill the same table, so reviews
@@ -16,15 +18,14 @@ export interface EdgeEngine {
   extract(files: RepoSourceFile[], parsed: ParsedFile[]): Promise<ResolvedSymbolEdge[] | null>;
 }
 
-const isPython = (filePath: string) => languageOf(filePath) === 'py';
-
 export const EDGE_ENGINES: readonly EdgeEngine[] = [
   {
     name: 'ts-morph',
     covers: (filePath) => /^(js|ts|tsx)$/.test(languageOf(filePath) ?? ''),
     extract: extractTsSymbolEdgesAsync,
   },
-  { name: 'pyright', covers: isPython, extract: extractPythonEdges },
+  { name: 'pyright', covers: (filePath) => languageOf(filePath) === 'py', extract: extractPythonEdges },
+  { name: 'clangd', covers: (filePath) => languageOf(filePath) === 'cpp', extract: extractCppEdges },
 ];
 
 export function engineFor(filePath: string): EdgeEngine | undefined {

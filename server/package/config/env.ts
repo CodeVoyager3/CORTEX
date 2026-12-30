@@ -65,6 +65,10 @@ export const env = {
   // Precise Python analysis. 'off' matches Python by name, which needs far less memory.
   pythonAnalysis: str('PYTHON_ANALYSIS') === 'off' ? 'off' : 'on',
   pythonAnalysisSeconds: num('PYTHON_ANALYSIS_SECONDS', 300),
+  // The same for C and C++, with clangd. It is downloaded on first use unless CLANGD_PATH is set.
+  cppAnalysis: str('CPP_ANALYSIS') === 'off' ? 'off' : 'on',
+  cppAnalysisSeconds: num('CPP_ANALYSIS_SECONDS', 300),
+  clangdPath: str('CLANGD_PATH'),
 } as const;
 
 /** Throws a clear error if a required value is absent. */

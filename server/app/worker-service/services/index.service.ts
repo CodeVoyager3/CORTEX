@@ -6,7 +6,7 @@ import { createImportResolver, type ImportResolver } from '../../../package/ast/
 import { normalizePath, resolveImportsForFile } from '../../../package/ast/imports';
 import { SOURCE_EXTENSIONS, getExtension, isSourceFile } from '../../../package/ast/languages';
 import { EDGE_ENGINES, type EdgeEngine } from '../../../package/ast/edgeEngines';
-import type { ParsedFile } from '../../../package/ast/pyEdges';
+import type { ParsedFile } from '../../../package/ast/edgeCollector';
 import type { ResolvedSymbolEdge } from '../../../package/ast/tsEdges';
 
 // ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ interface PreparedChunk {
 }
 
 /** Raise when the way code is read changes, so every repository is refreshed the next time it's read. */
-const READER_VERSION = 3;
+const READER_VERSION = 4;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -147,7 +147,7 @@ export class IndexService {
 
   /**
    * Content-Addressable Delta Indexing workflow:
-   *   1. Parse all supported files with cooperative event-loop yielding every 15 files.
+   *   1. Parse all supported files giving way to other work every 40 ms.
    *   2. Diff against existing CodeChunk IDs in PostgreSQL (oldIds - newIds = staleIds,
    *      newIds - oldIds = chunksToInsert) so unchanged functions are left alone.
    *   3. Delete stale rows, insert new/changed chunks and refresh the symbol edges.
@@ -168,14 +168,15 @@ export class IndexService {
 
     console.log(`[Index] Delta-indexing repository ${owner}/${repoName} (id=${repo.id})`);
 
-    // 1. In-memory AST parsing with cooperative event-loop yielding every 15 files
+    // 1. In-memory AST parsing giving way to other work every 40 ms
     const parsed: Array<{ path: string; chunks: CodeChunk[] }> = [];
-    for (let i = 0; i < files.length; i++) {
-      if (i > 0 && i % 15 === 0) {
+    let breath = Date.now();
+    for (const file of files) {
+      // The website is served by this same process: never keep it waiting for long.
+      if (Date.now() - breath > 40) {
         await new Promise<void>((resolve) => setImmediate(resolve));
+        breath = Date.now();
       }
-
-      const file = files[i]!;
       if (!isSourceFile(file.path)) continue;
       const chunks = astParser.parseFile(file.path, file.content, getExtension(file.path));
       if (chunks.length > 0) parsed.push({ path: file.path, chunks });
