@@ -59,7 +59,7 @@ Your code is only read, never run. If the server is short of memory, or a reposi
 - **Pull requests**, live from GitHub, with the risky ones first
 - **Findings** across every open pull request
 - **Code explorer**: pick any function to see what depends on it
-- **Usage**: repositories, storage and pull requests per GitHub account, next to the limits planned for the Free plan. Nothing is limited yet
+- **Usage**: repositories, storage and pull requests per GitHub account, next to the limits of the Free plan. Limits are off unless you [switch them on](#limits)
 - **Search** pull requests, functions and repositories with <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd>
 
 <details>
@@ -202,6 +202,9 @@ Server variables (`server/.env`):
 | `ALLOWED_ORIGINS` | in production | Comma-separated site addresses people can sign in from |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no | Shared cache, useful when you run more than one server |
 | `MAX_INDEX_FILES`, `MAX_INDEX_BYTES` | no | Largest repository to read. Defaults: 2,500 files and 25 MB |
+| `FREE_LIMITS` | no | `on` applies the [Free plan's limits](#limits). Off by default |
+| `UNLIMITED_ACCOUNTS` | no | Comma-separated GitHub names the limits never apply to, such as your own |
+| `MAX_DATABASE_MB` | no | Size your database plan allows. With limits on, new repositories are refused once 80% is used |
 | `PYTHON_ANALYSIS` | no | `off` matches Python by name instead of starting Pyright, which needs at least 700 MB of free memory |
 | `PYTHON_ANALYSIS_SECONDS` | no | Longest Pyright may take on one repository. Default: 300 |
 | `CPP_ANALYSIS`, `CPP_ANALYSIS_SECONDS` | no | The same two settings for C and C++ |
@@ -306,6 +309,20 @@ CORTEX/
 | `client` | `npm run lint` · `npm run build` | Lint and production build |
 
 CI runs the schema check, migrations, tests and rules for the server, then type check, lint and build for the client.
+
+## Limits
+
+Off by default. With `FREE_LIMITS=on`, every GitHub account (a person or an organization, however many people are in it) gets:
+
+| | Free | When it's reached |
+|---|---|---|
+| Repositories | 3 | No more can be added until one is removed. Those already added stay |
+| Storage | 50 MB, about 230,000 lines of code | A new repository that doesn't fit isn't stored. One already added may grow 10% past the limit, then reviews keep using its earlier code and say so |
+| Pull requests | 50 a month | New ones aren't checked, and one comment on each says so. One that was already checked this month can be checked again freely |
+
+The numbers are in [`server/package/usage/limits.ts`](server/package/usage/limits.ts). If something about a limit can't be worked out, Cortex goes ahead.
+
+Jobs take turns between accounts, whether limits are on or not, and a newer push replaces older ones still waiting.
 
 ## Limitations
 

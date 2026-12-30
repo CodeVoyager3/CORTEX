@@ -142,6 +142,8 @@ export interface InstallationEvent {
   action: string;
   installationId: number;
   owner: string;
+  /** GitHub's permanent number for `owner`. */
+  accountId?: string;
   githubUserId?: string;
   /** Repositories to (re)index; empty for `deleted`. */
   repositories: Array<{ owner: string; repo: string }>;
@@ -157,6 +159,7 @@ export function normalizeInstallation(payload: GitHubInstallationPayload): Insta
 
   const action = payload.action ?? '';
   const owner = payload.installation?.account?.login ?? '';
+  const accountId = payload.installation?.account?.id;
   const rawUserId = payload.sender?.id ?? payload.installation?.account?.id;
   const githubUserId = rawUserId !== undefined ? String(rawUserId) : undefined;
 
@@ -175,6 +178,7 @@ export function normalizeInstallation(payload: GitHubInstallationPayload): Insta
     action,
     installationId,
     owner,
+    ...(accountId !== undefined ? { accountId: String(accountId) } : {}),
     ...(githubUserId ? { githubUserId } : {}),
     repositories,
   };

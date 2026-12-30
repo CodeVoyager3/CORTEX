@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { SyncResult } from '@/lib/api';
 import { Empty, Loading, Pager, plural, usePages } from './bits';
 import styles from './dashboard.module.css';
+import { RoomLeft } from './limits';
 import { useWorkspace } from './workspace';
 
 const PROBLEM: Record<NonNullable<SyncResult['problem']>, string> = {
@@ -38,7 +39,7 @@ export function SyncProblem() {
 
 /** Repositories the user gave Cortex on GitHub, to add a few at a time. Nothing is read until then. */
 export function RepoPicker() {
-  const { available, addRepos, syncing } = useWorkspace();
+  const { available, addRepos, syncing, synced } = useWorkspace();
   const [filter, setFilter] = useState('');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const q = filter.trim().toLowerCase();
@@ -64,6 +65,7 @@ export function RepoPicker() {
           {syncing ? 'Working…' : chosen.length ? `Add ${plural(chosen.length, 'repository', 'repositories')}` : 'Add'}
         </button>
       </div>
+      {synced?.limit && !syncing && chosen.length > 0 && <p className={styles.refused} role="alert">{synced.limit}</p>}
       {matches.length === 0 ? <p className={styles.dim}>Nothing matches “{filter.trim()}”.</p> : (
         <ul className={styles.picker}>
           {shown.map((name) => {
@@ -103,6 +105,7 @@ export function NoRepositories() {
     return (
       <Empty title="Choose what Cortex watches">
         <p>Cortex reads only the repositories you add, then checks their new pull requests.</p>
+        <RoomLeft />
         <div className={styles.pickerBox}><RepoPicker /></div>
       </Empty>
     );

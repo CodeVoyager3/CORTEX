@@ -12,6 +12,7 @@ import { CortexLogo } from '@/components/brand/cortex-logo';
 import { signOut } from '@/lib/api';
 import { plural } from './bits';
 import styles from './dashboard.module.css';
+import { LimitNotice } from './limits';
 import { PAGES } from './pages';
 import { needsLook } from './pulls';
 import { RepoDialog, SearchDialog } from './search';
@@ -98,6 +99,7 @@ function Sidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate?: 
 
 export function Shell({ children }: { children: ReactNode }) {
   const { notice } = useWorkspace();
+  const path = usePathname();
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState(false);
 
@@ -151,7 +153,10 @@ export function Shell({ children }: { children: ReactNode }) {
         </button>
       </header>
 
-      <main id="main" className={styles.main} tabIndex={-1}>{children}</main>
+      <main id="main" className={styles.main} tabIndex={-1}>
+        {path !== '/dashboard/usage' && <LimitNotice />}
+        {children}
+      </main>
       <p role="status" className={styles.notice} data-show={Boolean(notice)}>{notice}</p>
       <SearchDialog open={searching} onOpenChange={setSearching} />
     </div>

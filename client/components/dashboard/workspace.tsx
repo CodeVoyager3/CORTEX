@@ -6,6 +6,7 @@ import { claimSetupVisit, setupSkipped } from '@/components/auth/setup-skip';
 import {
   getInstall,
   getJob,
+  getUsage,
   indexRepo,
   listPulls,
   listRepos,
@@ -17,6 +18,7 @@ import {
   type PullSummary,
   type ReviewListItem,
   type SyncResult,
+  type UsageInfo,
   type User,
 } from '@/lib/api';
 import { buildPullRows, pullKey, type PullRow } from './pulls';
@@ -46,6 +48,10 @@ interface Workspace {
   /** Repositories whose pull requests GitHub wouldn't list, or null if none could be listed. */
   unlisted: string[] | null;
   install: InstallInfo | null;
+  /** What each account uses, or null until it's measured. */
+  usage: UsageInfo | null;
+  usageError: string | null;
+  measureAgain: () => void;
   refresh: () => Promise<void>;
   /** Asking GitHub which repositories Cortex was given. */
   syncing: boolean;
@@ -107,6 +113,9 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
   const [jobs, setJobs] = useState<Record<string, Job>>({});
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
+  const [usage, setUsage] = useState<UsageInfo | null>(null);
+  const [usageError, setUsageError] = useState<string | null>(null);
+  const [measured, setMeasured] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [synced, setSynced] = useState<SyncResult | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -145,6 +154,24 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       clearTimeout(timer);
     };
   }, [refresh, waiting]);
+
+  // Measured again when a repository is added, removed or read, or a check finishes.
+  const usageVersion = `${repos.map((r) => `${r.id}:${r.lastIndexedSha ?? ''}`).join()}|${reviews.filter((r) => r.status !== 'pending').length}`;
+  useEffect(() => {
+    if (!loaded) return;
+    let stopped = false;
+    getUsage()
+      .then((next) => {
+        if (stopped) return;
+        setUsage(next);
+        setUsageError(null);
+      })
+      .catch((err) => !stopped && setUsageError(errorText(err, 'Your usage couldn’t be measured.')));
+    return () => {
+      stopped = true;
+    };
+  }, [loaded, usageVersion, measured]);
+  const measureAgain = useCallback(() => setMeasured((n) => n + 1), []);
 
   const say = useCallback((message: string) => setNotice(message), []);
   useEffect(() => {
@@ -206,7 +233,7 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       for (const { repo, jobId } of result.jobs.slice(0, MAX_FOLLOWED)) {
         start(repoKey(repo), { queue: 'rag', id: jobId, done: `${repo} is ready.` });
       }
-      return !result.problem;
+      return !result.problem && !result.limit;
     } catch (err) {
       setSyncError(errorText(err, 'GitHub couldn’t be reached.'));
       return false;
@@ -311,6 +338,9 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       error,
       unlisted: live ? live.failed : null,
       install,
+      usage,
+      usageError,
+      measureAgain,
       refresh,
       syncing,
       synced,
@@ -326,7 +356,7 @@ export function WorkspaceProvider({ user, children }: { user: User; children: Re
       notice,
       say,
     }),
-    [user, repos, reviews, live, scopeId, setScope, loaded, error, install, refresh, syncing, synced, syncError, sync, available, addRepos, expectChanges, jobs, failures, checkPull, readRepo, notice, say],
+    [user, repos, reviews, live, scopeId, setScope, loaded, error, install, usage, usageError, measureAgain, refresh, syncing, synced, syncError, sync, available, addRepos, expectChanges, jobs, failures, checkPull, readRepo, notice, say],
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

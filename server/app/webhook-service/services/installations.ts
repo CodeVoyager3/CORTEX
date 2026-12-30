@@ -1,5 +1,7 @@
 import { prisma, upsertInstallation } from '../../../package/db/prisma';
-import { AUTO_ADD_MAX, addRepository } from '../../../package/repos/selection';
+import { AUTO_ADD_MAX, addRepository, findAdded } from '../../../package/repos/selection';
+import { rememberAccount } from '../../../package/usage/accounts';
+import { roomForRepositories } from '../../../package/usage/enforce';
 import type { InstallationEvent } from '../normalizers';
 
 /**
@@ -44,6 +46,7 @@ export async function recordInstallation(
   const resolvedOwner = owner || repositories[0]?.owner || '';
   if (resolvedOwner) {
     const inst = await upsertInstallation(installationId, resolvedOwner);
+    if (event.accountId) await rememberAccount(event.accountId, resolvedOwner);
     if (event.githubUserId && !inst.githubUserId) {
       await prisma.installation
         .update({
@@ -54,8 +57,15 @@ export async function recordInstallation(
     }
     // "All repositories" would fill the database with projects nobody asked about: let people pick.
     if (repositories.length <= AUTO_ADD_MAX) {
-      for (const { owner: repoOwner, repo } of repositories) await addRepository(repoOwner, repo, inst.id);
-      return repositories;
+      const known: typeof repositories = [];
+      const fresh: typeof repositories = [];
+      for (const r of repositories) ((await findAdded(r.owner, r.repo)) ? known : fresh).push(r);
+      const { left } = event.accountId
+        ? await roomForRepositories({ id: event.accountId, login: resolvedOwner }, fresh.length)
+        : { left: Infinity };
+      const accepted = [...known, ...fresh.slice(0, left)];
+      for (const { owner: repoOwner, repo } of accepted) await addRepository(repoOwner, repo, inst.id);
+      return accepted;
     }
   }
 

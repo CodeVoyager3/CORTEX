@@ -1,6 +1,6 @@
 import type { Octokit } from '@octokit/rest';
 import AdmZip from 'adm-zip';
-import { QUEUE_NAMES, initQueues, type IndexJobData } from '../../../package/queue';
+import { QUEUE_NAMES, initQueues, isSuperseded, type IndexJobData } from '../../../package/queue';
 import { getOctokit, getPublicOctokit } from '../../../package/github/client';
 import { createAppOctokit } from '../../../package/github/app-auth';
 import { env, githubAppConfigured } from '../../../package/config/env';
@@ -295,6 +295,10 @@ export async function startIndexWorker(): Promise<void> {
     for (const job of jobs) {
       console.log(`[Index Worker] Picked up job #${job.id} (${job.data.kind})`);
       try {
+        if (job.data.kind === 'push' && (await isSuperseded(QUEUE_NAMES.index, job.id, job.data))) {
+          console.log(`[Index Worker] Skipping job #${job.id}: a newer push to ${job.data.owner}/${job.data.repo} covers it`);
+          continue;
+        }
         await processIndexJob(job.data);
         console.log(`[Index Worker] Job #${job.id} completed successfully`);
       } catch (err) {

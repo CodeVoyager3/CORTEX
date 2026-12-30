@@ -86,8 +86,8 @@ export default function ReviewPage() {
       ) : null}
 
       {review.status !== 'completed' ? (
-        <Empty title={review.status === 'failed' ? 'This check didn’t finish' : 'Still checking'}>
-          <p>{review.status === 'failed' ? 'Try again. If it keeps failing, the repository may need to be read again.' : 'The result appears in your pull requests when it’s done.'}</p>
+        <Empty title={review.status === 'limited' ? 'This pull request wasn’t checked' : review.status === 'failed' ? 'This check didn’t finish' : 'Still checking'}>
+          <p>{review.status === 'limited' ? 'The account was at a limit of its plan. The Usage page shows what is used.' : review.status === 'failed' ? 'Try again. If it keeps failing, the repository may need to be read again.' : 'The result appears in your pull requests when it’s done.'}</p>
         </Empty>
       ) : (
         <>

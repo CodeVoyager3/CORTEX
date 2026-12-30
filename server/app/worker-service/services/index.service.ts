@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { prisma as sharedPrisma } from '../../../package/db/prisma';
 import { findAdded } from '../../../package/repos/selection';
+import { claimStorage, estimateBytes, storageChanged } from '../../../package/usage/enforce';
 import { astParser, CodeChunk } from '../../../package/ast/parser';
 import { createImportResolver, type ImportResolver } from '../../../package/ast/importResolver';
 import { normalizePath, resolveImportsForFile } from '../../../package/ast/imports';
@@ -107,27 +108,22 @@ export class IndexService {
     await this.prisma.codeChunk.createMany({ data: items, skipDuplicates: true });
   }
 
-  /** Replaces one language's edges. Without fresh ones the old are dropped, and names are matched instead. */
-  private async refreshEdges(
-    repositoryId: string,
-    engine: EdgeEngine,
-    files: RepoFile[],
-    parsed: ParsedFile[],
-  ): Promise<void> {
-    let edges: ResolvedSymbolEdge[] = [];
-    if (parsed.some((f) => engine.covers(f.path))) {
-      const started = Date.now();
-      try {
-        const found = await engine.extract(files, parsed);
-        if (found) {
-          edges = found;
-          console.log(`[Index] ${engine.name}: ${edges.length} edges in ${Date.now() - started} ms`);
-        }
-      } catch (error) {
-        console.warn(`[Index] ${engine.name} did not finish, matching by name instead: ${(error as Error).message}`);
-      }
+  /** Works out one language's edges. None means its names are matched instead. */
+  private async findEdges(engine: EdgeEngine, files: RepoFile[], parsed: ParsedFile[]): Promise<ResolvedSymbolEdge[]> {
+    if (!parsed.some((f) => engine.covers(f.path))) return [];
+    const started = Date.now();
+    try {
+      const found = await engine.extract(files, parsed);
+      if (found) console.log(`[Index] ${engine.name}: ${found.length} edges in ${Date.now() - started} ms`);
+      return found ?? [];
+    } catch (error) {
+      console.warn(`[Index] ${engine.name} did not finish, matching by name instead: ${(error as Error).message}`);
+      return [];
     }
+  }
 
+  /** Replaces one language's edges, the old ones included when there are no new ones. */
+  private async storeEdges(repositoryId: string, engine: EdgeEngine, edges: ResolvedSymbolEdge[]): Promise<void> {
     const suffixes = SOURCE_EXTENSIONS.filter((ext) => engine.covers(`x${ext}`));
     try {
       await this.prisma.$transaction(
@@ -148,10 +144,12 @@ export class IndexService {
   /**
    * Content-Addressable Delta Indexing workflow:
    *   1. Parse all supported files giving way to other work every 40 ms.
-   *   2. Diff against existing CodeChunk IDs in PostgreSQL (oldIds - newIds = staleIds,
+   *   2. Work out the symbol edges.
+   *   3. Stop here if the account has no room for the result.
+   *   4. Diff against existing CodeChunk IDs in PostgreSQL (oldIds - newIds = staleIds,
    *      newIds - oldIds = chunksToInsert) so unchanged functions are left alone.
-   *   3. Delete stale rows, insert new/changed chunks and refresh the symbol edges.
-   *   4. Stamp `lastIndexedSha` last, so a half-finished index is never treated as current.
+   *   5. Delete stale rows, insert new/changed chunks and replace the symbol edges.
+   *   6. Stamp `lastIndexedSha` last, so a half-finished index is never treated as current.
    */
   public async indexFullRepository(
     owner: string,
@@ -193,7 +191,21 @@ export class IndexService {
     );
     const preparedChunks = parsed.flatMap((f) => prepareFileChunks(repo.id, f.path, f.chunks, resolver));
 
-    // 2. Content-Addressable Set-Difference Delta against existing PostgreSQL chunks
+    // 2. Work out precisely who uses what, one language at a time
+    const parsedFiles = parsed.map((f) => ({
+      ...f,
+      resolvedImports: resolveImportsForFile(f.chunks[0]!.imports, f.path, resolver),
+    }));
+    const edges = new Map<EdgeEngine, ResolvedSymbolEdge[]>();
+    for (const engine of EDGE_ENGINES) edges.set(engine, await this.findEdges(engine, files, parsedFiles));
+
+    // 3. Nothing has been written yet, so a repository that is too big leaves no trace
+    if (!(await claimStorage(repo.id, estimateBytes(preparedChunks, [...edges.values()].flat()), !repo.lastIndexedSha))) {
+      console.log(`[Index] ${owner}/${repoName} doesn't fit its account's storage. Keeping what was stored before.`);
+      return;
+    }
+
+    // 4. Content-Addressable Set-Difference Delta against existing PostgreSQL chunks
     const existingRows = await this.prisma.codeChunk.findMany({
       where: { repositoryId: repo.id },
       select: { id: true },
@@ -208,7 +220,7 @@ export class IndexService {
       `[Index] Parsed ${preparedChunks.length} chunks (${chunksToInsert.length} new/changed, ${staleIds.length} stale) across ${files.length} files.`,
     );
 
-    // 3. Update the AST graph (zero downtime for live queries)
+    // 5. Update the AST graph (zero downtime for live queries)
     if (staleIds.length > 0) {
       await this.prisma.codeChunk.deleteMany({
         where: { id: { in: staleIds } },
@@ -216,16 +228,10 @@ export class IndexService {
     }
     await this.insertChunks(chunksToInsert);
 
-    // 3b. Work out precisely who uses what, one language at a time
-    const parsedFiles = parsed.map((f) => ({
-      ...f,
-      resolvedImports: resolveImportsForFile(f.chunks[0]!.imports, f.path, resolver),
-    }));
-    for (const engine of EDGE_ENGINES) {
-      await this.refreshEdges(repo.id, engine, files, parsedFiles);
-    }
+    for (const [engine, found] of edges) await this.storeEdges(repo.id, engine, found);
+    await storageChanged(repo.id);
 
-    // 4. Everything is stored: mark this commit as indexed
+    // 6. Everything is stored: mark this commit as indexed
     await this.prisma.repository.update({
       where: { id: repo.id },
       data: { lastIndexedSha: headSha },

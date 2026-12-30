@@ -123,7 +123,7 @@ export async function cacheAcquireLock(key: string, ttlSeconds: number): Promise
   return true;
 }
 
-export async function cacheReleaseLock(key: string): Promise<void> {
+export async function cacheDelete(key: string): Promise<void> {
   memoryCache.delete(key);
   if (upstashConfigured) {
     try {
@@ -133,6 +133,8 @@ export async function cacheReleaseLock(key: string): Promise<void> {
     }
   }
 }
+
+export const cacheReleaseLock = cacheDelete;
 
 export async function cachePing(): Promise<boolean> {
   if (!upstashConfigured) return true;

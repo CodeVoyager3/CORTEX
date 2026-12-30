@@ -913,6 +913,26 @@ test('usage adds up per GitHub account and never names repositories the viewer c
   assert.equal(acme.pullRequestsLastMonth, 3);
 });
 
+test('limit messages say what is used, what helps and when it starts again', () => {
+  const { checkProblem, repositoryProblem, estimateBytes } = require('../dist/package/usage/enforce');
+  const { FREE_LIMITS, formatBytes, limitsFor } = require('../dist/package/usage/limits');
+  const { formatUncheckedComment } = require('../dist/app/worker-service/workers/review.worker');
+  const { current, next } = monthsAround(new Date('2026-12-30T10:00:00Z'));
+  const reason = checkProblem('acme', FREE_LIMITS, current, next);
+  assert.equal(reason, 'acme has used its 50 free checks for December. They start again on 1 January.');
+  const comment = formatUncheckedComment(7, reason);
+  assert.equal(comment.startsWith('<!-- cortex-limit:pr-7 -->'), true);
+  // A review's own comment must never be mistaken for this note.
+  assert.equal(comment.includes('cortex-review'), false);
+  assert.equal(repositoryProblem('acme', 3, 0, FREE_LIMITS), 'acme already has 3 repositories, and the Free plan includes 3. Remove one to add another.');
+  assert.match(repositoryProblem('acme', 1, 2, FREE_LIMITS), /can add 2 more/);
+  assert.equal(formatBytes(1_240_000), '1.2 MB');
+  assert.equal(formatBytes(2_500_000_000), '2.5 GB');
+  assert.equal(estimateBytes([], []), 0);
+  // Off unless FREE_LIMITS=on, so nobody running their own server is limited by surprise.
+  assert.equal(limitsFor('acme'), null);
+});
+
 const { seal, unseal, safeNextPath, readCookie } = require('../dist/package/auth/session');
 const { hasRetiredOwner } = require('../dist/app/api-service/middleware/auth');
 

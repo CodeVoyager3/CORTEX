@@ -42,6 +42,8 @@ export interface ApiRepo {
   lastIndexedSha: string | null;
   /** What the queue is doing with a repository that hasn't been read yet. */
   readState?: 'waiting' | 'active' | 'failed' | null;
+  /** Set when its newest code doesn't fit the account's storage. */
+  neededBytes?: number | null;
   installationId: string | null;
   isPublicDemo?: boolean;
   fileCount: number;
@@ -146,6 +148,10 @@ export interface AccountUsage extends UsedAmounts {
   account: string;
   repositories: number;
   pullRequestsLastMonth: number;
+  /** Checked this month in repositories that have been removed since. */
+  removedPullRequests: number;
+  /** The limits don't apply to this account. */
+  unlimited: boolean;
   repos: Array<UsedAmounts & { id: string; owner: string; name: string }>;
   /** Repositories that count but that this person can't open. */
   hidden: (UsedAmounts & { repositories: number }) | null;
@@ -254,6 +260,8 @@ export interface SyncResult {
   /** Every repository this user has given Cortex on GitHub, added or not. */
   repos: Array<{ owner: string; name: string }>;
   jobs: Array<{ repo: string; jobId: string }>;
+  /** Nothing was added, because the account's plan has no room for it. */
+  limit?: string;
   /** Why GitHub couldn't answer: sign in again, or a server setting is wrong. */
   problem?: 'signin' | 'app_mismatch' | 'app_key_format' | 'app_key' | 'app_credentials';
 }

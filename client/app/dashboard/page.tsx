@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Empty, Loading, PageHead, Pager, Risk, Tabs, plural, timeAgo, usePages } from '@/components/dashboard/bits';
 import { NoRepositories } from '@/components/dashboard/connect';
 import styles from '@/components/dashboard/dashboard.module.css';
+import { checksUsedUp, resetDay } from '@/components/dashboard/limits';
 import { affectedCount, isActive, needsLook, type PullRow, type PullState } from '@/components/dashboard/pulls';
 import { useWorkspace } from '@/components/dashboard/workspace';
 
@@ -24,12 +25,21 @@ function greeting() {
 }
 
 function Row({ row, showRepo }: { row: PullRow; showRepo: boolean }) {
-  const { isBusy, failure, checkPull } = useWorkspace();
+  const { isBusy, failure, checkPull, usage } = useWorkspace();
   const { icon: Icon, label } = STATE[row.state];
   const { review } = row;
   const checking = isBusy(row.key) || review?.status === 'pending';
+  const account = usage?.accounts.find((a) => a.repos.some((r) => r.id === row.repo.id));
+  const tooBig = Boolean(row.repo.neededBytes) && !row.repo.lastIndexedSha;
+  const usedUp = checksUsedUp(usage, account);
   const problem = failure(row.key) ?? (review?.status === 'failed' ? 'The last check didn’t finish.' : null);
   const done = review?.status === 'completed' ? review : null;
+  // One that was checked this month can be checked again for free. Any other would be refused now.
+  const free = done !== null && done.createdAt.slice(0, 7) === new Date().toISOString().slice(0, 7);
+  const blocked = isActive(row) && (!done || row.outdated) && (tooBig || (usedUp && !free));
+  const reason = !blocked ? null : tooBig
+    ? 'Not checked. This repository is too big for the Free plan.'
+    : `${done ? 'The new commits aren’t' : 'Not'} checked. This month’s free checks are used. They start again on ${resetDay(usage!)}.`;
   const findings = done?._count?.issues ?? 0;
   const callers = done ? affectedCount(done) : 0;
 
@@ -51,12 +61,13 @@ function Row({ row, showRepo }: { row: PullRow; showRepo: boolean }) {
           {row.outdated && !checking && <span className={styles.warn}>New commits since the last check</span>}
         </p>
         {problem && !checking && <p className={styles.problem} role="alert">{problem}</p>}
+        {reason && !checking && <p className={styles.over}>{reason} <Link href="/dashboard/usage" className={styles.inlineLink}>See usage</Link></p>}
       </div>
       {checking ? (
         <span className={styles.checking} role="status">Checking…</span>
       ) : (
         <>
-          {(!done || (row.outdated && isActive(row))) && !row.repo.isPublicDemo && (
+          {(!done || (row.outdated && isActive(row))) && !row.repo.isPublicDemo && !blocked && (
             <button type="button" className={styles.secondary} onClick={() => void checkPull(row.repo, row.number)}>
               {done || problem ? 'Check again' : 'Check'}
               <span className={styles.srOnly}> #{row.number}</span>

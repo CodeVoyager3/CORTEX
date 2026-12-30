@@ -1,4 +1,4 @@
-import { cacheGetJson, cacheSetJson } from '../cache/redis';
+import { cacheDelete, cacheGetJson, cacheSetJson } from '../cache/redis';
 import { prisma } from '../db/prisma';
 
 /**
@@ -24,6 +24,8 @@ export interface RepoUsage {
 
 export interface AccountUsage extends RepoUsage {
   account: string;
+  /** Checked this month in repositories that have been removed since. */
+  removedPullRequests: number;
   repositories: number;
   repos: Array<RepoUsage & Pick<RepoRow, 'id' | 'owner' | 'name'>>;
   /** Repositories in this account the viewer can't open. They count, but aren't named. */
@@ -42,7 +44,7 @@ const STORAGE_TTL_SECONDS = 10 * 60;
  * Bytes each repository takes in the database, its share of the indexes included. Measuring reads
  * every row, so the result is kept for a while.
  */
-async function measureStorage(ids: readonly string[]): Promise<Map<string, number>> {
+export async function measureStorage(ids: readonly string[]): Promise<Map<string, number>> {
   const key = (id: string) => `usage:storage:${id}`;
   const sizes = new Map<string, number>();
   await Promise.all(
@@ -103,6 +105,30 @@ async function countPullRequests(ids: readonly string[], since: Date, until: Dat
   return new Map(rows.map((row) => [row.id, row.count]));
 }
 
+/** Forget a repository's measured size, because its rows just changed. */
+export function forgetStorage(id: string): Promise<void> {
+  return cacheDelete(`usage:storage:${id}`);
+}
+
+/**
+ * Pull requests an account had checked this month. Includes repositories it has since removed,
+ * and checks from before they were counted separately.
+ */
+export async function countChecked(accountId: string, repoIds: readonly string[], now = new Date()): Promise<number> {
+  const { current, next } = monthsAround(now);
+  const [row] = await prisma.$queryRaw<Array<{ count: number }>>`
+    SELECT COUNT(*)::int AS count FROM (
+      SELECT "repository", "prNumber" FROM "CheckedPullRequest" WHERE "accountId" = ${accountId} AND "month" = ${current}::date
+      UNION
+      SELECT lower(r."owner" || '/' || r."name"), p."prNumber"
+      FROM "PRReview" p JOIN "Repository" r ON r."id" = p."repositoryId"
+      WHERE p."repositoryId" = ANY(${[...repoIds]}::text[])
+        AND p."status" = 'completed' AND p."createdAt" >= ${current} AND p."createdAt" < ${next}
+    ) AS checked
+  `;
+  return row?.count ?? 0;
+}
+
 export async function measureRepos(ids: readonly string[], now = new Date()): Promise<Map<string, RepoUsage>> {
   if (ids.length === 0) return new Map();
   const { last, current, next } = monthsAround(now);
@@ -142,7 +168,7 @@ export function groupByAccount(
     const key = account.toLowerCase();
     let group = groups.get(key);
     if (!group) {
-      group = { account, repositories: 0, storageBytes: 0, pullRequests: 0, pullRequestsLastMonth: 0, repos: [], hidden: null };
+      group = { account, removedPullRequests: 0, repositories: 0, storageBytes: 0, pullRequests: 0, pullRequestsLastMonth: 0, repos: [], hidden: null };
       groups.set(key, group);
     }
     return group;

@@ -6,12 +6,14 @@ import { createAppOctokit } from '../../../package/github/app-auth';
 import { getPublicOctokit } from '../../../package/github/client';
 import { QUEUE_NAMES } from '../../../package/queue';
 import { indexQueue } from '../queues';
+import { roomForRepositories } from '../../../package/usage/enforce';
 import {
   REPO_INSTALLATION_SELECT,
   buildRepoAccessWhere,
   canMutateRepo,
   authDisabled,
   getRequestUserId,
+  getSession,
   hasRetiredOwner,
 } from '../middleware/auth';
 
@@ -73,7 +75,7 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
   try {
     const repos = await prisma.repository.findMany({
       where: buildRepoAccessWhere(req),
-      include: { _count: { select: { chunks: { where: { nodeType: { notIn: HELPER_NODE_TYPES } } }, reviews: true } } },
+      include: { _count: { select: { chunks: { where: { nodeType: { notIn: HELPER_NODE_TYPES } } }, reviews: { where: { status: { not: 'limited' } } } } } },
       orderBy: { name: 'asc' },
     });
 
@@ -108,6 +110,13 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
     }
 
     const states = await readStates(repos);
+    // Only the newest code of these isn't stored; see `claimStorage`.
+    const holds = new Map(
+      env.freeLimits
+        ? (await prisma.repositoryHold.findMany({ where: { repositoryId: { in: repoIds } } }).catch(() => []))
+            .map((hold) => [hold.repositoryId, Number(hold.neededBytes)])
+        : [],
+    );
     res.json(
       repos.map((repo) => ({
         id: repo.id,
@@ -115,6 +124,7 @@ export async function listRepos(req: Request, res: Response): Promise<void> {
         name: repo.name,
         lastIndexedSha: repo.lastIndexedSha,
         readState: states.get(`${repo.owner}/${repo.name}`) ?? null,
+        neededBytes: holds.get(repo.id) ?? null,
         installationId: repo.installationId,
         isPublicDemo: repo.isPublicDemo,
         fileCount: fileCounts.get(repo.id) ?? 0,
@@ -231,6 +241,16 @@ export async function indexRepo(req: Request, res: Response): Promise<void> {
           error:
             'Could not verify repository visibility with GitHub. Please try again.',
         });
+        return;
+      }
+    }
+
+    // Reading again what is already watched is fine; taking on something new needs room.
+    const session = getSession(req);
+    if (session && (!existingRepo || hasRetiredOwner(existingRepo))) {
+      const { problem } = await roomForRepositories({ id: session.githubUserId, login: session.login }, 1);
+      if (problem) {
+        res.status(403).json({ error: problem });
         return;
       }
     }

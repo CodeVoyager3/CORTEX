@@ -1,8 +1,11 @@
 import type { Octokit } from '@octokit/rest';
-import { QUEUE_NAMES, initQueues, type ReviewJobData } from '../../../package/queue';
+import { QUEUE_NAMES, initQueues, isSuperseded, type ReviewJobData } from '../../../package/queue';
 import { getOctokit } from '../../../package/github/client';
 import { githubAppConfigured } from '../../../package/config/env';
+import { prisma } from '../../../package/db/prisma';
 import { findAdded } from '../../../package/repos/selection';
+import { claimCheck, holdOf } from '../../../package/usage/enforce';
+import { formatBytes } from '../../../package/usage/limits';
 import { parseCortexRc, type CortexRcConfig } from '../../../package/ast/rules';
 import { parseDiffBaseAndHeadHunks } from '../../../package/ast/diff';
 import { reviewService, type ReviewSourceSnapshot } from '../services/review.service';
@@ -129,8 +132,10 @@ export async function postPrComment(
   repoName: string,
   prNumber: number,
   commentBody: string,
+  kind: 'review' | 'limit' = 'review',
 ): Promise<PostCommentResult> {
-  const marker = `<!-- cortex-review:pr-${prNumber} -->`;
+  const markerOf = (name: 'review' | 'limit') => `<!-- cortex-${name}:pr-${prNumber} -->`;
+  const marker = markerOf(kind);
   try {
     const { data: comments } = await octokit.rest.issues.listComments({
       owner,
@@ -139,6 +144,14 @@ export async function postPrComment(
       per_page: 100,
     });
     const existing = comments.find((c) => c.body?.includes(marker));
+
+    // Once a pull request is checked, a note that it wasn't is out of date.
+    const outdated = kind === 'review' ? comments.find((c) => c.body?.includes(markerOf('limit'))) : undefined;
+    if (outdated) {
+      await octokit.rest.issues
+        .deleteComment({ owner, repo: repoName, comment_id: outdated.id })
+        .catch((err: Error) => console.warn(`[Review Worker] Could not remove an old note: ${err.message}`));
+    }
 
     if (existing) {
       await octokit.rest.issues.updateComment({
@@ -176,6 +189,32 @@ export async function postPrComment(
   }
 }
 
+/** Tells people a pull request wasn't checked: once on GitHub, and in the dashboard. Never silently. */
+async function reportUnchecked(octokit: Octokit, repositoryId: string, data: ReviewJobData, reason: string): Promise<void> {
+  const { owner, repo: repoName, prNumber, installationId } = data;
+  console.log(`[Review Worker] Not checking ${owner}/${repoName}#${prNumber}: ${reason}`);
+  const last = await prisma.pRReview.findFirst({
+    where: { repositoryId, prNumber }, orderBy: { createdAt: 'desc' }, select: { id: true, status: true },
+  });
+  if (last?.status === 'limited') await prisma.pRReview.update({ where: { id: last.id }, data: { createdAt: new Date() } });
+  else await prisma.pRReview.create({ data: { repositoryId, prNumber, status: 'limited' } });
+
+  if (canPostPrComment(installationId, githubAppConfigured)) {
+    await postPrComment(octokit, owner, repoName, prNumber, formatUncheckedComment(prNumber, reason), 'limit');
+  }
+}
+
+export function formatUncheckedComment(prNumber: number, reason: string): string {
+  return [
+    `<!-- cortex-limit:pr-${prNumber} -->`,
+    '**Cortex didn’t check this pull request.**',
+    '',
+    reason,
+    '',
+    'This says nothing about the change itself. The Usage page in Cortex shows what is used.',
+  ].join('\n');
+}
+
 async function processReviewJob(data: ReviewJobData): Promise<void> {
   const { owner, repo: repoName, prNumber, installationId } = data;
   console.log(`[Review Worker] Processing PR #${prNumber} for ${owner}/${repoName}`);
@@ -187,6 +226,31 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
     return;
   }
 
+  const hold = await holdOf(repo.id);
+  if (hold && !repo.lastIndexedSha) {
+    await reportUnchecked(octokit, repo.id, data, `This repository needs about ${formatBytes(hold.neededBytes)} of storage, more than the Free plan has left, so Cortex couldn’t read it.`);
+    return;
+  }
+  const claim = await claimCheck(repo, prNumber, octokit);
+  if (claim.refused) {
+    await reportUnchecked(octokit, repo.id, data, claim.refused);
+    return;
+  }
+  try {
+    if (!(await checkPullRequest(octokit, repo, data, hold !== null))) await claim.release();
+  } catch (error) {
+    await claim.release();
+    throw error;
+  }
+}
+
+/** Checks one pull request and comments on it. False when there was nothing to check. */
+async function checkPullRequest(
+  octokit: Octokit,
+  repo: { id: string; lastIndexedSha: string | null },
+  { owner, repo: repoName, prNumber, installationId }: ReviewJobData,
+  outOfDate: boolean,
+): Promise<boolean> {
   let diffText: string;
   let prBaseSha: string | undefined;
   let prHeadSha: string | undefined;
@@ -211,7 +275,7 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
 
   if (!diffText) {
     console.log(`[Review Worker] PR #${prNumber} has no diff to review. Skipping.`);
-    return;
+    return false;
   }
 
   // Load .cortexrc.json from the trusted BASE branch so a PR cannot delete or weaken rules it breaks.
@@ -230,17 +294,22 @@ async function processReviewJob(data: ReviewJobData): Promise<void> {
 
   if (result.status !== 'completed' || !result.commentBody) {
     console.warn(`[Review Worker] Skipping GitHub comment — review status=${result.status}`);
-    return;
+    return result.status === 'completed';
   }
 
   if (!canPostPrComment(installationId, githubAppConfigured)) {
     console.log(
       `[Review Worker] Skipping GitHub comment on ${owner}/${repoName}#${prNumber} (GitHub App not installed — read-only dashboard review).`,
     );
-    return;
+    return true;
   }
 
-  await postPrComment(octokit, owner, repoName, prNumber, result.commentBody);
+  // Stored code that has stopped being updated can miss callers: say so where the result is read.
+  const note = outOfDate
+    ? `\n\n> **Note:** storage is full on the Free plan, so this check compares with the code as of ${repo.lastIndexedSha?.slice(0, 7)}. Newer callers may be missing.`
+    : '';
+  await postPrComment(octokit, owner, repoName, prNumber, result.commentBody + note);
+  return true;
 }
 
 export async function startReviewWorker(): Promise<void> {
@@ -249,6 +318,10 @@ export async function startReviewWorker(): Promise<void> {
     for (const job of jobs) {
       console.log(`[Review Worker] Picked up job #${job.id}`);
       try {
+        if (!job.data.requested && (await isSuperseded(QUEUE_NAMES.review, job.id, job.data))) {
+          console.log(`[Review Worker] Skipping job #${job.id}: a newer push to the pull request covers it`);
+          continue;
+        }
         await processReviewJob(job.data);
         console.log(`[Review Worker] Job #${job.id} completed successfully`);
       } catch (err) {

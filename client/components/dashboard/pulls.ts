@@ -27,6 +27,8 @@ export function buildPullRows(
   const repoById = new Map(repos.map((r) => [r.id, r]));
   const latest = new Map<string, ReviewListItem>();
   for (const review of reviews) {
+    // Only a note that it was skipped at a limit: it must not hide an earlier result.
+    if (review.status === 'limited') continue;
     const key = pullKey(review.repositoryId, review.prNumber);
     const seen = latest.get(key);
     if (!seen || seen.createdAt < review.createdAt) latest.set(key, review);
