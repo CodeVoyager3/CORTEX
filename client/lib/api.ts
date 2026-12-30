@@ -136,6 +136,29 @@ export interface DependenciesResponse {
   blastRadius?: BlastRadiusInfo;
 }
 
+interface UsedAmounts {
+  storageBytes: number;
+  pullRequests: number;
+}
+
+/** What one GitHub account, a person or an organization, uses. */
+export interface AccountUsage extends UsedAmounts {
+  account: string;
+  repositories: number;
+  pullRequestsLastMonth: number;
+  repos: Array<UsedAmounts & { id: string; owner: string; name: string }>;
+  /** Repositories that count but that this person can't open. */
+  hidden: (UsedAmounts & { repositories: number }) | null;
+}
+
+export interface UsageInfo {
+  accounts: AccountUsage[];
+  limits: UsedAmounts & { repositories: number };
+  /** False while the limits are only shown. */
+  enforced: boolean;
+  resetsAt: string;
+}
+
 export interface HotspotsResponse {
   unprotectedHotspots: Array<{
     symbolName: string;
@@ -355,3 +378,5 @@ export const getHotspots = (repoId?: string) =>
   request<HotspotsResponse>(
     `/api/dependencies/hotspots${repoId ? `?repoId=${encodeURIComponent(repoId)}` : ''}`,
   );
+
+export const getUsage = () => request<UsageInfo>('/api/usage');

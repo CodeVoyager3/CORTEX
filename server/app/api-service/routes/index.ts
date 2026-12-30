@@ -4,6 +4,7 @@ import { listRepos, getRepo, indexRepo, deleteRepo } from '../controllers/repos.
 import { listPulls } from '../controllers/pulls.controller';
 import { listFindings, listReviews, getReview, createReview } from '../controllers/reviews.controller';
 import { getInstall, syncInstall } from '../controllers/install.controller';
+import { getUsage } from '../controllers/usage.controller';
 import { getHealth } from '../controllers/health.controller';
 import { getJob } from '../controllers/jobs.controller';
 import { getDependencies, getHotspots, listSymbols } from '../controllers/dependencies.controller';
@@ -40,6 +41,7 @@ apiRouter.get('/dependencies/hotspots', getHotspots);
 apiRouter.get('/dependencies', getDependencies);
 
 // Mutating / private endpoints (require a signed-in user)
+apiRouter.get('/usage', requireApiAuth, getUsage);
 apiRouter.post('/installations/sync', requireApiAuth, syncInstall);
 apiRouter.post('/repos/index', requireApiAuth, indexRepo);
 apiRouter.delete('/repos/:id', requireApiAuth, deleteRepo);

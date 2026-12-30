@@ -53,6 +53,7 @@ Your code is only read, never run. If the server is short of memory, Python is m
 - **Pull requests**, live from GitHub, with the risky ones first
 - **Findings** across every open pull request
 - **Code explorer**: pick any function to see what depends on it
+- **Usage**: repositories, storage and pull requests per GitHub account, next to the limits planned for the Free plan. Nothing is limited yet
 - **Search** pull requests, functions and repositories with <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd>
 
 <details>
@@ -291,6 +292,7 @@ CORTEX/
 | `server` | `npm run dev:api` · `dev:webhook` · `dev:worker` | Run one service on its own |
 | `server` | `npm test` | Build and run unit tests |
 | `server` | `npm run check:rules` | Check this repository against its rules |
+| `server` | `npm run build && npm run usage` | List what every account uses, to help choose limits. Only reads the database |
 | `server` | `npm run eval` | Score accuracy against [hand-labelled pull requests](server/eval/README.md) |
 | `server` | `npm run build && npm start` | Production server |
 | `client` | `npm run lint` · `npm run build` | Lint and production build |
