@@ -44,3 +44,7 @@ The accuracy figures on the website and in the main README come from this test, 
 TypeScript was measured earlier on four libraries: 129 files broke and 120 of them had been listed (93%).
 
 A listed file that didn't break isn't always a mistake. In Box2D most of them only pass a pointer to the renamed class along, which still compiles.
+
+## Real breakages
+
+[`real-breakages/cases.csv`](real-breakages/cases.csv) has 77 changes to well-known Python projects that broke something, with links to each change and its fix, where it broke, and what Cortex listed. The [case study](../../docs/case-study.md) explains how they were chosen and what they show.

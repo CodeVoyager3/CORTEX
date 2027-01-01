@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350" role="img" aria-labelledby="t d" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Where 77 real breakages happened</title>
+<desc id="d">58 in the code the change touched, 10 elsewhere in the same files, 8 in another file of which Cortex named 2, and 1 unclear.</desc>
+<rect width="800" height="350" fill="#141513"/>
+<text x="40" y="52" font-size="25" fill="#e9eade">Most breakages were in the changed code itself</text>
+<text x="40" y="80" font-size="16" fill="#b9bbae">Each square is one of 77 real breakages</text>
+<rect x="40" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="40" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="40" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="40" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="40" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="40" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="40" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="70" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="100" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="130" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="160" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="190" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="220" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="172" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="202" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="232" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="262" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="250" y="292" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="280" y="112" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="280" y="142" width="26" height="26" rx="3" fill="#3a3c37"/>
+<rect x="280" y="172" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="280" y="202" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="280" y="232" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="280" y="262" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="280" y="292" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="310" y="112" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="310" y="142" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="310" y="172" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="310" y="202" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="310" y="232" width="26" height="26" rx="3" fill="#85887d"/>
+<rect x="310" y="262" width="26" height="26" rx="3" fill="#cdb4f5"/>
+<rect x="310" y="292" width="26" height="26" rx="3" fill="#cdb4f5"/>
+<rect x="341" y="113" width="24" height="24" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/>
+<rect x="341" y="143" width="24" height="24" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/>
+<rect x="341" y="173" width="24" height="24" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/>
+<rect x="341" y="203" width="24" height="24" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/>
+<rect x="341" y="233" width="24" height="24" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/>
+<rect x="341" y="263" width="24" height="24" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/>
+<rect x="341" y="293" width="24" height="24" rx="3" fill="none" stroke="#85887d" stroke-width="2" stroke-dasharray="4 3"/>
+<rect x="420" y="115" width="18" height="18" rx="3" fill="#3a3c37"/><text x="478" y="130" text-anchor="end" font-size="18" fill="#e9eade">58</text><text x="492" y="130" font-size="17" fill="#b9bbae">In the code the change touched</text><rect x="420" y="157" width="18" height="18" rx="3" fill="#85887d"/><text x="478" y="172" text-anchor="end" font-size="18" fill="#e9eade">10</text><text x="492" y="172" font-size="17" fill="#b9bbae">Elsewhere in the same files</text><rect x="420" y="199" width="18" height="18" rx="3" fill="#cdb4f5"/><text x="478" y="214" text-anchor="end" font-size="18" fill="#e9eade">2</text><text x="492" y="214" font-size="17" fill="#b9bbae">In another file, named by Cortex</text><rect x="421" y="242" width="16" height="16" rx="3" fill="none" stroke="#cdb4f5" stroke-width="2"/><text x="478" y="256" text-anchor="end" font-size="18" fill="#e9eade">6</text><text x="492" y="256" font-size="17" fill="#b9bbae">In another file, not named</text><rect x="421" y="284" width="16" height="16" rx="3" fill="none" stroke="#85887d" stroke-width="2" stroke-dasharray="4 3"/><text x="478" y="298" text-anchor="end" font-size="18" fill="#e9eade">1</text><text x="492" y="298" font-size="17" fill="#b9bbae">Unclear</text>
+</svg>
