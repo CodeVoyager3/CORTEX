@@ -133,6 +133,11 @@ export function Proof() {
         <h2 className={s.display} data-rise>We broke the code to check.</h2>
         <p className={s.lede} data-fade>We renamed functions and classes in 11 public projects, none of them used for tuning, and checked which files broke. Each square is one of those files. The filled ones, Cortex had listed.</p>
         <p className={s.fine} data-fade>Results vary by codebase. C was measured on a single project. C++ built mostly from templates, and changes to types alone, are traced less reliably.</p>
+        <div className={s.limit} data-fade>
+          <h3>Finding callers isn’t the same as catching bugs.</h3>
+          <p>We also took 77 changes that really broke a Python project. Only 8 broke a file the change hadn’t touched, and Cortex named 2 of those. Keep your tests and your reviewers.</p>
+          <a href={`${GITHUB_REPO_URL}/blob/main/docs/case-study.md`} target="_blank" rel="noreferrer">Read the case study</a>
+        </div>
       </div>
       <ul className={s.languages}>
         {PROOF.map(({ language, broke, listed }) => (
@@ -232,7 +237,7 @@ export function Footer() {
       <footer className={s.footer}>
         <div>
           <CortexLogo />
-          <p>Know what a pull request can break before you merge it.</p>
+          <p>See what depends on a change before you merge it.</p>
         </div>
         <nav aria-label="Footer">
           {LINKS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}

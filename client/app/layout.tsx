@@ -47,7 +47,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Cortex: PR Impact Guard",
     description:
-      "Know what your pull request can affect before you merge.",
+      "See what depends on a change before you merge it.",
     type: "website",
   },
 };

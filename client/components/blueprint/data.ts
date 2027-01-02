@@ -372,6 +372,11 @@ export const FAQ_ITEMS = [
   },
   {
     code: 'Q.007',
+    q: 'WILL IT CATCH BUGS?',
+    a: 'Only some. It shows who depends on a change, so you know where to look. Most real breakages we studied were in the changed code itself, or travelled through data instead of calls, and Cortex can’t see those. Use it next to tests and review, not in place of them.',
+  },
+  {
+    code: 'Q.008',
     q: 'DOES CORTEX USE AI?',
     a: 'No. Everything it reports comes from the structure of your code and the rules you set.',
   },

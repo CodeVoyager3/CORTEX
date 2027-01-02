@@ -4,7 +4,7 @@
 
 # CORTEX
 
-**Know what a pull request can break before you merge it.**
+**See what depends on a change before you merge it.**
 
 [![CI](https://github.com/CodeVoyager3/CORTEX/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeVoyager3/CORTEX/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-cdb4f5?labelColor=141513)
@@ -30,7 +30,7 @@ There is no AI involved. Every result comes from the structure of your code and 
 
 | | |
 |---|---|
-| **What a change can break** | Follows the callers of each changed function up to three steps away, with `file:line` for every one |
+| **What depends on a change** | Follows the callers of each changed function up to three steps away, with `file:line` for every one |
 | **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch, so a pull request can't switch them off |
 | **Untested changes** | Flags a change that affects three or more places without touching a test, and names the tests to run |
 | **You choose** | Cortex reads and checks only the repositories you add, even if GitHub gives it access to all of them |
