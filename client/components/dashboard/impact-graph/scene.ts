@@ -4,7 +4,7 @@ import {
   PerspectiveCamera, RingGeometry, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { COLOR } from '@/components/brand/tokens';
-import { pathTo, ROOT, type Layout, type PlacedNode } from './layout';
+import { pathTo, reachOf, type Layout, type PlacedNode } from './layout';
 
 export interface SceneOptions {
   canvas: HTMLCanvasElement;
@@ -100,6 +100,8 @@ export class ImpactScene {
   private readonly nodes: PlacedNode[];
   private readonly index: Map<string, number>;
   private readonly outer: number;
+  /** One function in the middle, rather than all that a pull request changed. */
+  private readonly single: boolean;
   private readonly fog = { value: new Vector2(100, 400) };
   private readonly size = { value: new Vector2(1, 1) };
   private readonly time = { value: 0 };
@@ -157,6 +159,7 @@ export class ImpactScene {
     this.moving.value = options.motion ? 1 : 0;
     this.nodes = layout.nodes;
     this.index = new Map(layout.nodes.map((n, i) => [n.id, i]));
+    this.single = layout.nodes.filter((n) => n.hop === 0).length === 1;
     this.outer = Math.max(...layout.rings, 20) * 1.06;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.setClearColor(0, 0);
@@ -199,7 +202,7 @@ export class ImpactScene {
     if (at === this.selected) return;
     this.selected = at;
     this.quietUntil = performance.now() + 9000;
-    if (at) {
+    if (at !== null && this.nodes[at]!.hop > 0) {
       // Bring it round to the front, by the shorter way.
       const node = this.nodes[at]!;
       const turn = Math.atan2(node.x, node.z) - this.yaw;
@@ -376,7 +379,7 @@ export class ImpactScene {
     g.fillStyle = glow;
     g.fillRect(0, 0, 128, 128);
     const halo = new Sprite(this.keep(new SpriteMaterial({ map: this.keep(new CanvasTexture(art)), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })));
-    halo.scale.setScalar(26);
+    halo.scale.setScalar(26 + this.options.layout.core * 2.4);
     this.scene.add(halo);
     return halo;
   }
@@ -497,12 +500,15 @@ export class ImpactScene {
   /** Lights the way from the middle to the node being looked at, and dims what has nothing to do with it. */
   private relight() {
     const at = this.hovered ?? this.selected;
-    const idle = at === null || this.nodes[at]!.id === ROOT;
-    const path = idle ? [] : pathTo(this.nodes[at]!.id, this.options.layout).map((id) => this.index.get(id)!);
-    const bright = new Set(path);
+    const node = at === null ? null : this.nodes[at]!;
+    const idle = node === null || (node.hop === 0 && this.single);
+    const path = node === null || idle ? [] : pathTo(node.id, this.options.layout).map((id) => this.index.get(id)!);
+    // One of several changes lights everything it reaches. Anything else lights what uses it directly.
+    const reach = node && !idle && node.hop === 0 ? new Set([...reachOf(node.id, this.options.layout)].map((id) => this.index.get(id)!)) : null;
+    const bright = new Set(reach ?? path);
     this.linkEnds.forEach(([from, to], i) => {
       const onPath = path.some((n, k) => k > 0 && n === from && path[k - 1] === to);
-      const beyond = !idle && to === at;
+      const beyond = !idle && (reach ? reach.has(to) && reach.has(from) : to === at);
       if (beyond) bright.add(from);
       const present = this.goalShow[from]! > 0 && this.goalShow[to]! > 0;
       this.goalLink[i] = !present ? 0 : idle ? 1 : onPath ? 2 : beyond ? 1.25 : 0.16;
@@ -582,7 +588,7 @@ export class ImpactScene {
     }
     this.linkLight.forEach((value, i) => (this.linkLight[i] = near(value, this.goalLink[i]!)));
 
-    const v = this.view, target = this.selected ? this.nodes[this.selected]! : null;
+    const v = this.view, target = this.selected === null ? null : this.nodes[this.selected]!;
     v.yaw = near(v.yaw, this.yaw, jump ? 1 : 1 - Math.exp(-dt * 11));
     v.pitch = near(v.pitch, this.pitch, jump ? 1 : 1 - Math.exp(-dt * 11));
     v.distance = near(v.distance, this.distance(), jump ? 1 : 1 - Math.exp(-dt * 4));
@@ -630,9 +636,9 @@ export class ImpactScene {
 
   /** The glow, the ring round the selected node, and the wave that runs outwards. */
   private dress(now: number) {
-    this.halo.material.opacity = (this.motion ? 0.5 + Math.sin(now / 900) * 0.08 : 0.5) * (0.35 + this.light[0]! * 0.65);
+    this.halo.material.opacity = (this.motion ? 0.5 + Math.sin(now / 900) * 0.08 : 0.5) * (0.35 + (this.single ? this.light[0]! : 1) * 0.65);
     const at = this.selected;
-    this.focus.visible = at !== null && at !== 0 && this.show[at]! > 0.5;
+    this.focus.visible = at !== null && !(this.single && at === 0) && this.show[at]! > 0.5;
     if (this.focus.visible) {
       const node = this.nodes[at!]!;
       this.focus.position.set(node.x, node.y, node.z);
@@ -700,14 +706,14 @@ export class ImpactScene {
       const limit = w < 560 ? 6 : 16;
       const taken = this.options.controls.map((el): Box => [el.offsetLeft, el.offsetTop, el.offsetLeft + el.offsetWidth, el.offsetTop + el.offsetHeight]);
       const chosen = new Map<number, number>();
-      const order = new Set([...this.wanted.filter((i) => i === 0 || i === active), ...[...this.labelled.keys()].filter((i) => this.wanted.includes(i)), ...this.wanted]);
+      const order = new Set([...this.wanted.filter((i) => (this.single && i === 0) || i === active), ...[...this.labelled.keys()].filter((i) => this.wanted.includes(i)), ...this.wanted]);
       const nodeUnder = (box: Box, own: number) => this.screen.some((s, i) =>
         i !== own && this.show[i]! > 0.5 && this.light[i]! > 0.6
         && s.x + s.r > box[0] && s.x - s.r < box[2] && s.y + s.r > box[1] && s.y - s.r < box[3]);
       for (const i of order) {
         if (chosen.size >= limit) break;
         if (this.show[i]! < 0.8) continue;
-        const must = i === 0 || i === active;
+        const must = (this.single && i === 0) || i === active;
         // The far side would only add noise.
         if (!must && this.screen[i]!.depth > this.view.distance + this.outer * 0.35) continue;
         const before = this.labelled.get(i);
@@ -726,7 +732,7 @@ export class ImpactScene {
         let el = this.tags.get(i);
         if (!el) this.tags.set(i, (el = this.tag('name', short(this.nodes[i]!.name))));
         el.dataset.on = 'true';
-        el.dataset.tone = i === 0 ? 'root' : i === active ? 'active' : '';
+        el.dataset.tone = i === active && !(this.single && i === 0) ? 'active' : this.nodes[i]!.hop === 0 ? 'root' : '';
       }
     }
     for (const [i, side] of this.labelled) {

@@ -58,7 +58,7 @@ Your code is only read, never run. If the server is short of memory, or a reposi
 <img src="docs/dashboard.jpg" alt="The dashboard: open pull requests, the ones that need a look first, each with callers affected, findings and a risk score" width="100%" />
 
 - **Repositories**: pick what to watch, and remove many at once
-- **Pull requests**, live from GitHub, with the risky ones first
+- **Pull requests**, live from GitHub, with the risky ones first. Each one shows what depends on it as a 3D graph
 - **Findings** across every open pull request
 - **Code explorer**: pick any function to see what depends on it, as a 3D graph or a list
 - **Usage**: repositories, storage and pull requests per GitHub account, next to the limits of the Free plan. Limits are off unless you [switch them on](#limits)
@@ -74,7 +74,7 @@ Screenshots show sample data.
 
 <img src="docs/explorer.jpg" alt="The code explorer: a 3D graph with Headers.get in the middle and everything that depends on it in rings around it. One function two steps away is selected, and the way the change reaches it is lit up." width="100%" />
 
-Each ring is one step further from the function you picked, and each line is a real use in your code. Pick a dot to see how a change gets there.
+Each ring is one step further from the function you picked, and each line is a real use in your code. Pick a dot to see how a change gets there. On a pull request, everything it changed sits in the middle, and picking one change shows what that one reaches.
 
 ## Architecture
 

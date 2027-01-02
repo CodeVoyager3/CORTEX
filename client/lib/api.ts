@@ -125,12 +125,14 @@ export interface BlastRadiusNode {
   isTest: boolean;
 }
 
-/** `from` depends on `to`. Both are node ids, or `root` for the function asked about. */
+/** `from` depends on `to`. Both are ids of affected code, or of what was changed. */
 export interface ImpactLink {
   from: string;
   to: string;
   /** False where the code leaves open what is called. */
   certain: boolean;
+  /** What lies in between but isn't listed, starting at the change. */
+  through?: string[];
 }
 
 export interface BlastRadiusInfo {
@@ -349,6 +351,8 @@ export interface ReviewBlastItem {
   viaSymbol?: string | null;
   referenceLine?: number | null;
   resolution?: 'ts-morph' | 'pyright' | 'clangd' | 'basic';
+  /** Cortex has its code, so it can be looked up itself. */
+  opens?: boolean;
 }
 
 export interface ReviewListItem {
@@ -371,6 +375,8 @@ export interface ReviewListItem {
 
 export interface ReviewDetail extends ReviewListItem {
   issues: RepoIssue[];
+  /** Missing while the server is older than the website. */
+  graph?: { changed: Array<{ id: string; name: string; file: string; opens?: boolean }>; links: ImpactLink[] };
 }
 
 export const listReviews = (repoId?: string) =>

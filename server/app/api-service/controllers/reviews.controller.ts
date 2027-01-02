@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../../package/db/prisma';
+import type { ImpactedChunk } from '../../worker-service/services/blastRadius.service';
+import { findOpenable, graphOfReview } from '../graph';
 import { reviewQueue } from '../queues';
 import {
   REPO_INSTALLATION_SELECT,
@@ -98,7 +100,15 @@ export async function getReview(req: Request<{ id: string }>, res: Response): Pr
       return;
     }
 
-    res.json({ ...review, repository: repo });
+    const results = (Array.isArray(review.blastRadius) ? review.blastRadius : []) as unknown as ImpactedChunk[];
+    const { changed, links } = graphOfReview(results, review.changedSymbols);
+    const opens = await findOpenable(review.repositoryId, [...results, ...changed.map((c) => ({ filePath: c.file, symbolName: c.name }))]);
+    res.json({
+      ...review,
+      blastRadius: results.map(({ links: _saved, ...result }) => ({ ...result, opens: opens(result) })),
+      graph: { changed: changed.map((c) => ({ ...c, opens: opens({ filePath: c.file, symbolName: c.name }) })), links },
+      repository: repo,
+    });
   } catch (error) {
     console.error(`[api] Error fetching review ${id}:`, error);
     res.status(500).json({ error: 'Failed to fetch review report' });

@@ -7,18 +7,17 @@ import { isIgnoredCallee } from '../../../package/ast/parser';
 import { MODULE_SYMBOL, isJsFamily, isTestFile as isTestFilePath, languageOf } from '../../../package/ast/languages';
 import { normalizePath, resolveImportSpecifier } from '../../../package/ast/imports';
 import {
+  ROOT,
   blastRadiusService,
   computeBlastRiskScore,
 } from '../../worker-service/services/blastRadius.service';
+import { DEFINITIONS, bareName, findOpenable } from '../graph';
 import { buildRepoAccessWhere } from '../middleware/auth';
 
 const MAX_MATCHING_CHUNKS = 20;
 const MAX_DEPENDENCIES = 50;
 /** As many as a graph can show and still be read. */
 const MAX_AFFECTED = 150;
-
-/** "Class.method" and "Class::method" without the class. */
-const bareName = (symbol: string): string => symbol.replace(/^.*(?:\.|::)(?=[^.:])/, '');
 
 function isEntrypointFile(filePath: string): boolean {
   return /(^|\/)(index|main|app|page|layout|route|server|worker)\.[jt]sx?$|\/routes\//i.test(
@@ -73,8 +72,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       return;
     }
 
-    // Header prototypes only help with matching; the definition is what people look for.
-    const scope = { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable', 'field'] } };
+    const scope = { repositoryId: { in: allowedRepoIds }, nodeType: DEFINITIONS };
 
     const select = {
       id: true,
@@ -149,7 +147,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
         ? await prisma.codeChunk.findMany({
             where: {
               repositoryId: { in: repoIds },
-              nodeType: { notIn: ['declaration', 'variable', 'field'] },
+              nodeType: DEFINITIONS,
               symbolName: { in: rawCallees },
             },
             select: {
@@ -235,24 +233,12 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       .sort((a, b) => a.hopDepth - b.hopDepth);
     const shown = affected.slice(0, MAX_AFFECTED);
     const links = await blastRadiusService
-      .findLinks(primaryMatch.repositoryId, primaryMatch.filePath, traced, shown)
+      .findLinks(primaryMatch.repositoryId, traced.map((name) => ({ file: primaryMatch.filePath, symbol: name, id: ROOT })), shown)
       .catch((err: Error) => {
         console.warn('[api] Links lookup failed:', err.message);
         return [];
       });
-    // Links can start in code that isn't stored on its own, such as a constant. Those can't be opened.
-    const stored = shown.length === 0 ? [] : await prisma.codeChunk.findMany({
-      where: {
-        repositoryId: primaryMatch.repositoryId,
-        nodeType: scope.nodeType,
-        filePath: { in: [...new Set(shown.map((n) => n.filePath))] },
-        symbolName: { in: [...new Set(shown.flatMap((n) => [n.symbolName, bareName(n.symbolName)]))] },
-      },
-      select: { filePath: true, symbolName: true },
-    });
-    const storedKeys = new Set(stored.map((c) => `${c.filePath}::${c.symbolName}`));
-    const opens = (n: { filePath: string; symbolName: string }) =>
-      storedKeys.has(`${n.filePath}::${n.symbolName}`) || storedKeys.has(`${n.filePath}::${bareName(n.symbolName)}`);
+    const opens = await findOpenable(primaryMatch.repositoryId, shown);
     // The score a pull request would get, which leaves out the changed file itself.
     const riskScore = computeBlastRiskScore(affected.filter((n) => n.filePath !== primaryMatch.filePath));
     const impactedTests = [...new Set(affected.map((n) => n.filePath).filter(isTestFilePath))];
@@ -332,7 +318,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
       const rows = await prisma.codeChunk.findMany({
         where: {
           repositoryId: { in: allowedRepoIds },
-          nodeType: { notIn: ['declaration', 'variable', 'field'] },
+          nodeType: DEFINITIONS,
           symbolName: { contains: query, mode: 'insensitive', notIn: ['anonymous', 'default', MODULE_SYMBOL] },
         },
         distinct: ['repositoryId', 'symbolName', 'filePath'],
@@ -352,7 +338,7 @@ export async function listSymbols(req: Request, res: Response): Promise<void> {
     }
 
     const chunks = await prisma.codeChunk.findMany({
-      where: { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable', 'field'] } },
+      where: { repositoryId: { in: allowedRepoIds }, nodeType: DEFINITIONS },
       select: {
         symbolName: true,
         nodeType: true,
@@ -447,7 +433,7 @@ export async function getHotspots(req: Request, res: Response): Promise<void> {
     }
 
     const chunks = await prisma.codeChunk.findMany({
-      where: { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable', 'field'] } },
+      where: { repositoryId: { in: allowedRepoIds }, nodeType: DEFINITIONS },
       select: {
         symbolName: true,
         nodeType: true,

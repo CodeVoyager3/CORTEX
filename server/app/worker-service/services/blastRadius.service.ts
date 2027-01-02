@@ -14,10 +14,12 @@ export interface ImpactedChunk {
   viaSymbol?: string | null;
   referenceLine?: number | null;
   resolution?: Resolution;
+  /** What it depends on in this list or in the change. Saved with a review, whose code moves on. */
+  links?: Array<Omit<ImpactLink, 'from'>>;
 }
 
 const FILE_IMPORT = '(file import)';
-const TOP_LEVEL = '(top-level code)';
+export const TOP_LEVEL = '(top-level code)';
 
 interface RecursiveBlastRow {
   id: string;
@@ -131,15 +133,21 @@ interface SymbolEdgeBlastRow {
   uncertain: boolean;
 }
 
-/** What is being looked up, in a list of links. */
+/** The change as a whole, where it isn't known which part of it something depends on. */
 export const ROOT = 'root';
+const CHANGE = 'change:';
+/** One changed function, class or piece of top-level code, as a place links can lead to. */
+export const changeId = (file: string, symbol: string) => `${CHANGE}${file}::${symbol}`;
 
 export interface ImpactLink {
-  /** The one that depends on `to`. Both are ids from the list, or `ROOT`. */
+  /** The one that depends on `to`, by its id. */
   from: string;
+  /** An id from the list, a `changeId`, or `ROOT`. */
   to: string;
   /** False where the code leaves open what is called. */
   certain: boolean;
+  /** What lies in between but isn't listed, starting at the change. */
+  through?: string[];
 }
 
 type StoredLink = { fromFile: string; fromSymbol: string; toFile: string; toSymbol: string; kind: string };
@@ -147,12 +155,14 @@ type StoredLink = { fromFile: string; fromSymbol: string; toFile: string; toSymb
 const symbolKey = (file: string, symbol: string) => `${file}::${symbol}`;
 /** Results that come from stored edges carry their own symbol in the id, before the line. */
 const keyOfNode = (node: Pick<ImpactedChunk, 'id'>) => node.id.replace(/::L\d+$/, '');
+const nameOfKey = (key: string) => key.slice(key.indexOf('::') + 2);
 
 /**
- * Who depends on whom among the affected code. Where no stored edge explains why something is listed,
- * which is always so when names were matched, it hangs on whatever it was reached through.
+ * Who depends on whom among the affected code. `roots` holds the changed code by file and symbol, and
+ * the id links to it should have. Where no stored edge explains why something is listed, which is
+ * always so when names were matched, it hangs on whatever it was reached through.
  */
-export function linkImpact(roots: ReadonlySet<string>, nodes: readonly ImpactedChunk[], edges: readonly StoredLink[]): ImpactLink[] {
+export function linkImpact(roots: ReadonlyMap<string, string>, nodes: readonly ImpactedChunk[], edges: readonly StoredLink[]): ImpactLink[] {
   const byKey = new Map(nodes.map((node) => [keyOfNode(node), node]));
   const links = new Map<string, ImpactLink>();
   const closer = new Set<string>();
@@ -160,20 +170,51 @@ export function linkImpact(roots: ReadonlySet<string>, nodes: readonly ImpactedC
     const from = byKey.get(symbolKey(edge.fromFile, edge.fromSymbol));
     const toKey = symbolKey(edge.toFile, edge.toSymbol);
     const target = byKey.get(toKey);
-    const to = roots.has(toKey) ? ROOT : target?.id;
+    const to = roots.get(toKey) ?? target?.id;
     if (!from || !to || from.id === to) continue;
     const certain = edge.kind !== 'maybe' && edge.kind !== 'implements';
     const key = `${from.id}>${to}`;
     links.set(key, { from: from.id, to, certain: certain || Boolean(links.get(key)?.certain) });
-    if ((target?.hopDepth ?? 0) < from.hopDepth) closer.add(from.id);
+    if (roots.has(toKey) || target!.hopDepth < from.hopDepth) closer.add(from.id);
   }
   for (const node of nodes) {
     if (closer.has(node.id)) continue;
-    const via = node.hopDepth > 1 ? nodes.find((n) => n.hopDepth === node.hopDepth - 1 && n.symbolName === node.viaSymbol) : undefined;
-    const to = via?.id ?? ROOT;
+    const via = node.hopDepth > 1
+      ? nodes.find((n) => n.hopDepth === node.hopDepth - 1 && n.symbolName === node.viaSymbol)?.id
+      : [...roots].find(([key]) => nameOfKey(key) === node.viaSymbol)?.[1];
+    const to = via ?? (new Set(roots.values()).size === 1 ? [...roots.values()][0]! : ROOT);
     links.set(`${node.id}>${to}`, { from: node.id, to, certain: node.resolution !== 'basic' });
   }
   return [...links.values()];
+}
+
+/** Takes nodes out of a graph, joining what was on either side of them. */
+export function foldNodes(links: readonly ImpactLink[], hidden: ReadonlyMap<string, string>): ImpactLink[] {
+  const outward = new Map<string, ImpactLink[]>();
+  for (const link of links) outward.set(link.from, [...(outward.get(link.from) ?? []), link]);
+  const result: ImpactLink[] = [];
+  for (const [from, own] of outward) {
+    if (hidden.has(from)) continue;
+    const reached = new Map<string, ImpactLink>();
+    const seen = new Set<string>();
+    // Nearest first, so the shortest way through is the one that stays.
+    let front = own.map((link) => ({ link, through: [] as string[], certain: link.certain }));
+    while (front.length > 0) {
+      const next: typeof front = [];
+      for (const { link, through, certain } of front) {
+        const name = hidden.get(link.to);
+        if (name === undefined) {
+          if (!reached.has(link.to) && link.to !== from) reached.set(link.to, { from, to: link.to, certain, ...(through.length > 0 ? { through } : {}) });
+        } else if (!seen.has(link.to)) {
+          seen.add(link.to);
+          for (const on of outward.get(link.to) ?? []) next.push({ link: on, through: [name, ...through], certain: certain && on.certain });
+        }
+      }
+      front = next;
+    }
+    result.push(...reached.values());
+  }
+  return result;
 }
 
 export const isTsOrJsFile = (filePath: string): boolean => isJsFamily(languageOf(filePath));
@@ -469,10 +510,14 @@ export class BlastRadiusService {
   }
 
   /** The links between what `calculateBlastRadius` listed, and to the code it was asked about. */
-  public async findLinks(repositoryId: string, file: string, symbols: string[], nodes: ImpactedChunk[]): Promise<ImpactLink[]> {
-    const roots = new Set(symbols.map((symbol) => symbolKey(file, symbol)));
+  public async findLinks(
+    repositoryId: string,
+    changed: ReadonlyArray<{ file: string; symbol: string; id: string }>,
+    nodes: ImpactedChunk[],
+  ): Promise<ImpactLink[]> {
+    const roots = new Map(changed.map(({ file, symbol, id }) => [symbolKey(file, symbol), id]));
     const from = nodes.map(keyOfNode);
-    const files = [...new Set([file, ...nodes.map((n) => n.filePath)])];
+    const files = [...new Set([...changed.map((c) => c.file), ...nodes.map((n) => n.filePath)])];
     const edges = nodes.length === 0 ? [] : await prisma.$queryRaw<StoredLink[]>`
       SELECT DISTINCT "fromFile", "fromSymbol", "toFile", "toSymbol", "kind"
       FROM "SymbolEdge"
@@ -480,9 +525,34 @@ export class BlastRadiusService {
         AND "fromFile" = ANY(${files}::text[])
         AND "toFile" = ANY(${files}::text[])
         AND ("fromFile" || '::' || "fromSymbol") = ANY(${from}::text[])
-        AND ("toFile" || '::' || "toSymbol") = ANY(${[...from, ...roots]}::text[])
+        AND ("toFile" || '::' || "toSymbol") = ANY(${[...from, ...roots.keys()]}::text[])
     `;
     return linkImpact(roots, nodes, edges);
+  }
+
+  /**
+   * Notes on every result how the change gets there, for the graph on the review page. Steps inside the
+   * changed files aren't results themselves, so they are kept as names along the way.
+   */
+  public async addLinks(
+    repositoryId: string,
+    changedFiles: string[],
+    symbolsByFile: Map<string, string[]>,
+    results: ImpactedChunk[],
+  ): Promise<ImpactedChunk[]> {
+    if (results.length === 0) return results;
+    const changed = [...symbolsByFile].flatMap(([file, symbols]) => symbols.map((symbol) => ({ file, symbol, id: changeId(file, symbol) })));
+    const everything = await this.calculateBlastRadius(repositoryId, changedFiles, [...new Set(changed.map((c) => c.symbol))], symbolsByFile, true);
+    const listed = new Set(results.map((r) => r.id));
+    const roots = new Set(changed.map((c) => symbolKey(c.file, c.symbol)));
+    const between = everything.filter((n) => changedFiles.includes(n.filePath) && !listed.has(n.id) && !roots.has(keyOfNode(n)));
+    const links = foldNodes(
+      await this.findLinks(repositoryId, changed, [...results, ...between]),
+      new Map(between.map((n) => [n.id, n.symbolName])),
+    );
+    const byNode = new Map<string, Array<Omit<ImpactLink, 'from'>>>();
+    for (const { from, ...link } of links) byNode.set(from, [...(byNode.get(from) ?? []), link]);
+    return results.map((r) => ({ ...r, links: byNode.get(r.id) ?? [] }));
   }
 
   private async traceNative(

@@ -544,7 +544,7 @@ test('linkImpact links what is listed by its real edges, and falls back to what 
   const node = (file, symbol, hopDepth, extra = {}) => ({ id: `${file}::${symbol}::L5`, filePath: file, symbolName: symbol, hopDepth, resolution: 'ts-morph', ...extra });
   const edge = (from, to, kind = 'call') => ({ fromFile: from[0], fromSymbol: from[1], toFile: to[0], toSymbol: to[1], kind });
   const a = node('a.ts', 'a', 1), b = node('b.ts', 'B.b', 2), c = node('c.ts', 'c', 2, { viaSymbol: 'a', resolution: 'basic' });
-  const links = linkImpact(new Set(['x.ts::x']), [a, b, c], [
+  const links = linkImpact(new Map([['x.ts::x', ROOT]]), [a, b, c], [
     edge(['a.ts', 'a'], ['x.ts', 'x']),
     edge(['b.ts', 'B.b'], ['a.ts', 'a'], 'maybe'),
     edge(['b.ts', 'B.b'], ['a.ts', 'a']),
@@ -558,8 +558,32 @@ test('linkImpact links what is listed by its real edges, and falls back to what 
   ]);
   // Two that depend on each other still need a way to the middle.
   const d = node('d.ts', 'd', 1), e = node('e.ts', 'e', 1);
-  const loop = linkImpact(new Set(['x.ts::x']), [d, e], [edge(['d.ts', 'd'], ['e.ts', 'e']), edge(['e.ts', 'e'], ['d.ts', 'd'])]);
+  const loop = linkImpact(new Map([['x.ts::x', ROOT]]), [d, e], [edge(['d.ts', 'd'], ['e.ts', 'e']), edge(['e.ts', 'e'], ['d.ts', 'd'])]);
   assert.equal(loop.filter((l) => l.to === ROOT).length, 2);
+});
+
+test('a review graph keeps each changed function apart and remembers steps inside the changed files', () => {
+  const { changeId, foldNodes } = require('../dist/app/worker-service/services/blastRadius.service');
+  const { graphOfReview } = require('../dist/app/api-service/graph');
+  const link = (from, to, certain = true) => ({ from, to, certain });
+  const folded = foldNodes(
+    [link('far', 'in2'), link('in2', 'in1', false), link('in1', 'change:a.ts::a'), link('near', 'change:a.ts::a'), link('near', 'in1'), link('in1', 'in2')],
+    new Map([['in1', 'one'], ['in2', 'two']]),
+  );
+  assert.deepEqual(folded, [
+    { from: 'far', to: 'change:a.ts::a', certain: false, through: ['one', 'two'] },
+    { from: 'near', to: 'change:a.ts::a', certain: true },
+  ]);
+
+  const node = (id, hopDepth, viaSymbol, links) => ({ id, filePath: 'f.ts', symbolName: id, hopDepth, viaSymbol, resolution: 'ts-morph', ...(links ? { links } : {}) });
+  const saved = graphOfReview([node('x', 1, 'a', [{ to: changeId('a.ts', 'a'), certain: true }]), node('y', 1, null, [{ to: changeId('b.ts', '<module>'), certain: true }])], ['a']);
+  assert.deepEqual(saved.changed.map((c) => [c.name, c.file]), [['a', 'a.ts'], ['(top-level code)', 'b.ts']]);
+
+  // Saved before links were: only the names are known.
+  const old = graphOfReview([node('x', 1, 'a'), node('y', 1, 'b'), node('z', 2, 'x'), node('q', 1, null)], ['a', 'b']);
+  assert.deepEqual(old.links.map((l) => [l.from, l.to]), [['x', changeId('', 'a')], ['y', changeId('', 'b')], ['z', 'x'], ['q', 'root']]);
+  assert.deepEqual(old.changed.map((c) => c.name), ['a', 'b', 'This pull request']);
+  assert.deepEqual(graphOfReview([], ['a']), { changed: [], links: [] });
 });
 
 test('computeBlastRiskScore weights findings by severity and enforces floors', () => {

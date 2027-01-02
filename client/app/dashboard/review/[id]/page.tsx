@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Blocks, CopyButton, Empty, Loading, Reach, Severity, bandLabel, blobUrl, isTestPath, plural, severityRank, timeAgo } from '@/components/dashboard/bits';
 import styles from '@/components/dashboard/dashboard.module.css';
+import { Impact } from '@/components/dashboard/impact-graph/impact';
 import { isActive, pullKey, riskBand } from '@/components/dashboard/pulls';
 import { errorText, useWorkspace } from '@/components/dashboard/workspace';
 import { getReview, type ReviewDetail } from '@/lib/api';
@@ -130,9 +131,22 @@ export default function ReviewPage() {
           </section>
 
           <section className={styles.block}>
-            <h2>What this could break<span>{reach.length}</span></h2>
+            <h2>What depends on this change<span>{reach.length}</span></h2>
             {reach.length === 0 ? <p className={styles.dim}>Nothing else in the repository was found calling the changed code.</p> : (
-              <Reach changed={changed} items={reach} href={(i) => blobUrl(repo, review.repository?.lastIndexedSha, i.filePath, i.referenceLine)} />
+              <Impact
+                graph={review.graph && review.graph.changed.length > 0 ? {
+                  pull: true,
+                  changed: review.graph.changed,
+                  nodes: reach,
+                  links: review.graph.links,
+                  total: reach.length,
+                  unused: changed.filter((name) => !review.graph!.changed.some((c) => c.name === name)).length,
+                  repoId: review.repositoryId,
+                  blobUrl: (file, line, isChanged) => blobUrl(repo, isChanged ? review.headSha : review.repository?.lastIndexedSha, file, line),
+                } : null}
+              >
+                <Reach changed={changed} items={reach} href={(i) => blobUrl(repo, review.repository?.lastIndexedSha, i.filePath, i.referenceLine)} />
+              </Impact>
             )}
           </section>
         </>

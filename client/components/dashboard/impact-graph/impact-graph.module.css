@@ -39,6 +39,11 @@
 .key [data-step="test"] { border-radius: 0; background: var(--cx-low); transform: rotate(45deg) scale(.8); }
 .key [data-step="maybe"] { height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--cx-dim) 0 3px, transparent 3px 4.5px); }
 .panel .hint { margin-top: 26px; }
+.changes { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--cx-line); }
+.changes button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--cx-line); background: none; text-align: left; overflow-wrap: anywhere; font: 500 14px/1.4 var(--cx-mono) !important; }
+.changes button:hover { color: var(--cx-lilac); }
+.changes b { min-width: 0; font-weight: 500; }
+.changes span { flex-shrink: 0; color: var(--cx-dim); font-variant-numeric: tabular-nums; }
 .path { margin: 0; padding: 0; list-style: none; }
 .path li { position: relative; padding-left: 24px; }
 .path li::before { content: ""; position: absolute; left: 2px; top: 17px; width: 10px; height: 10px; border-radius: 50%; background: var(--cx-dim); }
@@ -46,6 +51,8 @@
 .path li[aria-current]::before { background: var(--cx-bone); }
 .path li + li::after { content: ""; position: absolute; left: 6px; top: -17px; width: 2px; height: 34px; background: var(--cx-lilac); z-index: -1; }
 .path { position: relative; z-index: 0; }
+.path li > p { display: grid; align-content: center; min-height: 44px; margin: 0; font: 500 14px/1.4 var(--cx-mono); }
+.path li > p small { font: 13px/1.4 var(--cx-display); color: var(--cx-sage); }
 .path button { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font: 500 14px/1.4 var(--cx-mono) !important; text-align: left; overflow-wrap: anywhere; color: var(--cx-dim); }
 .path button:hover, .path [aria-current] button { color: var(--cx-bone); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 20px; }

@@ -1,7 +1,27 @@
-import type { BlastRadiusNode, ImpactLink } from '@/lib/api';
+import type { ImpactLink } from '@/lib/api';
 
-/** The function being looked at, in the middle. */
+/** The server's id for the one function being looked at. */
 export const ROOT = 'root';
+
+/** Code in the middle: what is being changed. */
+export interface ChangedCode {
+  id: string;
+  name: string;
+  file: string;
+  line?: number;
+  opens?: boolean;
+}
+
+/** Code that depends on it. */
+export interface AffectedCode {
+  id: string;
+  symbolName: string;
+  filePath: string;
+  hopDepth: number;
+  isTest: boolean;
+  line?: number | null;
+  opens?: boolean;
+}
 
 export interface PlacedNode {
   id: string;
@@ -23,6 +43,8 @@ export interface Layout {
   links: ImpactLink[];
   /** Distance from the middle for 1, 2 and 3 steps. 0 where there is nothing. */
   rings: [number, number, number];
+  /** How far the changed code itself spreads. */
+  core: number;
 }
 
 /** Shells are squashed into a disc, so that steps read as rings. */
@@ -36,20 +58,22 @@ function seed(text: string): number {
   return ((h >>> 0) % 10_000) / 10_000;
 }
 
-const hopOf = (node: BlastRadiusNode) => Math.min(3, Math.max(1, node.hopDepth));
+const hopOf = (node: AffectedCode) => Math.min(3, Math.max(1, node.hopDepth));
 
 /**
  * Places every node on the shell of its own step. Within a shell, code from one file stays together,
  * and each node stays on the side of what it was reached through.
  */
-export function layoutImpact(root: { name: string; file: string }, affected: readonly BlastRadiusNode[], links: readonly ImpactLink[]): Layout {
+export function layoutImpact(changed: readonly ChangedCode[], affected: readonly AffectedCode[], links: readonly ImpactLink[]): Layout {
+  // Several changes share the middle, as a small cluster.
+  const core = changed.length > 1 ? 5 * Math.cbrt(changed.length) + 2 : 0;
   const count = [0, 0, 0];
   for (const n of affected) count[hopOf(n) - 1]! += 1;
   const rings: [number, number, number] = [0, 0, 0];
   let edge = 0;
   count.forEach((n, i) => {
     if (n === 0) return;
-    edge = Math.max(edge + (edge ? 17 : 25), 4.9 * Math.sqrt(n));
+    edge = Math.max(edge + (edge ? 17 : 25 + core), 4.9 * Math.sqrt(n));
     rings[i] = edge;
   });
 
@@ -71,13 +95,24 @@ export function layoutImpact(root: { name: string; file: string }, affected: rea
     }),
   );
 
-  type Point = { node: BlastRadiusNode; hop: number; d: [number, number, number] };
+  const roots: PlacedNode[] = changed.map(({ id, name, file }, i) => {
+    const y = changed.length === 1 ? 0 : 1 - (2 * (i + 0.5)) / changed.length;
+    const r = Math.sqrt(1 - y * y) * core;
+    const dependents = inbound.get(id) ?? 0;
+    return {
+      id, name, file, hop: 0, isTest: false, dependents, size: changed.length === 1 ? 4 : 2.3 + Math.min(1.2, Math.sqrt(dependents) * 0.25),
+      x: Math.cos(i * GOLDEN) * r, y: y * core * FLAT, z: Math.sin(i * GOLDEN) * r,
+    };
+  });
+  const sides = new Map(core ? roots.map((n) => [n.id, unit([n.x, n.y, n.z])]) : []);
+
+  type Point = { node: AffectedCode; hop: number; d: [number, number, number] };
   const placed = new Map<string, Point>();
   const points = [...affected].sort((a, b) => a.hopDepth - b.hopDepth).map((node): Point => {
     const anchor = anchors.get(node.filePath)!;
-    const parents = (inward.get(node.id) ?? []).map((id) => placed.get(id)).filter((p): p is Point => Boolean(p));
+    const parents = (inward.get(node.id) ?? []).map((id) => placed.get(id)?.d ?? sides.get(id)).filter((d) => d !== undefined);
     const d = anchor.map((v, axis) =>
-      v * (parents.length ? 0.35 : 1) + parents.reduce((sum, p) => sum + p.d[axis]!, 0) / (parents.length || 1)
+      v * (parents.length ? 0.35 : 1) + parents.reduce((sum, p) => sum + p[axis]!, 0) / (parents.length || 1)
       + (seed(`${node.id}${axis}`) - 0.5) * 0.7) as Point['d'];
     const point = { node, hop: hopOf(node), d: unit(d) };
     placed.set(node.id, point);
@@ -97,8 +132,8 @@ export function layoutImpact(root: { name: string; file: string }, affected: rea
         push[0] += dx * force; push[1] += dy * force; push[2] += dz * force;
       }
       for (const id of inward.get(a.node.id) ?? []) {
-        const p = placed.get(id);
-        if (p) for (let i = 0; i < 3; i++) push[i]! += (p.d[i]! - a.d[i]!) * 0.5;
+        const d = placed.get(id)?.d ?? sides.get(id);
+        if (d) for (let i = 0; i < 3; i++) push[i]! += (d[i]! - a.d[i]!) * 0.5;
       }
       a.d = unit([a.d[0] + push[0] * 0.12 * cool, a.d[1] + push[1] * 0.12 * cool, a.d[2] + push[2] * 0.12 * cool]);
     }
@@ -114,9 +149,10 @@ export function layoutImpact(root: { name: string; file: string }, affected: rea
     };
   });
   return {
-    nodes: [{ id: ROOT, name: root.name, file: root.file, hop: 0, isTest: false, dependents: inbound.get(ROOT) ?? 0, size: 4, x: 0, y: 0, z: 0 }, ...nodes],
+    nodes: [...roots, ...nodes],
     links: [...links],
     rings,
+    core,
   };
 }
 
@@ -125,17 +161,24 @@ function unit([x, y, z]: [number, number, number]): [number, number, number] {
   return [x / n, y / n, z / n];
 }
 
-/** The shortest way from a node to the middle, starting in the middle. */
+/** The shortest way from a node to the change behind it, starting at the change. */
 export function pathTo(id: string, { nodes, links }: Layout): string[] {
   const hop = new Map(nodes.map((n) => [n.id, n.hop]));
   const path = [id];
-  while (path[0] !== ROOT) {
+  while ((hop.get(path[0]!) ?? 0) > 0) {
     const at = path[0]!;
     const next = links
       .filter((l) => l.from === at && (hop.get(l.to) ?? 9) < hop.get(at)!)
       .sort((a, b) => Number(b.certain) - Number(a.certain) || hop.get(a.to)! - hop.get(b.to)!)[0];
-    if (!next) return [ROOT, ...path];
+    if (!next) break;
     path.unshift(next.to);
   }
   return path;
+}
+
+/** Everything a change reaches, itself included. */
+export function reachOf(id: string, { links }: Layout): Set<string> {
+  const reached = new Set([id]);
+  for (const at of reached) for (const link of links) if (link.to === at) reached.add(link.from);
+  return reached;
 }

@@ -1,27 +1,20 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
-import { Empty, Loading, PageHead, Path, Reach, Risk, Tabs, blobUrl, plural } from '@/components/dashboard/bits';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Empty, Loading, PageHead, Path, Reach, Risk, blobUrl, plural } from '@/components/dashboard/bits';
 import styles from '@/components/dashboard/dashboard.module.css';
+import { Impact } from '@/components/dashboard/impact-graph/impact';
+import { ROOT } from '@/components/dashboard/impact-graph/layout';
 import { codeHref, useSymbolSearch } from '@/components/dashboard/search';
 import { errorText, useWorkspace } from '@/components/dashboard/workspace';
 import { getDependencies, getHotspots, type DependenciesResponse, type HotspotsResponse } from '@/lib/api';
 
-// The 3D library is large, so it's only fetched by those who open a function.
-const ImpactGraph = dynamic(() => import('@/components/dashboard/impact-graph/impact-graph'), {
-  ssr: false,
-  loading: () => <Loading label="Drawing the graph" />,
-});
-
 function SymbolView({ symbol, repoId, file }: { symbol: string; repoId?: string; file?: string }) {
   const { repos } = useWorkspace();
   const key = `${repoId ?? ''}:${file ?? ''}:${symbol}`;
-  const [view, setView] = useState<'graph' | 'list'>('graph');
-  const [flat, setFlat] = useState(false);
   const [state, setState] = useState<{ key: string; data: DependenciesResponse | null; error: string }>({ key: '', data: null, error: '' });
   useEffect(() => {
     let stopped = false;
@@ -32,6 +25,9 @@ function SymbolView({ symbol, repoId, file }: { symbol: string; repoId?: string;
       stopped = true;
     };
   }, [symbol, repoId, file, key]);
+
+  const definition = state.data?.matches[0];
+  const middle = useMemo(() => (definition ? [{ id: ROOT, name: symbol, file: definition.filePath, line: definition.startLine }] : []), [definition, symbol]);
 
   const back = <Link href="/dashboard/code" className={styles.back}><ArrowLeft aria-hidden size={17} />Code explorer</Link>;
   if (state.key !== key) return <>{back}<Loading label={`Tracing ${symbol}`} /></>;
@@ -61,30 +57,13 @@ function SymbolView({ symbol, repoId, file }: { symbol: string; repoId?: string;
       <section className={styles.block}>
         <h2>If you change this<span>{total}</span></h2>
         {nodes.length === 0 ? <p className={styles.dim}>Nothing else in the repository was found calling it.</p> : (
-          <>
-            <div className={styles.reachHead}>
-              <Risk score={blastRadius!.riskScore} />
-              {links && !flat && <Tabs label="Show as" value={view} options={[{ value: 'graph', label: 'Graph' }, { value: 'list', label: 'List' }]} onChange={setView} />}
-            </div>
-            {links && !flat && view === 'graph' ? (
-              <ImpactGraph
-                key={key}
-                root={{ name: symbol, file: main.filePath, line: main.startLine }}
-                nodes={nodes}
-                links={links}
-                total={total}
-                repoId={main.repositoryId}
-                blobUrl={href}
-                onUnavailable={() => setFlat(true)}
-              />
-            ) : (
-              <>
-                {flat && <p className={styles.dim}>This browser can’t show the 3D graph, so here it is as a list.</p>}
-                <Reach changed={[symbol]} items={nodes} href={(n) => href(n.filePath, n.line)} />
-                {total > nodes.length && <p className={styles.dim}>These are the closest {nodes.length} of {total.toLocaleString()}.</p>}
-              </>
-            )}
-          </>
+          <Impact
+            lead={<Risk score={blastRadius!.riskScore} />}
+            graph={links ? { changed: middle, nodes, links, total, repoId: main.repositoryId, blobUrl: href } : null}
+          >
+            <Reach changed={[symbol]} items={nodes} href={(n) => href(n.filePath, n.line)} />
+            {total > nodes.length && <p className={styles.dim}>These are the closest {nodes.length} of {total.toLocaleString()}.</p>}
+          </Impact>
         )}
       </section>
 

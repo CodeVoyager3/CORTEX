@@ -461,6 +461,14 @@ export class ReviewService {
 
       const riskScore = computeBlastRiskScore(blastRadius, issues);
 
+      // The graph is an extra: a check never fails for it.
+      const saved = symbolsByFile
+        ? await blastRadiusService.addLinks(repositoryId, changedFilePaths, symbolsByFile, blastRadius).catch((error: Error) => {
+            console.warn(`[Review] PR #${prNumber}: links weren't saved: ${error.message}`);
+            return blastRadius;
+          })
+        : blastRadius;
+
       await prisma.pRReview.update({
         where: { id: review.id },
         data: {
@@ -468,7 +476,7 @@ export class ReviewService {
           ...(headSha ? { headSha } : {}),
           riskScore,
           changedSymbols: changedSymbolNames,
-          blastRadius: blastRadius as unknown as object,
+          blastRadius: saved as unknown as object,
         },
       });
 
