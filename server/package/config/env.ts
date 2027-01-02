@@ -58,6 +58,9 @@ export const env = {
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean),
 
+  /** The website, when it was named. The default list above also holds someone else's. */
+  siteUrl: str('ALLOWED_ORIGINS')?.split(',').map((o) => o.trim().replace(/\/+$/, '')).find((o) => /^https?:\/\//.test(o)),
+
   // Bounded zipball indexing limits to avoid OOM crashes on memory-constrained workers (e.g., 512 MB).
   maxIndexFiles: num('MAX_INDEX_FILES', 2_500),
   maxIndexBytes: num('MAX_INDEX_BYTES', 25_000_000),

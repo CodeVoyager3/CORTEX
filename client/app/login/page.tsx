@@ -59,7 +59,7 @@ export default function LoginPage() {
           {busy ? 'Opening GitHub…' : 'Continue with GitHub'}
         </button>
       </div>
-      {message && <p role="alert" className={styles.error}>{message}</p>}
+      {message && <p role="alert" className={styles.error}>{message}{down && <> <a href="/uptime">See what’s going on</a></>}</p>}
     </AuthShell>
   );
 }

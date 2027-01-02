@@ -3,6 +3,7 @@ import cors from 'cors';
 import { env } from './package/config/env';
 import { apiRouter } from './app/api-service/routes';
 import { razorpayRouter } from './app/webhook-service/routes/razorpay';
+import { startUptimeMonitor } from './app/uptime-service/monitor';
 import { webhookRouter } from './app/webhook-service/routes/webhook';
 
 // Boot background pg-boss workers in the same process
@@ -12,6 +13,8 @@ import { startReviewWorker } from './app/worker-service/workers/review.worker';
 void startReviewWorker().catch((err) => {
   console.error('[Review Worker] Failed to start:', err);
 });
+
+startUptimeMonitor();
 
 const app = express();
 app.set('trust proxy', 1);

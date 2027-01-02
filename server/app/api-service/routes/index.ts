@@ -7,6 +7,7 @@ import { getInstall, syncInstall } from '../controllers/install.controller';
 import { getUsage } from '../controllers/usage.controller';
 import { cancel, confirm, getPlans, subscribe } from '../controllers/billing.controller';
 import { getHealth } from '../controllers/health.controller';
+import { getReady, getUptime } from '../controllers/uptime.controller';
 import { getJob } from '../controllers/jobs.controller';
 import { getDependencies, getHotspots, listSymbols } from '../controllers/dependencies.controller';
 import { finishLogin, getMe, logout, startLogin } from '../controllers/auth.controller';
@@ -23,6 +24,8 @@ apiRouter.get('/auth/callback', finishLogin);
 apiRouter.post('/auth/logout', logout);
 apiRouter.get('/me', getMe);
 apiRouter.get('/plans', getPlans);
+apiRouter.get('/uptime', getUptime);
+apiRouter.get('/ready', getReady);
 
 apiRouter.use(attachGithubAccess);
 

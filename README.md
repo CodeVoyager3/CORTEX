@@ -256,6 +256,14 @@ The website and the server deploy separately from this one repository.
 
 To check it, open `https://<your-site>/api/me`. It answers `{"user":null}` when you're signed out.
 
+### Uptime
+
+`/uptime` shows whether Cortex is ready and how the last 24 hours and 30 days went. The server checks itself, its database, its job queue and GitHub once a minute. Minutes without a check are minutes it wasn't running, so outages show up afterwards even though nothing could be recorded during them.
+
+While the server is down, the page still says so and shows the last saved history. To keep that copy fresh without visitors, the server opens the page every ten minutes. For that it needs the website's address as the first one in `ALLOWED_ORIGINS`.
+
+To be told about outages, point a monitor such as UptimeRobot at `https://<your-site>/api/ready`. It answers 200 when Cortex can work and 503 when it can't.
+
 ## API
 
 All routes are under `/api`. Routes marked 🔒 need a signed-in user.
@@ -264,6 +272,7 @@ All routes are under `/api`. Routes marked 🔒 need a signed-in user.
 |---|---|---|
 | GET | `/auth/login`, `/auth/callback`, `/me` | GitHub sign-in, current user |
 | POST | `/auth/logout` | Sign out |
+| GET | `/uptime`, `/ready` | What works right now with the last 30 days, and a plain 200 or 503 for monitors |
 | GET | `/health`, `/install-url`, `/stats` | Status, App install link and the caller's install status, totals |
 | GET | `/repos`, `/repos/:id` | Repositories |
 | POST | `/installations/sync` 🔒 | Ask GitHub which repositories the caller can add. `add` names the ones to add and read |

@@ -148,3 +148,13 @@ model Issue {
 
   @@index([reviewId])
 }
+
+/// Ten minutes of the server checking itself once a minute. Minutes that are missing are minutes it wasn't running.
+model UptimeSlot {
+  start    DateTime @id
+  checks   Int      @default(0)
+  /// How many of those checks found each part working.
+  database Int      @default(0)
+  jobs     Int      @default(0)
+  github   Int      @default(0)
+}

@@ -20,7 +20,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       {state === 'error' ? (
         <>
           <h1>Cortex isn’t responding</h1>
-          <p>Your work is safe. Reload this page in a minute.</p>
+          <p>Your work is safe. Reload this page in a minute, or <a href="/uptime">see what’s going on</a>.</p>
         </>
       ) : (
         <Busy title="Opening your dashboard" />

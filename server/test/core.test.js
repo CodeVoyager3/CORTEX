@@ -586,6 +586,38 @@ test('a review graph keeps each changed function apart and remembers steps insid
   assert.deepEqual(graphOfReview([], ['a']), { changed: [], links: [] });
 });
 
+test('uptime: missing minutes are downtime, and only what was seen counts', () => {
+  const { summarize, SLOT, MINUTE } = require('../dist/app/uptime-service/history');
+  const t0 = Date.UTC(2027, 0, 1, 12, 0);
+  const slot = (i, checks = 10, extra = {}) => ({ start: new Date(t0 + i * SLOT), checks, database: checks, jobs: checks, github: checks, ...extra });
+
+  const empty = summarize([], t0);
+  assert.equal(empty.since, null);
+  assert.ok(empty.ranges.day.bars.server.every((s) => s === null));
+
+  // Started late in the first slot, one check late once, and a slot still going on: all fine.
+  const fine = summarize([slot(0, 3), slot(1, 9), slot(2), slot(3, 4)], t0 + 3 * SLOT + 5 * MINUTE);
+  assert.equal(fine.ranges.day.total.overall, 1);
+  assert.deepEqual(fine.incidents, []);
+  assert.equal(fine.ranges.day.bars.server.at(-1), 1);
+  assert.equal(fine.ranges.day.bars.server[0], null);
+
+  // Off for two whole slots: 20 of 50 minutes.
+  const off = summarize([slot(0), slot(3), slot(4)], t0 + 5 * SLOT - 1);
+  assert.deepEqual(off.incidents, [{ part: 'server', from: new Date(t0 + SLOT).toISOString(), minutes: 20 }]);
+  assert.ok(Math.abs(off.ranges.day.total.server - 29 / 49) < 0.02);
+  assert.equal(off.ranges.day.total.database, 1, 'nobody saw the database while the server was off');
+  assert.equal(off.ranges.day.total.overall, off.ranges.day.total.server);
+
+  // The database failed half of one slot. GitHub failing isn't Cortex failing.
+  const part = summarize([slot(0), slot(1, 10, { database: 5, jobs: 5 }), slot(2, 10, { github: 0 })], t0 + 3 * SLOT - 1);
+  assert.equal(part.ranges.day.total.server, 1);
+  assert.ok(Math.abs(part.ranges.day.total.overall - 24 / 29) < 0.01);
+  assert.deepEqual(part.incidents.map((i) => [i.part, i.minutes]), [['github', 9], ['database', 5]]);
+  // Two servers side by side during a deployment don't count as more than up.
+  assert.equal(summarize([slot(0), slot(1, 19)], t0 + 2 * SLOT - 1).ranges.day.total.server, 1);
+});
+
 test('computeBlastRiskScore weights findings by severity and enforces floors', () => {
   assert.equal(computeBlastRiskScore([], [{ severity: 'low' }]), 6);
   assert.equal(computeBlastRiskScore([], [{ severity: 'medium' }]), 13);

@@ -177,7 +177,7 @@ export function Source() {
           <p className={s.lede} data-fade>There is no AI inside Cortex and nothing hidden. Read how it traces callers, checks your rules and works out the score, or run it on your own server.</p>
           <a className={s.repo} href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
             <FaGithub size={30} aria-hidden />
-            <span>CodeVoyager3/<b>CORTEX</b></span>
+            <span>CodeVoyager3/<wbr /><b>CORTEX</b></span>
           </a>
           <div className={s.clone}>
             <code>{CLONE}</code>
@@ -243,6 +243,7 @@ export function Footer() {
           {LINKS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
           <a href="/pricing">Pricing</a>
           <a href="/dashboard">Dashboard</a>
+          <a href="/uptime">Uptime</a>
           <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
           {policiesReady && POLICIES.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
         </nav>

@@ -445,6 +445,29 @@ export const getHotspots = (repoId?: string) =>
 
 export const getUsage = () => request<UsageInfo>('/api/usage');
 
+export type UptimePart = 'server' | 'database' | 'jobs' | 'github';
+
+export interface UptimeRange {
+  /** When the first bar begins. Each one covers `step` milliseconds. */
+  from: string;
+  step: number;
+  /** Share of the time each part worked, from 0 to 1. Null where nothing is known. */
+  bars: Record<UptimePart | 'overall', Array<number | null>>;
+  total: Record<UptimePart | 'overall', number | null>;
+}
+
+export interface UptimeInfo {
+  live: Record<UptimePart, boolean> & { databaseMs: number | null; checkedAt: string };
+  /** Null while it can't be read. */
+  history: {
+    since: string | null;
+    ranges: { day: UptimeRange; month: UptimeRange };
+    incidents: Array<{ part: UptimePart; from: string; minutes: number }>;
+  } | null;
+}
+
+export const getUptime = (signal?: AbortSignal) => request<UptimeInfo>('/api/uptime', signal ? { signal } : {});
+
 export const getPlans = () => request<PlansInfo>('/api/plans');
 
 export const startSubscription = (account: string, currency: Currency) =>
