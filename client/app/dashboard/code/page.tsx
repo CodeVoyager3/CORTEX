@@ -1,28 +1,37 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { Empty, Loading, PageHead, Path, Reach, Risk, blobUrl, plural } from '@/components/dashboard/bits';
+import { Empty, Loading, PageHead, Path, Reach, Risk, Tabs, blobUrl, plural } from '@/components/dashboard/bits';
 import styles from '@/components/dashboard/dashboard.module.css';
 import { codeHref, useSymbolSearch } from '@/components/dashboard/search';
 import { errorText, useWorkspace } from '@/components/dashboard/workspace';
 import { getDependencies, getHotspots, type DependenciesResponse, type HotspotsResponse } from '@/lib/api';
 
-function SymbolView({ symbol, repoId }: { symbol: string; repoId?: string }) {
+// The 3D library is large, so it's only fetched by those who open a function.
+const ImpactGraph = dynamic(() => import('@/components/dashboard/impact-graph/impact-graph'), {
+  ssr: false,
+  loading: () => <Loading label="Drawing the graph" />,
+});
+
+function SymbolView({ symbol, repoId, file }: { symbol: string; repoId?: string; file?: string }) {
   const { repos } = useWorkspace();
-  const key = `${repoId ?? ''}:${symbol}`;
+  const key = `${repoId ?? ''}:${file ?? ''}:${symbol}`;
+  const [view, setView] = useState<'graph' | 'list'>('graph');
+  const [flat, setFlat] = useState(false);
   const [state, setState] = useState<{ key: string; data: DependenciesResponse | null; error: string }>({ key: '', data: null, error: '' });
   useEffect(() => {
     let stopped = false;
-    getDependencies(symbol, repoId)
+    getDependencies(symbol, repoId, file)
       .then((data) => !stopped && setState({ key, data, error: '' }))
       .catch((err) => !stopped && setState({ key, data: null, error: errorText(err, 'This function couldn’t be loaded.') }));
     return () => {
       stopped = true;
     };
-  }, [symbol, repoId, key]);
+  }, [symbol, repoId, file, key]);
 
   const back = <Link href="/dashboard/code" className={styles.back}><ArrowLeft aria-hidden size={17} />Code explorer</Link>;
   if (state.key !== key) return <>{back}<Loading label={`Tracing ${symbol}`} /></>;
@@ -34,7 +43,9 @@ function SymbolView({ symbol, repoId }: { symbol: string; repoId?: string }) {
   const main = matches[0]!;
   const repo = repos.find((r) => r.id === main.repositoryId);
   const nodes = blastRadius?.nodes ?? [];
-  const href = (path: string, line?: number) => (repo ? blobUrl(repo, repo.lastIndexedSha, path, line) : '#');
+  const links = blastRadius?.links;
+  const total = blastRadius?.total ?? nodes.length;
+  const href = (path: string, line?: number | null) => (repo ? blobUrl(repo, repo.lastIndexedSha, path, line) : '#');
 
   return (
     <article>
@@ -48,11 +59,31 @@ function SymbolView({ symbol, repoId }: { symbol: string; repoId?: string }) {
       </header>
 
       <section className={styles.block}>
-        <h2>If you change this<span>{nodes.length}</span></h2>
+        <h2>If you change this<span>{total}</span></h2>
         {nodes.length === 0 ? <p className={styles.dim}>Nothing else in the repository was found calling it.</p> : (
           <>
-            <div className={styles.inline}><Risk score={blastRadius!.riskScore} /></div>
-            <Reach changed={[symbol]} items={nodes} href={(n) => href(n.filePath)} />
+            <div className={styles.reachHead}>
+              <Risk score={blastRadius!.riskScore} />
+              {links && !flat && <Tabs label="Show as" value={view} options={[{ value: 'graph', label: 'Graph' }, { value: 'list', label: 'List' }]} onChange={setView} />}
+            </div>
+            {links && !flat && view === 'graph' ? (
+              <ImpactGraph
+                key={key}
+                root={{ name: symbol, file: main.filePath, line: main.startLine }}
+                nodes={nodes}
+                links={links}
+                total={total}
+                repoId={main.repositoryId}
+                blobUrl={href}
+                onUnavailable={() => setFlat(true)}
+              />
+            ) : (
+              <>
+                {flat && <p className={styles.dim}>This browser can’t show the 3D graph, so here it is as a list.</p>}
+                <Reach changed={[symbol]} items={nodes} href={(n) => href(n.filePath, n.line)} />
+                {total > nodes.length && <p className={styles.dim}>These are the closest {nodes.length} of {total.toLocaleString()}.</p>}
+              </>
+            )}
           </>
         )}
       </section>
@@ -62,10 +93,10 @@ function SymbolView({ symbol, repoId }: { symbol: string; repoId?: string }) {
           <h2>What it uses<span>{dependencies.length}</span></h2>
           <ul className={styles.uses}>
             {dependencies.map((d) => {
-              const [, name, file] = /^(.+) \((.+)\)$/.exec(d) ?? [];
+              const [, name, where] = /^(.+) \((.+)\)$/.exec(d) ?? [];
               return (
                 <li key={d}>
-                  {name ? <Link href={codeHref(name, main.repositoryId)}><b>{name}</b><small><Path>{file!}</Path></small></Link> : <a href={href(d)} target="_blank" rel="noreferrer"><b>{d}</b></a>}
+                  {name ? <Link href={codeHref(name, main.repositoryId, where)}><b>{name}</b><small><Path>{where!}</Path></small></Link> : <a href={href(d)} target="_blank" rel="noreferrer"><b>{d}</b></a>}
                 </li>
               );
             })}
@@ -112,7 +143,7 @@ function Hotspots({ repoId }: { repoId?: string }) {
           <ul>
             {l.items.map((s) => (
               <li key={`${s.filePath}-${s.symbolName}`}>
-                <Link href={codeHref(s.symbolName, repoId)}><b>{s.symbolName}</b><small><Path>{s.filePath}</Path></small><span>{s.why}</span></Link>
+                <Link href={codeHref(s.symbolName, repoId, s.filePath)}><b>{s.symbolName}</b><small><Path>{s.filePath}</Path></small><span>{s.why}</span></Link>
               </li>
             ))}
           </ul>
@@ -129,7 +160,7 @@ function Explorer() {
   const { symbols, loading, failed } = useSymbolSearch(query, scope?.id);
   const symbol = params.get('symbol');
   if (!loaded) return <Loading label="Opening the code explorer" />;
-  if (symbol) return <SymbolView symbol={symbol} repoId={params.get('in') ?? scope?.id} />;
+  if (symbol) return <SymbolView symbol={symbol} repoId={params.get('in') ?? scope?.id} file={params.get('file') ?? undefined} />;
 
   const searching = query.trim().length >= 2;
   return (
@@ -143,7 +174,7 @@ function Explorer() {
           <ul className={styles.uses}>
             {symbols.map((s) => (
               <li key={`${s.repositoryId}-${s.filePath}-${s.name}`}>
-                <Link href={codeHref(s.name, s.repositoryId)}><b>{s.name}</b><small>{scope || repos.length < 2 ? '' : `${repos.find((r) => r.id === s.repositoryId)?.name ?? ''} `}{s.filePath}</small></Link>
+                <Link href={codeHref(s.name, s.repositoryId, s.filePath)}><b>{s.name}</b><small>{scope || repos.length < 2 ? '' : `${repos.find((r) => r.id === s.repositoryId)?.name ?? ''} `}{s.filePath}</small></Link>
               </li>
             ))}
           </ul>

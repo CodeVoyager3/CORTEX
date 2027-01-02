@@ -127,7 +127,7 @@ export function CopyButton({ text, label }: { text: () => string; label: string 
 }
 
 const STEP_LIMIT = 12;
-type StepItem = Pick<ReviewBlastItem, 'symbolName' | 'filePath' | 'hopDepth'> & { id: string; referenceLine?: number | null } & Partial<Pick<BlastRadiusNode, 'viaSymbol'>>;
+type StepItem = Pick<ReviewBlastItem, 'symbolName' | 'filePath' | 'hopDepth'> & { id: string; referenceLine?: number | null } & Partial<Pick<BlastRadiusNode, 'viaSymbol' | 'line'>>;
 
 function Step({ title, items, href }: { title: string; items: StepItem[]; href: (item: StepItem) => string }) {
   const [all, setAll] = useState(false);

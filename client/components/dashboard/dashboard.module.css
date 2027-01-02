@@ -250,7 +250,7 @@
 .hotspots li a span { grid-area: 1 / 2; font-size: 14px; color: var(--cx-dim); }
 .hotspots li a:hover, .uses li a:hover { background: var(--cx-panel); }
 .uses li a { display: block; padding: 11px 12px; border-bottom: 1px solid var(--cx-line); }
-.inline { margin-bottom: 26px; }
+.reachHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-bottom: 26px; }
 
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes fade { from { opacity: 0; } }

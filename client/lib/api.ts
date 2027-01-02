@@ -119,12 +119,27 @@ export interface BlastRadiusNode {
   hopDepth: number;
   reason: string;
   viaSymbol?: string | null;
+  line?: number | null;
+  /** Cortex has its code, so it can be looked up itself. */
+  opens?: boolean;
   isTest: boolean;
+}
+
+/** `from` depends on `to`. Both are node ids, or `root` for the function asked about. */
+export interface ImpactLink {
+  from: string;
+  to: string;
+  /** False where the code leaves open what is called. */
+  certain: boolean;
 }
 
 export interface BlastRadiusInfo {
   riskScore: number;
   impactedTests: string[];
+  /** How many there are. `nodes` holds the closest ones. */
+  total?: number;
+  /** Missing while the server is older than the website. */
+  links?: ImpactLink[];
   nodes: BlastRadiusNode[];
 }
 
@@ -409,9 +424,11 @@ export const searchSymbols = (q: string, repoId?: string, signal?: AbortSignal) 
   );
 };
 
-export const getDependencies = (symbol: string, repoId?: string) => {
+/** `file` says which one is meant where several share the name. */
+export const getDependencies = (symbol: string, repoId?: string, file?: string) => {
   const params = new URLSearchParams({ symbol });
   if (repoId) params.set('repoId', repoId);
+  if (file) params.set('file', file);
   return request<DependenciesResponse>(`/api/dependencies?${params.toString()}`);
 };
 

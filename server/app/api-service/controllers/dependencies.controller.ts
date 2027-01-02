@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../package/db/prisma';
 import { cacheGetJson, cacheSetJson } from '../../../package/cache/redis';
 import { isIgnoredCallee } from '../../../package/ast/parser';
@@ -13,6 +14,11 @@ import { buildRepoAccessWhere } from '../middleware/auth';
 
 const MAX_MATCHING_CHUNKS = 20;
 const MAX_DEPENDENCIES = 50;
+/** As many as a graph can show and still be read. */
+const MAX_AFFECTED = 150;
+
+/** "Class.method" and "Class::method" without the class. */
+const bareName = (symbol: string): string => symbol.replace(/^.*(?:\.|::)(?=[^.:])/, '');
 
 function isEntrypointFile(filePath: string): boolean {
   return /(^|\/)(index|main|app|page|layout|route|server|worker)\.[jt]sx?$|\/routes\//i.test(
@@ -34,7 +40,7 @@ function detectIoBoundaries(content: string): string[] {
 }
 
 /**
- * GET /api/dependencies?symbol=&repoId=
+ * GET /api/dependencies?symbol=&repoId=&file=
  *
  * Cross-references AST call edges against verified repository CodeChunk symbols,
  * resolves internal file imports, detects DB/external I/O boundaries, and computes
@@ -45,6 +51,7 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : '';
     const repoId =
       typeof req.query.repoId === 'string' && req.query.repoId ? req.query.repoId : undefined;
+    const file = typeof req.query.file === 'string' && req.query.file ? req.query.file : undefined;
 
     if (!symbol) {
       res.status(400).json({ error: 'The symbol query parameter is required.' });
@@ -69,43 +76,38 @@ export async function getDependencies(req: Request, res: Response): Promise<void
     // Header prototypes only help with matching; the definition is what people look for.
     const scope = { repositoryId: { in: allowedRepoIds }, nodeType: { notIn: ['declaration', 'variable', 'field'] } };
 
-    let matches = await prisma.codeChunk.findMany({
-      where: { ...scope, symbolName: symbol },
-      select: {
-        id: true,
-        repositoryId: true,
-        filePath: true,
-        symbolName: true,
-        nodeType: true,
-        startLine: true,
-        endLine: true,
-        content: true,
-        imports: true,
-        resolvedImports: true,
-        calls: true,
-      },
-      take: MAX_MATCHING_CHUNKS,
-    });
+    const select = {
+      id: true,
+      repositoryId: true,
+      filePath: true,
+      symbolName: true,
+      nodeType: true,
+      startLine: true,
+      endLine: true,
+      content: true,
+      imports: true,
+      resolvedImports: true,
+      calls: true,
+    } as const;
+    const find = (where: Prisma.CodeChunkWhereInput) =>
+      prisma.codeChunk.findMany({ where: { ...scope, ...where }, select, take: MAX_MATCHING_CHUNKS });
 
-    if (matches.length === 0) {
-      matches = await prisma.codeChunk.findMany({
-        where: { ...scope, symbolName: { equals: symbol, mode: 'insensitive' } },
-        select: {
-          id: true,
-          repositoryId: true,
-          filePath: true,
-          symbolName: true,
-          nodeType: true,
-          startLine: true,
-          endLine: true,
-          content: true,
-          imports: true,
-          resolvedImports: true,
-          calls: true,
-        },
-        take: MAX_MATCHING_CHUNKS,
-      });
+    // Someone coming from a list or the graph says which file they mean.
+    const inFile = file ? { filePath: file } : {};
+    let matches = await find({ symbolName: symbol, ...inFile });
+    /** What to look for in the links, where a method is known as "Class.method". */
+    let tracedNames: string[] | null = null;
+    const bare = bareName(symbol);
+    if (matches.length === 0 && bare !== symbol) {
+      const owner = bareName(symbol.slice(0, symbol.length - bare.length).replace(/(\.|::)$/, ''));
+      const [methods, owners] = await Promise.all([find({ symbolName: bare, ...inFile }), find({ symbolName: owner, ...inFile })]);
+      const inside = methods.filter((m) => owners.some((o) =>
+        o.repositoryId === m.repositoryId && o.filePath === m.filePath && o.startLine <= m.startLine && o.endLine >= m.endLine));
+      matches = inside.length > 0 ? inside : methods;
+      tracedNames = [symbol];
     }
+    if (matches.length === 0 && file) matches = await find({ symbolName: symbol });
+    if (matches.length === 0) matches = await find({ symbolName: { equals: symbol, mode: 'insensitive' } });
 
     if (matches.length === 0) {
       res.json({ found: false, target_entity: symbol, matches: [], dependencies: [] });
@@ -214,24 +216,46 @@ export async function getDependencies(req: Request, res: Response): Promise<void
 
     // Live 3-Hop Blast Radius + Risk Score for the primary match
     const primaryMatch = matches[0]!;
+    const traced = tracedNames ?? matchedSymbolNames;
     let blastNodes: Awaited<ReturnType<typeof blastRadiusService.calculateBlastRadius>> = [];
     try {
       blastNodes = await blastRadiusService.calculateBlastRadius(
         primaryMatch.repositoryId,
         [primaryMatch.filePath],
-        matchedSymbolNames,
+        traced,
+        undefined,
+        true,
       );
     } catch (err) {
       console.warn('[api] Blast radius lookup failed:', (err as Error).message);
     }
 
-    const filteredBlast = blastNodes
-      .filter((n) => !matchedSymbolNames.includes(n.symbolName))
-      .slice(0, 30);
-    const riskScore = computeBlastRiskScore(filteredBlast);
-    const impactedTests = [
-      ...new Set(filteredBlast.map((n) => n.filePath).filter(isTestFilePath)),
-    ];
+    const affected = blastNodes
+      .filter((n) => !(n.filePath === primaryMatch.filePath && traced.includes(n.symbolName)))
+      .sort((a, b) => a.hopDepth - b.hopDepth);
+    const shown = affected.slice(0, MAX_AFFECTED);
+    const links = await blastRadiusService
+      .findLinks(primaryMatch.repositoryId, primaryMatch.filePath, traced, shown)
+      .catch((err: Error) => {
+        console.warn('[api] Links lookup failed:', err.message);
+        return [];
+      });
+    // Links can start in code that isn't stored on its own, such as a constant. Those can't be opened.
+    const stored = shown.length === 0 ? [] : await prisma.codeChunk.findMany({
+      where: {
+        repositoryId: primaryMatch.repositoryId,
+        nodeType: scope.nodeType,
+        filePath: { in: [...new Set(shown.map((n) => n.filePath))] },
+        symbolName: { in: [...new Set(shown.flatMap((n) => [n.symbolName, bareName(n.symbolName)]))] },
+      },
+      select: { filePath: true, symbolName: true },
+    });
+    const storedKeys = new Set(stored.map((c) => `${c.filePath}::${c.symbolName}`));
+    const opens = (n: { filePath: string; symbolName: string }) =>
+      storedKeys.has(`${n.filePath}::${n.symbolName}`) || storedKeys.has(`${n.filePath}::${bareName(n.symbolName)}`);
+    // The score a pull request would get, which leaves out the changed file itself.
+    const riskScore = computeBlastRiskScore(affected.filter((n) => n.filePath !== primaryMatch.filePath));
+    const impactedTests = [...new Set(affected.map((n) => n.filePath).filter(isTestFilePath))];
 
     const ioBoundaries = [
       ...new Set(matches.flatMap((m) => detectIoBoundaries(m.content))),
@@ -255,7 +279,9 @@ export async function getDependencies(req: Request, res: Response): Promise<void
       blastRadius: {
         riskScore,
         impactedTests,
-        nodes: filteredBlast.map((n) => ({
+        total: affected.length,
+        links,
+        nodes: shown.map((n) => ({
           id: n.id,
           symbolName: n.symbolName,
           filePath: n.filePath,
@@ -263,6 +289,8 @@ export async function getDependencies(req: Request, res: Response): Promise<void
           hopDepth: n.hopDepth,
           reason: n.reason,
           viaSymbol: n.viaSymbol ?? null,
+          line: n.referenceLine ?? null,
+          opens: opens(n),
           isTest: isTestFilePath(n.filePath),
         })),
       },

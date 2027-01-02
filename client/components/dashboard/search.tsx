@@ -19,9 +19,10 @@ interface Item {
   run: () => void;
 }
 
-export function codeHref(symbol: string, repoId?: string) {
+export function codeHref(symbol: string, repoId?: string, file?: string) {
   const params = new URLSearchParams({ symbol });
   if (repoId) params.set('in', repoId);
+  if (file) params.set('file', file);
   return `/dashboard/code?${params}`;
 }
 
@@ -185,7 +186,7 @@ function Results({ onClose }: { onClose: () => void }) {
         icon: Braces,
         label: s.name,
         detail: s.filePath,
-        run: go(codeHref(s.name, s.repositoryId)),
+        run: go(codeHref(s.name, s.repositoryId, s.filePath)),
       });
     }
     if (q) {

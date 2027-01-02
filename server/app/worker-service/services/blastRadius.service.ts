@@ -131,6 +131,51 @@ interface SymbolEdgeBlastRow {
   uncertain: boolean;
 }
 
+/** What is being looked up, in a list of links. */
+export const ROOT = 'root';
+
+export interface ImpactLink {
+  /** The one that depends on `to`. Both are ids from the list, or `ROOT`. */
+  from: string;
+  to: string;
+  /** False where the code leaves open what is called. */
+  certain: boolean;
+}
+
+type StoredLink = { fromFile: string; fromSymbol: string; toFile: string; toSymbol: string; kind: string };
+
+const symbolKey = (file: string, symbol: string) => `${file}::${symbol}`;
+/** Results that come from stored edges carry their own symbol in the id, before the line. */
+const keyOfNode = (node: Pick<ImpactedChunk, 'id'>) => node.id.replace(/::L\d+$/, '');
+
+/**
+ * Who depends on whom among the affected code. Where no stored edge explains why something is listed,
+ * which is always so when names were matched, it hangs on whatever it was reached through.
+ */
+export function linkImpact(roots: ReadonlySet<string>, nodes: readonly ImpactedChunk[], edges: readonly StoredLink[]): ImpactLink[] {
+  const byKey = new Map(nodes.map((node) => [keyOfNode(node), node]));
+  const links = new Map<string, ImpactLink>();
+  const closer = new Set<string>();
+  for (const edge of edges) {
+    const from = byKey.get(symbolKey(edge.fromFile, edge.fromSymbol));
+    const toKey = symbolKey(edge.toFile, edge.toSymbol);
+    const target = byKey.get(toKey);
+    const to = roots.has(toKey) ? ROOT : target?.id;
+    if (!from || !to || from.id === to) continue;
+    const certain = edge.kind !== 'maybe' && edge.kind !== 'implements';
+    const key = `${from.id}>${to}`;
+    links.set(key, { from: from.id, to, certain: certain || Boolean(links.get(key)?.certain) });
+    if ((target?.hopDepth ?? 0) < from.hopDepth) closer.add(from.id);
+  }
+  for (const node of nodes) {
+    if (closer.has(node.id)) continue;
+    const via = node.hopDepth > 1 ? nodes.find((n) => n.hopDepth === node.hopDepth - 1 && n.symbolName === node.viaSymbol) : undefined;
+    const to = via?.id ?? ROOT;
+    links.set(`${node.id}>${to}`, { from: node.id, to, certain: node.resolution !== 'basic' });
+  }
+  return [...links.values()];
+}
+
 export const isTsOrJsFile = (filePath: string): boolean => isJsFamily(languageOf(filePath));
 
 export function isBasicLangFile(filePath: string): boolean {
@@ -196,6 +241,8 @@ export class BlastRadiusService {
     modifiedFiles: string[],
     modifiedSymbols: string[],
     symbolsByFile?: Map<string, string[]>,
+    /** Also list what depends on the change inside the changed files. A pull request shows those anyway. */
+    includeOwnFiles = false,
   ): Promise<ImpactedChunk[]> {
     if (modifiedFiles.length === 0 && modifiedSymbols.length === 0) {
       return [];
@@ -295,6 +342,7 @@ export class BlastRadiusService {
             uncertain
           FROM edge_graph
           WHERE cardinality(${plan.preciseFiles}::text[]) = 0
+             OR ${includeOwnFiles}
              OR NOT (from_file = ANY(${plan.preciseFiles}::text[]))
           ORDER BY from_file, from_symbol, hop_depth, uncertain, import_only;
         `;
@@ -418,6 +466,23 @@ export class BlastRadiusService {
 
     // The query above only runs for JavaScript when there are no verified edges to return.
     return [...preciseResults, ...native, ...basicResults];
+  }
+
+  /** The links between what `calculateBlastRadius` listed, and to the code it was asked about. */
+  public async findLinks(repositoryId: string, file: string, symbols: string[], nodes: ImpactedChunk[]): Promise<ImpactLink[]> {
+    const roots = new Set(symbols.map((symbol) => symbolKey(file, symbol)));
+    const from = nodes.map(keyOfNode);
+    const files = [...new Set([file, ...nodes.map((n) => n.filePath)])];
+    const edges = nodes.length === 0 ? [] : await prisma.$queryRaw<StoredLink[]>`
+      SELECT DISTINCT "fromFile", "fromSymbol", "toFile", "toSymbol", "kind"
+      FROM "SymbolEdge"
+      WHERE "repositoryId" = ${repositoryId}
+        AND "fromFile" = ANY(${files}::text[])
+        AND "toFile" = ANY(${files}::text[])
+        AND ("fromFile" || '::' || "fromSymbol") = ANY(${from}::text[])
+        AND ("toFile" || '::' || "toSymbol") = ANY(${[...from, ...roots]}::text[])
+    `;
+    return linkImpact(roots, nodes, edges);
   }
 
   private async traceNative(

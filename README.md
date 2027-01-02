@@ -60,7 +60,7 @@ Your code is only read, never run. If the server is short of memory, or a reposi
 - **Repositories**: pick what to watch, and remove many at once
 - **Pull requests**, live from GitHub, with the risky ones first
 - **Findings** across every open pull request
-- **Code explorer**: pick any function to see what depends on it
+- **Code explorer**: pick any function to see what depends on it, as a 3D graph or a list
 - **Usage**: repositories, storage and pull requests per GitHub account, next to the limits of the Free plan. Limits are off unless you [switch them on](#limits)
 - **Search** pull requests, functions and repositories with <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd>
 
@@ -71,6 +71,10 @@ Your code is only read, never run. If the server is short of memory, or a reposi
 </details>
 
 Screenshots show sample data.
+
+<img src="docs/explorer.jpg" alt="The code explorer: a 3D graph with Headers.get in the middle and everything that depends on it in rings around it. One function two steps away is selected, and the way the change reaches it is lit up." width="100%" />
+
+Each ring is one step further from the function you picked, and each line is a real use in your code. Pick a dot to see how a change gets there.
 
 ## Architecture
 
