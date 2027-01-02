@@ -121,7 +121,7 @@
 .frameCopy { position: relative; min-width: 0; max-width: 820px; padding: 88px var(--pad); }
 .root a.repo { display: flex; align-items: center; gap: 18px; width: fit-content; max-width: 100%; margin-top: 40px; font-size: clamp(24px, 3.2vw, 42px); letter-spacing: -.025em; line-height: 1.15; transition: color .25s ease; }
 .repo svg { flex-shrink: 0; }
-.repo span { min-width: 0; overflow-wrap: anywhere; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
+.repo span { min-width: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
 .repo b { font-weight: 600; }
 .repo:hover { color: var(--cx-lilac) !important; }
 .clone { display: flex; align-items: stretch; width: fit-content; max-width: 100%; margin-top: 32px; background: var(--cx-ink); }
@@ -194,7 +194,7 @@
   .trace { height: auto; min-height: 0; padding: 88px 0; }
   .ring { opacity: .28; }
   .rail { flex-direction: column; align-items: stretch; gap: 20px; width: auto; height: auto; padding: 0 var(--pad) 0 calc(var(--pad) + 22px); }
-  .traceHead { width: auto; margin: 0 0 20px -22px; }
+  .traceHead { width: auto; margin: 0 0 20px; }
   .card, .verdict { width: auto; }
   .card pre { min-height: 0; padding: 16px 0; font-size: 14px; }
   .card pre code { padding-right: 16px; padding-left: calc(16px + 4ch); }
@@ -209,6 +209,7 @@
   .files { grid-template-columns: repeat(26, 1fr); }
   .frameArt { opacity: .3; -webkit-mask: none; mask: none; }
   .frameCopy { padding: 80px calc(var(--pad) + 5%); }
+  .root a.repo { gap: 14px; font-size: clamp(17px, 5.5vw, 32px); }
   .faq > h2 { position: static; }
   .closing { height: 220svh; }
   .footer { grid-template-columns: minmax(0, 1fr); }
