@@ -539,6 +539,29 @@ test('canPostPrComment requires both an installationId and configured GitHub App
   assert.equal(canPostPrComment(12345, true), true);
 });
 
+test('linkImpact links what is listed by its real edges, and falls back to what it was reached through', () => {
+  const { linkImpact, ROOT } = require('../dist/app/worker-service/services/blastRadius.service');
+  const node = (file, symbol, hopDepth, extra = {}) => ({ id: `${file}::${symbol}::L5`, filePath: file, symbolName: symbol, hopDepth, resolution: 'ts-morph', ...extra });
+  const edge = (from, to, kind = 'call') => ({ fromFile: from[0], fromSymbol: from[1], toFile: to[0], toSymbol: to[1], kind });
+  const a = node('a.ts', 'a', 1), b = node('b.ts', 'B.b', 2), c = node('c.ts', 'c', 2, { viaSymbol: 'a', resolution: 'basic' });
+  const links = linkImpact(new Set(['x.ts::x']), [a, b, c], [
+    edge(['a.ts', 'a'], ['x.ts', 'x']),
+    edge(['b.ts', 'B.b'], ['a.ts', 'a'], 'maybe'),
+    edge(['b.ts', 'B.b'], ['a.ts', 'a']),
+    edge(['a.ts', 'a'], ['a.ts', 'a']),
+    edge(['gone.ts', 'z'], ['a.ts', 'a']),
+  ]);
+  assert.deepEqual(links, [
+    { from: a.id, to: ROOT, certain: true },
+    { from: b.id, to: a.id, certain: true },
+    { from: c.id, to: a.id, certain: false },
+  ]);
+  // Two that depend on each other still need a way to the middle.
+  const d = node('d.ts', 'd', 1), e = node('e.ts', 'e', 1);
+  const loop = linkImpact(new Set(['x.ts::x']), [d, e], [edge(['d.ts', 'd'], ['e.ts', 'e']), edge(['e.ts', 'e'], ['d.ts', 'd'])]);
+  assert.equal(loop.filter((l) => l.to === ROOT).length, 2);
+});
+
 test('computeBlastRiskScore weights findings by severity and enforces floors', () => {
   assert.equal(computeBlastRiskScore([], [{ severity: 'low' }]), 6);
   assert.equal(computeBlastRiskScore([], [{ severity: 'medium' }]), 13);

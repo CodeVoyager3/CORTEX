@@ -28,7 +28,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Cortex: PR Impact Guard",
+  title: "Cortex: PR Impact Map",
   description:
     "Cortex shows what depends on your change, checks your architecture rules and comments on the pull request before you merge.",
   keywords: [
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     apple: "/icon.svg",
   },
   openGraph: {
-    title: "Cortex: PR Impact Guard",
+    title: "Cortex: PR Impact Map",
     description:
       "See what depends on a change before you merge it.",
     type: "website",
