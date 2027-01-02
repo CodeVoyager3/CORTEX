@@ -7,7 +7,7 @@ export function Hero({ installTarget }: { installTarget: InstallTarget }) {
     <section className={s.hero} id="top" data-hero>
       <Film />
       <div className={s.heroPanel}>
-        <h1 className={s.serif}>Know what a change can break before you merge it.</h1>
+        <h1 className={s.serif}>See what depends on a change before you merge it.</h1>
         <div data-hero-copy>
           <p className={s.heroCopy}>Cortex follows each pull request through your codebase, finds the code that depends on it and checks your own rules.</p>
           <div className={s.actions}>

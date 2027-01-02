@@ -4,7 +4,7 @@
 
 # CORTEX
 
-**Know what a pull request can break before you merge it.**
+**See what depends on a change before you merge it.**
 
 [![CI](https://github.com/CodeVoyager3/CORTEX/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeVoyager3/CORTEX/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-cdb4f5?labelColor=141513)
@@ -12,7 +12,7 @@
 ![Express](https://img.shields.io/badge/Express-5-cdb4f5?labelColor=141513)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-cdb4f5?labelColor=141513)
 
-[Live site](https://cortex-ten-umber.vercel.app) · [How it works](#how-a-review-works) · [Quick start](#quick-start) · [Deploy](#deploy) · [API](#api)
+[Live site](https://cortex-ten-umber.vercel.app) · [Case study](docs/case-study.md) · [How it works](#how-a-review-works) · [Quick start](#quick-start) · [Deploy](#deploy) · [API](#api)
 
 <img src="docs/landing.jpg" alt="The Cortex landing page: a sprinting cheetah leaving a trail of characters behind it" width="100%" />
 
@@ -30,7 +30,7 @@ There is no AI involved. Every result comes from the structure of your code and 
 
 | | |
 |---|---|
-| **What a change can break** | Follows the callers of each changed function up to three steps away, with `file:line` for every one |
+| **What depends on a change** | Follows the callers of each changed function up to three steps away, with `file:line` for every one |
 | **Architecture rules** | Import boundaries from `.cortexrc.json`, always read from the base branch, so a pull request can't switch them off |
 | **Untested changes** | Flags a change that affects three or more places without touching a test, and names the tests to run |
 | **You choose** | Cortex reads and checks only the repositories you add, even if GitHub gives it access to all of them |
@@ -48,6 +48,8 @@ How many of the files that really broke Cortex had listed, on projects not used 
 | TypeScript | Python | C | C++ |
 |---|---|---|---|
 | 93% (120 of 129) | 96% (227 of 237) | 100% (156 of 156, one project) | 86% (124 of 144) |
+
+This test renames code, which tests and type checkers usually catch as well. Against 77 real breakages that did reach the main branch, Cortex helped far less: 8 were in a file the change hadn't touched, and it named 2 of those. Read the [case study](docs/case-study.md).
 
 Your code is only read, never run. If the server is short of memory, or a repository takes too long, Python and C++ are matched by name between files that import each other.
 
